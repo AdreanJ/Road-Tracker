@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Road Project Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eceff1;--surface:#fff;--ink:#1b2430;--mute:#5d6b7a;--line:#d3d9de;--steel:#2f5d7c;--yellow:#f2b705;--red:#c8412b;--green:#2e7d4f;--track:#dfe5ea}
+@media (prefers-color-scheme:dark){:root{--bg:#141a21;--surface:#1c2530;--ink:#e8edf1;--mute:#9aa8b6;--line:#2f3b48;--steel:#6fa6c9;--red:#ef7a64;--green:#5cc08a;--track:#2a3541;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 Barlow,system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:16px 16px 48px}
+h1,h2{font-family:"Barlow Condensed",Impact,sans-serif;margin:0}
+h1{font-size:30px}h2{font-size:22px;margin-bottom:10px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+nav button{background:var(--surface);border:1px solid var(--line);color:var(--ink)}
+nav button.on{background:var(--yellow);border-color:var(--yellow);color:#1b2430}
+section{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px;margin-bottom:16px}
+form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end}
+label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px;width:100%}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--steel);outline-offset:1px}
+button{font:600 15px Barlow,sans-serif;border:1px solid transparent;border-radius:4px;padding:9px 14px;cursor:pointer;background:var(--yellow);color:#1b2430}
+button.ghost{background:transparent;color:var(--steel);border-color:var(--line);padding:4px 10px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:760px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13px}
+td input[type=number]{width:95px}
+.tag{padding:2px 8px;border-radius:3px;font-size:13px;font-weight:600;white-space:nowrap;display:inline-block}
+.t-done,.t-approved{background:var(--green);color:#fff}.t-track,.t-open{background:var(--track)}
+.t-behind{background:var(--yellow);color:#1b2430}.t-over,.t-rejected{background:var(--red);color:#fff}.t-wait{border:1px solid var(--line);color:var(--mute)}
+.big{font:700 60px/1 "Barlow Condensed",Impact,sans-serif}
+.bar{height:16px;background:var(--track);border-radius:3px;position:relative;overflow:hidden;margin:10px 0 6px}
+.bar i{display:block;height:100%;background:var(--yellow)}.bar u{position:absolute;top:0;bottom:0;width:3px;background:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
+.stat{border-left:4px solid var(--steel);padding:2px 10px}.stat b{display:block;font:700 26px/1.1 "Barlow Condensed",Impact,sans-serif}
+.stat small{color:var(--mute)}.stat.bad{border-color:var(--red)}.stat.good{border-color:var(--green)}
+.phase{display:grid;grid-template-columns:140px 1fr 48px;gap:10px;align-items:center;margin:6px 0}
+.mute{color:var(--mute)}.err{background:var(--red);color:#fff;padding:10px 12px;border-radius:4px;margin-bottom:12px}
+.auth{max-width:380px;margin:40px auto}.auth form{display:grid;gap:12px}
+.decide{display:grid;gap:8px;margin-top:6px;min-width:240px}.decide .row{display:flex;gap:6px;flex-wrap:wrap}
+.rfi-meta{font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+<main id="app"><p class="mute">Loading…</p></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// ---- 1. PASTE YOUR TWO SUPABASE VALUES HERE (Project Settings > API) ----
+var SUPABASE_URL = "PASTE_YOUR_PROJECT_URL";
+var SUPABASE_KEY = "PASTE_YOUR_ANON_PUBLIC_KEY";
+// -------------------------------------------------------------------------
+
+var sb, me = null, tasks = [], rfis = [], people = [], tab = "dash", draft = null, msg = "", mode = "in";
+var RANK = {pending:0, viewer:1, contributor:2, editor:3, admin:4};
+var DAY = 864e5;
+var T = (function(){var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()})();
+
+function can(level){return me && RANK[me.role] >= RANK[level]}
+function esc(s){return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function ms(s){var p = String(s).slice(0,10).split("-"); return new Date(+p[0], +p[1]-1, +p[2]).getTime()}
+function fmt(t){return new Date(t).toLocaleDateString("en-GB", {day:"numeric", month:"short", year:"numeric"})}
+function num(n){return Number(n).toLocaleString("en-GB", {maximumFractionDigits:2})}
+function nm(id){var p = people.filter(function(x){return x.id === id})[0]; return p && p.full_name ? p.full_name : "Unknown"}
+function pct(t){return Math.min(100, Math.max(0, t.qty_done / t.qty * 100))}
+function dur(t){return Math.max(1, (ms(t.end_date) - ms(t.start_date)) / DAY + 1)}
+function expected(t){var s = ms(t.start_date), e = ms(t.end_date) + DAY; return Math.max(0, Math.min(100, (T - s) / (e - s) * 100))}
+function status(t){
+  var p = pct(t);
+  if (p >= 100) return ["Done", "t-done"];
+  if (T > ms(t.end_date)) return ["Overdue", "t-over"];
+  if (T < ms(t.start_date)) return ["Not started", "t-wait"];
+  if (p < expected(t) - 10) return ["Behind", "t-behind"];
+  return ["On track", "t-track"];
+}
+
+async function init(){
+  if (SUPABASE_URL.indexOf("PASTE") === 0){
+    document.getElementById("app").innerHTML = '<section><h2>Setup needed</h2><p>Open index.html and paste your Supabase project URL and anon key at the top of the script. See README.md.</p></section>';
+    return;
+  }
+  sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  sb.auth.onAuthStateChange(function(ev){if (ev === "SIGNED_OUT"){me = null; draw()}});
+  var s = await sb.auth.getSession();
+  await boot(s.data.session);
+}
+
+async function boot(session){
+  if (!session){me = null; return draw()}
+  var r = await sb.from("profiles").select("*").eq("id", session.user.id).single();
+  me = r.data;
+  if (me && RANK[me.role] > 0) await loadAll();
+  draw();
+}
+
+async function loadAll(){
+  var a = await Promise.all([
+    sb.from("tasks").select("*").order("start_date"),
+    sb.from("rfis").select("*").order("rfi_no", {ascending:false}),
+    sb.from("profiles").select("*").order("created_at")
+  ]);
+  tasks = a[0].data || []; rfis = a[1].data || []; people = a[2].data || [];
+  var e = a[0].error || a[1].error || a[2].error;
+  if (e) msg = e.message;
+}
+
+async function run(p){
+  var r = await p;
+  if (r.error){msg = r.error.message; draw(); return null}
+  msg = ""; await loadAll(); draw(); return r;
+}
+
+function authView(){
+  var up = mode === "up";
+  return '<div class="auth"><section><h1>Road project tracker</h1><p class="mute">' + (up ? "Create your account. The project administrator must approve it before you can see any data." : "Sign in to continue.") + '</p>' +
+    (msg ? '<div class="err" role="alert">' + esc(msg) + '</div>' : '') +
+    '<form data-form="auth">' +
+    (up ? '<label>Full name<input name="full_name" required></label>' : '') +
+    '<label>Email<input name="email" type="email" required autocomplete="email"></label>' +
+    '<label>Password<input name="password" type="password" minlength="8" required autocomplete="' + (up ? "new-password" : "current-password") + '"></label>' +
+    '<button type="submit">' + (up ? "Create account" : "Sign in") + '</button></form>' +
+    '<p><button class="ghost" data-mode="' + (up ? "in" : "up") + '">' + (up ? "I already have an account" : "Create an account") + '</button></p></section></div>';
+}
+
+function head(){
+  var tabs = [["dash","Dashboard"],["rfi","RFIs"],["task","Tasks"]];
+  if (can("admin")) tabs.push(["users","Users"]);
+  return '<header><h1>Road project tracker</h1><div><span class="mute">' + esc(me.full_name || "You") + ' (' + me.role + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
+    (RANK[me.role] > 0 ? '<nav>' + tabs.map(function(t){return '<button class="' + (tab === t[0] ? "on" : "") + '" data-tab="' + t[0] + '">' + t[1] + '</button>'}).join("") + '</nav>' : '') +
+    (msg ? '<div class="err" role="alert">' + esc(msg) + '</div>' : '');
+}
+
+function dash(){
+  var tot = 0, done = 0, exp = 0, c = {Done:0, Overdue:0, Behind:0, "On track":0, "Not started":0}, ph = {};
+  tasks.forEach(function(t){
+    var w = dur(t); tot += w; done += w * pct(t); exp += w * expected(t); c[status(t)[0]]++;
+    var p = ph[t.phase] || (ph[t.phase] = {w:0, d:0}); p.w += w; p.d += w * pct(t);
+  });
+  var ov = tot ? done / tot : 0, ex = tot ? exp / tot : 0, gap = ov - ex;
+  var openR = rfis.filter(function(r){return r.status === "open"}).length, late = c.Overdue + c.Behind;
+  return '<section><div class="big">' + Math.round(ov) + '%</div><span class="mute">of the project is complete (weighted by task duration)</span>' +
+    '<div class="bar"><i style="width:' + ov + '%"></i><u style="left:calc(' + ex + '% - 1px)"></u></div>' +
+    '<small class="mute">The dark marker is where the plan says you should be today (' + Math.round(ex) + '%). ' + (Math.abs(gap) < 2 ? "You are on plan." : gap > 0 ? "You are " + Math.round(gap) + " points ahead of plan." : "You are " + Math.round(-gap) + " points behind plan.") + '</small>' +
+    '<div class="stats"><div class="stat"><b>' + tasks.length + '</b><small>tasks</small></div><div class="stat good"><b>' + c.Done + '</b><small>finished</small></div>' +
+    '<div class="stat ' + (late ? "bad" : "good") + '"><b>' + late + '</b><small>behind or overdue</small></div>' +
+    '<div class="stat ' + (openR ? "bad" : "good") + '"><b>' + openR + '</b><small>RFIs awaiting decision</small></div></div></section>' +
+    '<section><h2>Progress by phase</h2>' + (Object.keys(ph).length ? Object.keys(ph).map(function(n){var v = Math.round(ph[n].d / ph[n].w);
+      return '<div class="phase"><span>' + esc(n) + '</span><div class="bar" style="margin:0"><i style="width:' + v + '%;background:var(--steel)"></i></div><b>' + v + '%</b></div>'}).join("") : '<p class="mute">Phases appear when tasks are added.</p>') + '</section>';
+}
+
+function rfiView(){
+  var form = can("contributor") ? '<section><h2>Raise an RFI</h2><form class="grid" data-form="rfi">' +
+    '<label>Subject<input name="subject" required></label><label>Chainage<input name="chainage" placeholder="e.g. 1+200 to 1+450"></label>' +
+    '<label>Drawing reference<input name="drawing_ref"></label><label style="grid-column:1/-1">Description<textarea name="description" rows="3"></textarea></label>' +
+    '<div><button type="submit">Submit RFI</button></div></form></section>' : '';
+  var rows = rfis.map(function(r){
+    var decide = '';
+    if (r.status === "open" && can("editor")){
+      decide = '<form class="decide" data-form="decide" data-id="' + r.id + '"><textarea name="response" rows="2" placeholder="Response" required></textarea>' +
+        '<div class="row"><input name="cost" type="number" step="any" placeholder="Cost impact" style="width:120px"><input name="days" type="number" step="1" placeholder="Days impact" style="width:120px"></div>' +
+        '<div class="row"><button name="decision" value="approved">Approve</button><button class="ghost" name="decision" value="rejected">Reject</button></div></form>';
+    } else if (r.status !== "open"){
+      decide = '<div>' + esc(r.response) + '<div class="rfi-meta">Cost impact: ' + (r.cost_impact == null ? "none" : num(r.cost_impact)) + ' | Time impact: ' + (r.time_impact_days == null ? "none" : r.time_impact_days + " days") + '<br>Decided by ' + esc(nm(r.decided_by)) + (r.decided_at ? " on " + fmt(ms(r.decided_at)) : "") + '</div></div>';
+    } else decide = '<span class="mute">Awaiting decision</span>';
+    var mk = (r.status === "approved" && can("editor") && !tasks.some(function(t){return t.rfi_id === r.id})) ? '<br><button class="ghost" data-mk="' + r.id + '">Create task</button>' : '';
+    return '<tr><td>RFI-' + String(r.rfi_no).padStart(3, "0") + '<br><span class="tag t-' + r.status + '">' + r.status + '</span></td><td><b>' + esc(r.subject) + '</b><br>' + esc(r.description) +
+      '<div class="rfi-meta">' + esc(r.chainage) + (r.drawing_ref ? " | Dwg " + esc(r.drawing_ref) : "") + '<br>Raised by ' + esc(nm(r.raised_by)) + ' on ' + fmt(ms(r.raised_at)) + '</div></td><td>' + decide + mk + '</td></tr>';
+  }).join("");
+  return form + '<section><h2>RFI register</h2><div class="scroll"><table><thead><tr><th>No.</th><th>Request</th><th>Response</th></tr></thead><tbody>' +
+    (rows || '<tr><td colspan="3" class="mute">No RFIs yet.</td></tr>') + '</tbody></table></div></section>';
+}
+
+function taskView(){
+  var d = draft || {};
+  var form = can("editor") ? '<section><h2>' + (draft ? "Create task from RFI" : "Add a task") + '</h2><form class="grid" data-form="task">' +
+    '<label>Task name<input name="name" required value="' + esc(d.name) + '"></label><label>Phase<input name="phase" list="ph" required placeholder="e.g. Drainage works"><datalist id="ph">' +
+    ["Earthworks","Drainage works","Pavement layers","Ancillary works"].map(function(p){return '<option value="' + p + '">'}).join("") + '</datalist></label>' +
+    '<label>Chainage<input name="chainage" value="' + esc(d.chainage) + '"></label><label>Responsible<input name="responsible"></label>' +
+    '<label>Start date<input name="start_date" type="date" required></label><label>End date<input name="end_date" type="date" required></label>' +
+    '<label>Planned quantity<input name="qty" type="number" min="0.0001" step="any" required></label><label>Unit<input name="unit" list="un" required placeholder="m³"><datalist id="un"><option value="m³"><option value="m²"><option value="m"><option value="km"><option value="no."><option value="t"><option value="ha"></datalist></label>' +
+    '<div><button type="submit">Save task</button></div></form></section>' : '';
+  var rows = tasks.map(function(t){var s = status(t);
+    return '<tr><td>' + esc(t.name) + (t.rfi_id ? '<br><span class="rfi-meta">From an approved RFI</span>' : '') + '</td><td>' + esc(t.phase) + '</td><td>' + esc(t.chainage) + '</td><td>' + fmt(ms(t.start_date)) + ' to ' + fmt(ms(t.end_date)) + '</td><td>' +
+      (can("contributor") ? '<input type="number" min="0" step="any" value="' + t.qty_done + '" data-q="' + t.id + '" aria-label="Quantity done for ' + esc(t.name) + '">' : num(t.qty_done)) +
+      ' of ' + num(t.qty) + ' ' + esc(t.unit) + '</td><td>' + Math.round(pct(t)) + '%</td><td><span class="tag ' + s[1] + '">' + s[0] + '</span></td><td>' +
+      (can("editor") ? '<button class="ghost" data-del="' + t.id + '">Delete</button>' : '') + '</td></tr>'}).join("");
+  return form + '<section><h2>Tasks</h2><div class="scroll"><table><thead><tr><th>Task</th><th>Phase</th><th>Chainage</th><th>Dates</th><th>Quantity done</th><th>% done</th><th>Status</th><th></th></tr></thead><tbody>' +
+    (rows || '<tr><td colspan="8" class="mute">No tasks yet.</td></tr>') + '</tbody></table></div></section>';
+}
+
+function usersView(){
+  return '<section><h2>Users</h2><p class="mute">New sign-ups appear as "pending". Give them a role to grant access: viewer (read only), contributor (raise RFIs, update quantities), editor (approve RFIs, manage tasks), admin (everything, including this page).</p><div class="scroll"><table><thead><tr><th>Name</th><th>Role</th></tr></thead><tbody>' +
+    people.map(function(p){return '<tr><td>' + esc(p.full_name || "(no name)") + '</td><td><select data-role="' + p.id + '"' + (p.id === me.id ? " disabled" : "") + '>' +
+      ["pending","viewer","contributor","editor","admin"].map(function(r){return '<option' + (p.role === r ? " selected" : "") + '>' + r + '</option>'}).join("") + '</select></td></tr>'}).join("") + '</tbody></table></div></section>';
+}
+
+function draw(){
+  var app = document.getElementById("app");
+  if (!me){app.innerHTML = authView(); return}
+  if (RANK[me.role] === 0){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
+  app.innerHTML = head() + ({dash:dash, rfi:rfiView, task:taskView, users:usersView}[tab])();
+}
+
+var app = document.getElementById("app");
+app.addEventListener("click", function(e){
+  var b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.tab){tab = b.dataset.tab; msg = ""; draw()}
+  else if (b.dataset.mode){mode = b.dataset.mode; msg = ""; draw()}
+  else if (b.dataset.out){sb.auth.signOut()}
+  else if (b.dataset.mk){var r = rfis.filter(function(x){return x.id === b.dataset.mk})[0]; draft = {name:r.subject, chainage:r.chainage, rfi_id:r.id}; tab = "task"; draw()}
+  else if (b.dataset.del){if (confirm("Delete this task? This cannot be undone.")) run(sb.from("tasks").delete().eq("id", b.dataset.del))}
+});
+app.addEventListener("change", function(e){
+  var t = e.target;
+  if (t.dataset.q){run(sb.from("tasks").update({qty_done: Math.max(0, +t.value || 0)}).eq("id", t.dataset.q))}
+  if (t.dataset.role){run(sb.from("profiles").update({role: t.value}).eq("id", t.dataset.role))}
+});
+app.addEventListener("submit", async function(e){
+  e.preventDefault();
+  var f = e.target, k = f.dataset.form, v = Object.fromEntries(new FormData(f).entries());
+  if (k === "auth"){
+    var r = mode === "up"
+      ? await sb.auth.signUp({email:v.email, password:v.password, options:{data:{full_name:v.full_name}}})
+      : await sb.auth.signInWithPassword({email:v.email, password:v.password});
+    if (r.error){msg = r.error.message; draw(); return}
+    if (!r.data.session){msg = "Account created. Check your email to confirm it, then sign in."; mode = "in"; draw(); return}
+    msg = ""; await boot(r.data.session);
+  } else if (k === "rfi"){
+    if (await run(sb.from("rfis").insert({subject:v.subject, description:v.description, chainage:v.chainage, drawing_ref:v.drawing_ref}))) f.reset();
+  } else if (k === "decide"){
+    run(sb.from("rfis").update({status:e.submitter.value, response:v.response, cost_impact: v.cost === "" ? null : +v.cost, time_impact_days: v.days === "" ? null : +v.days, decided_by: me.id, decided_at: new Date().toISOString()}).eq("id", f.dataset.id));
+  } else if (k === "task"){
+    if (ms(v.end_date) < ms(v.start_date)){msg = "The end date must be on or after the start date."; draw(); return}
+    var row = {name:v.name, phase:v.phase, chainage:v.chainage, responsible:v.responsible, start_date:v.start_date, end_date:v.end_date, qty:+v.qty, unit:v.unit};
+    if (draft) row.rfi_id = draft.rfi_id;
+    if (await run(sb.from("tasks").insert(row))) draft = null, draw();
+  }
+});
+init();
+</script>
+</body>
+</html>
