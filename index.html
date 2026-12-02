@@ -43,28 +43,44 @@ td input[type=number]{width:95px}
 .auth{max-width:380px;margin:40px auto}.auth form{display:grid;gap:12px}
 .decide{display:grid;gap:8px;margin-top:6px;min-width:240px}.decide .row{display:flex;gap:6px;flex-wrap:wrap}
 .rfi-meta{font-size:13px;color:var(--mute)}
+.hist{font-size:13px;margin:0 0 6px;padding:0;list-style:none}.hist li{margin-bottom:3px}
 </style>
 </head>
 <body>
 <main id="app"><p class="mute">Loading…</p></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
-// ---- 1. PASTE YOUR TWO SUPABASE VALUES HERE (Project Settings > API) ----
 var SUPABASE_URL = "https://puzpyixgpmzmlovworwc.supabase.co";
 var SUPABASE_KEY = "sb_publishable_WR8HfTgEtHSrLR4Zrp0Lrg_sQCF3rQw";
-// -------------------------------------------------------------------------
 
-var sb, me = null, tasks = [], rfis = [], people = [], tab = "dash", draft = null, msg = "", mode = "in";
-var RANK = {pending:0, viewer:1, contributor:2, editor:3, admin:4};
+// ---- Edit these lists to match your project ----
+var ROADS = ["Road 1: Bweyogere-Butto-Namanve", "Road 2: Kikonko-Namanve"];
+var SIDES = ["Left", "Right", "Full road width"];
+var PHASES = ["Earthworks", "Drainage works", "Pavement layers", "Ancillary works"];
+// -------------------------------------------------
+
+var LEVEL_ROLE = ["inspector", "surveyor", "material_engineer", "resident_engineer"];
+var LEVEL_NAME = ["Inspector of Works", "Surveyor", "Material Engineer", "Resident Engineer"];
+var ROLES = ["pending", "viewer", "contributor", "inspector", "surveyor", "material_engineer", "resident_engineer", "editor", "admin"];
 var DAY = 864e5;
+var sb, me = null, tasks = [], rfis = [], people = [], bills = [], tab = "dash", msg = "", mode = "in", editing = null;
 var T = (function(){var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()})();
 
-function can(level){return me && RANK[me.role] >= RANK[level]}
+function isRole(){var a = [].slice.call(arguments); return !!me && a.indexOf(me.role) > -1}
+function member(){return !!me && me.role !== "pending"}
+function canRaise(){return isRole("contributor", "editor", "admin")}
+function isManager(){return isRole("editor", "admin", "resident_engineer")}
+function canProgress(){return member() && me.role !== "viewer"}
+function myTurn(r){return r.status === "pending" && (me.role === LEVEL_ROLE[r.level - 1] || me.role === "admin")}
 function esc(s){return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
-function ms(s){var p = String(s).slice(0,10).split("-"); return new Date(+p[0], +p[1]-1, +p[2]).getTime()}
+function ms(s){var p = String(s).slice(0, 10).split("-"); return new Date(+p[0], +p[1] - 1, +p[2]).getTime()}
+function iso(t){var x = new Date(t); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0")}
 function fmt(t){return new Date(t).toLocaleDateString("en-GB", {day:"numeric", month:"short", year:"numeric"})}
 function num(n){return Number(n).toLocaleString("en-GB", {maximumFractionDigits:2})}
+function pad(n){return String(n).padStart(3, "0")}
+function label(r){return r.replace(/_/g, " ")}
 function nm(id){var p = people.filter(function(x){return x.id === id})[0]; return p && p.full_name ? p.full_name : "Unknown"}
+function opts(list, sel){return '<option value="">Select</option>' + list.map(function(x){return '<option' + (x === sel ? " selected" : "") + '>' + esc(x) + '</option>'}).join("")}
 function pct(t){return Math.min(100, Math.max(0, t.qty_done / t.qty * 100))}
 function dur(t){return Math.max(1, (ms(t.end_date) - ms(t.start_date)) / DAY + 1)}
 function expected(t){var s = ms(t.start_date), e = ms(t.end_date) + DAY; return Math.max(0, Math.min(100, (T - s) / (e - s) * 100))}
@@ -76,38 +92,33 @@ function status(t){
   if (p < expected(t) - 10) return ["Behind", "t-behind"];
   return ["On track", "t-track"];
 }
+function chain(r){return esc(r.chainage_from) + (r.chainage_to ? " to " + esc(r.chainage_to) : " (point)")}
 
 async function init(){
-  if (SUPABASE_URL.indexOf("PASTE") === 0){
-    document.getElementById("app").innerHTML = '<section><h2>Setup needed</h2><p>Open index.html and paste your Supabase project URL and anon key at the top of the script. See README.md.</p></section>';
-    return;
-  }
   sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   sb.auth.onAuthStateChange(function(ev){if (ev === "SIGNED_OUT"){me = null; draw()}});
   var s = await sb.auth.getSession();
   await boot(s.data.session);
 }
-
 async function boot(session){
   if (!session){me = null; return draw()}
   var r = await sb.from("profiles").select("*").eq("id", session.user.id).single();
   me = r.data;
   if (r.error) msg = "Signed in, but could not load your profile: " + r.error.message;
-  if (me && RANK[me.role] > 0) await loadAll();
+  if (member()) await loadAll();
   draw();
 }
-
 async function loadAll(){
   var a = await Promise.all([
     sb.from("tasks").select("*").order("start_date"),
     sb.from("rfis").select("*").order("rfi_no", {ascending:false}),
-    sb.from("profiles").select("*").order("created_at")
+    sb.from("profiles").select("*").order("created_at"),
+    sb.from("bill_items").select("*").order("item_no")
   ]);
-  tasks = a[0].data || []; rfis = a[1].data || []; people = a[2].data || [];
-  var e = a[0].error || a[1].error || a[2].error;
+  tasks = a[0].data || []; rfis = a[1].data || []; people = a[2].data || []; bills = a[3].data || [];
+  var e = a[0].error || a[1].error || a[2].error || a[3].error;
   if (e) msg = e.message;
 }
-
 async function run(p){
   var r = await p;
   if (r.error){msg = r.error.message; draw(); return null}
@@ -118,8 +129,7 @@ function authView(){
   var up = mode === "up";
   return '<div class="auth"><section><h1>Road project tracker</h1><p class="mute">' + (up ? "Create your account. The project administrator must approve it before you can see any data." : "Sign in to continue.") + '</p>' +
     (msg ? '<div class="err" role="alert">' + esc(msg) + '</div>' : '') +
-    '<form data-form="auth">' +
-    (up ? '<label>Full name<input name="full_name" required></label>' : '') +
+    '<form data-form="auth">' + (up ? '<label>Full name<input name="full_name" required></label>' : '') +
     '<label>Email<input name="email" type="email" required autocomplete="email"></label>' +
     '<label>Password<input name="password" type="password" minlength="8" required autocomplete="' + (up ? "new-password" : "current-password") + '"></label>' +
     '<button type="submit">' + (up ? "Create account" : "Sign in") + '</button></form>' +
@@ -127,10 +137,12 @@ function authView(){
 }
 
 function head(){
-  var tabs = [["dash","Dashboard"],["rfi","RFIs"],["task","Tasks"]];
-  if (can("admin")) tabs.push(["users","Users"]);
-  return '<header><h1>Road project tracker</h1><div><span class="mute">' + esc(me.full_name || "You") + ' (' + me.role + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
-    (RANK[me.role] > 0 ? '<nav>' + tabs.map(function(t){return '<button class="' + (tab === t[0] ? "on" : "") + '" data-tab="' + t[0] + '">' + t[1] + '</button>'}).join("") + '</nav>' : '') +
+  var tabs = [["dash", "Dashboard"], ["rfi", "RFIs"], ["appr", "Approved works"], ["task", "Tasks"]];
+  if (isManager()) tabs.push(["bill", "Bill items"]);
+  if (isRole("admin")) tabs.push(["users", "Users"]);
+  var waiting = member() ? rfis.filter(myTurn).length : 0;
+  return '<header><h1>Road project tracker</h1><div><span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
+    (member() ? '<nav>' + tabs.map(function(t){return '<button class="' + (tab === t[0] ? "on" : "") + '" data-tab="' + t[0] + '">' + t[1] + (t[0] === "rfi" && waiting ? " (" + waiting + " for you)" : "") + '</button>'}).join("") + '</nav>' : '') +
     (msg ? '<div class="err" role="alert">' + esc(msg) + '</div>' : '');
 }
 
@@ -140,84 +152,121 @@ function dash(){
     var w = dur(t); tot += w; done += w * pct(t); exp += w * expected(t); c[status(t)[0]]++;
     var p = ph[t.phase] || (ph[t.phase] = {w:0, d:0}); p.w += w; p.d += w * pct(t);
   });
-  var ov = tot ? done / tot : 0, ex = tot ? exp / tot : 0, gap = ov - ex;
-  var openR = rfis.filter(function(r){return r.status === "open"}).length, late = c.Overdue + c.Behind;
+  var ov = tot ? done / tot : 0, ex = tot ? exp / tot : 0, gap = ov - ex, late = c.Overdue + c.Behind;
+  var inApproval = rfis.filter(function(r){return r.status === "pending"}).length, back = rfis.filter(function(r){return r.status === "returned"}).length;
   return '<section><div class="big">' + Math.round(ov) + '%</div><span class="mute">of the project is complete (weighted by task duration)</span>' +
     '<div class="bar"><i style="width:' + ov + '%"></i><u style="left:calc(' + ex + '% - 1px)"></u></div>' +
     '<small class="mute">The dark marker is where the plan says you should be today (' + Math.round(ex) + '%). ' + (Math.abs(gap) < 2 ? "You are on plan." : gap > 0 ? "You are " + Math.round(gap) + " points ahead of plan." : "You are " + Math.round(-gap) + " points behind plan.") + '</small>' +
     '<div class="stats"><div class="stat"><b>' + tasks.length + '</b><small>tasks</small></div><div class="stat good"><b>' + c.Done + '</b><small>finished</small></div>' +
     '<div class="stat ' + (late ? "bad" : "good") + '"><b>' + late + '</b><small>behind or overdue</small></div>' +
-    '<div class="stat ' + (openR ? "bad" : "good") + '"><b>' + openR + '</b><small>RFIs awaiting decision</small></div></div></section>' +
+    '<div class="stat"><b>' + inApproval + '</b><small>RFIs in approval</small></div>' +
+    '<div class="stat ' + (back ? "bad" : "good") + '"><b>' + back + '</b><small>RFIs returned</small></div></div></section>' +
     '<section><h2>Progress by phase</h2>' + (Object.keys(ph).length ? Object.keys(ph).map(function(n){var v = Math.round(ph[n].d / ph[n].w);
       return '<div class="phase"><span>' + esc(n) + '</span><div class="bar" style="margin:0"><i style="width:' + v + '%;background:var(--steel)"></i></div><b>' + v + '%</b></div>'}).join("") : '<p class="mute">Phases appear when tasks are added.</p>') + '</section>';
 }
 
+function rfiForm(){
+  var e = editing || {};
+  var descs = bills.map(function(b){return b.description}).filter(function(d, i, a){return a.indexOf(d) === i});
+  return '<section><h2>' + (editing ? "Edit and resubmit RFI-" + pad(e.rfi_no) : "Raise an RFI") + '</h2><form class="grid" data-form="rfi">' +
+    '<label>Date submitted<input type="date" name="date_submitted" required value="' + esc(e.date_submitted || iso(T)) + '"></label>' +
+    '<label>Road<select name="road" required>' + opts(ROADS, e.road) + '</select></label>' +
+    '<label>Road side<select name="road_side" required>' + opts(SIDES, e.road_side) + '</select></label>' +
+    '<label>Chainage (start, or the point)<input name="chainage_from" required placeholder="e.g. 1+200" value="' + esc(e.chainage_from) + '"></label>' +
+    '<label>Chainage to (leave blank for a point activity)<input name="chainage_to" placeholder="e.g. 1+450" value="' + esc(e.chainage_to) + '"></label>' +
+    '<label>Bill item (pick or type)<input name="bill_item" list="bi" autocomplete="off" value="' + esc(e.bill_item) + '"></label><datalist id="bi">' + bills.map(function(b){return '<option value="' + esc(b.item_no) + '">' + esc(b.description) + '</option>'}).join("") + '</datalist>' +
+    '<label>Description of works (pick or type)<input name="work_description" list="wd" autocomplete="off" value="' + esc(e.work_description) + '"></label><datalist id="wd">' + descs.map(function(d){return '<option value="' + esc(d) + '">'}).join("") + '</datalist>' +
+    '<label>Counts toward task (optional)<select name="task_id"><option value="">None</option>' + tasks.map(function(t){return '<option value="' + t.id + '"' + (e.task_id === t.id ? " selected" : "") + '>' + esc(t.name) + (t.chainage ? " (" + esc(t.chainage) + ")" : "") + '</option>'}).join("") + '</select></label>' +
+    '<div><button type="submit">' + (editing ? "Resubmit RFI" : "Submit RFI") + '</button> ' + (editing ? '<button type="button" class="ghost" data-cancel="1">Cancel</button>' : '') + '</div></form></section>';
+}
+
 function rfiView(){
-  var form = can("contributor") ? '<section><h2>Raise an RFI</h2><form class="grid" data-form="rfi">' +
-    '<label>Subject<input name="subject" required></label><label>Chainage<input name="chainage" placeholder="e.g. 1+200 to 1+450"></label>' +
-    '<label>Drawing reference<input name="drawing_ref"></label><label style="grid-column:1/-1">Description<textarea name="description" rows="3"></textarea></label>' +
-    '<div><button type="submit">Submit RFI</button></div></form></section>' : '';
   var rows = rfis.map(function(r){
-    var decide = '';
-    if (r.status === "open" && can("editor")){
-      decide = '<form class="decide" data-form="decide" data-id="' + r.id + '"><textarea name="response" rows="2" placeholder="Response" required></textarea>' +
-        '<div class="row"><input name="cost" type="number" step="any" placeholder="Cost impact" style="width:120px"><input name="days" type="number" step="1" placeholder="Days impact" style="width:120px"></div>' +
-        '<div class="row"><button name="decision" value="approved">Approve</button><button class="ghost" name="decision" value="rejected">Reject</button></div></form>';
-    } else if (r.status !== "open"){
-      decide = '<div>' + esc(r.response) + '<div class="rfi-meta">Cost impact: ' + (r.cost_impact == null ? "none" : num(r.cost_impact)) + ' | Time impact: ' + (r.time_impact_days == null ? "none" : r.time_impact_days + " days") + '<br>Decided by ' + esc(nm(r.decided_by)) + (r.decided_at ? " on " + fmt(ms(r.decided_at)) : "") + '</div></div>';
-    } else decide = '<span class="mute">Awaiting decision</span>';
-    var mk = (r.status === "approved" && can("editor") && !tasks.some(function(t){return t.rfi_id === r.id})) ? '<br><button class="ghost" data-mk="' + r.id + '">Create task</button>' : '';
-    return '<tr><td>RFI-' + String(r.rfi_no).padStart(3, "0") + '<br><span class="tag t-' + r.status + '">' + r.status + '</span></td><td><b>' + esc(r.subject) + '</b><br>' + esc(r.description) +
-      '<div class="rfi-meta">' + esc(r.chainage) + (r.drawing_ref ? " | Dwg " + esc(r.drawing_ref) : "") + '<br>Raised by ' + esc(nm(r.raised_by)) + ' on ' + fmt(ms(r.raised_at)) + '</div></td><td>' + decide + mk + '</td></tr>';
+    var st = r.status === "pending" ? "With " + LEVEL_NAME[r.level - 1] : r.status === "approved" ? "Approved" : "Returned";
+    var hist = (r.history || []).length ? '<ul class="hist">' + r.history.map(function(h){
+      return '<li><b>' + LEVEL_NAME[h.level - 1] + ':</b> ' + (h.decision === "approve" ? "approved" : "rejected") + ' by ' + esc(nm(h.by)) + ' on ' + fmt(ms(h.at)) + (h.comment ? '<br><span class="mute">' + esc(h.comment) + '</span>' : '') + '</li>'}).join("") + '</ul>' : '';
+    var act = "";
+    if (myTurn(r)){
+      var bi = bills.filter(function(b){return b.item_no === r.bill_item})[0];
+      act = '<form class="decide" data-form="decide" data-id="' + r.id + '"><textarea name="comment" rows="2" placeholder="Comment (required if rejecting)"></textarea>' +
+        (r.level === 2 ? '<div class="row"><input name="qty" type="number" step="any" min="0" placeholder="Measured quantity" style="width:150px"><input name="unit" placeholder="Unit" value="' + esc(bi ? bi.unit : "") + '" style="width:90px"></div>' : '') +
+        '<div class="row"><button name="decision" value="approve">Approve</button><button class="ghost" name="decision" value="reject">Reject</button></div></form>';
+    }
+    if (r.status === "returned" && r.raised_by === me.id) act += '<button class="ghost" data-edit="' + r.id + '">Edit and resubmit</button>';
+    if (r.approved_qty != null) act += '<div class="rfi-meta">Measured: ' + num(r.approved_qty) + ' ' + esc(r.approved_unit) + '</div>';
+    return '<tr><td>RFI-' + pad(r.rfi_no) + '<br><span class="tag t-' + (r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + st + '</span></td>' +
+      '<td>' + fmt(ms(r.date_submitted)) + '<br><span class="rfi-meta">by ' + esc(nm(r.raised_by)) + '</span></td>' +
+      '<td><b>' + esc(r.road) + ', ' + esc(r.road_side) + '</b><br>' + chain(r) + '</td>' +
+      '<td>' + (r.bill_item ? '<b>' + esc(r.bill_item) + '</b><br>' : '') + esc(r.work_description) + '</td><td>' + hist + act + '</td></tr>';
   }).join("");
-  return form + '<section><h2>RFI register</h2><div class="scroll"><table><thead><tr><th>No.</th><th>Request</th><th>Response</th></tr></thead><tbody>' +
-    (rows || '<tr><td colspan="3" class="mute">No RFIs yet.</td></tr>') + '</tbody></table></div></section>';
+  return (canRaise() ? rfiForm() : '') + '<section><h2>RFI register</h2><p class="mute">Approval order: ' + LEVEL_NAME.join(" then ") + '. A rejection returns the RFI to the person who raised it.</p><div class="scroll"><table><thead><tr><th>No.</th><th>Date</th><th>Location</th><th>Works</th><th>Approvals</th></tr></thead><tbody>' +
+    (rows || '<tr><td colspan="5" class="mute">No RFIs yet.</td></tr>') + '</tbody></table></div></section>';
+}
+
+function apprView(){
+  var ok = rfis.filter(function(r){return r.status === "approved"}).sort(function(a, b){return ms(b.date_submitted) - ms(a.date_submitted)});
+  var tot = {};
+  ok.forEach(function(r){if (r.approved_qty != null){var k = (r.bill_item || "No bill item") + "|" + (r.approved_unit || ""); tot[k] = (tot[k] || 0) + Number(r.approved_qty)}});
+  return '<section><h2>Totals by bill item</h2><div class="scroll"><table style="min-width:400px"><thead><tr><th>Bill item</th><th>Total approved</th></tr></thead><tbody>' +
+    (Object.keys(tot).map(function(k){var p = k.split("|"); return '<tr><td>' + esc(p[0]) + '</td><td>' + num(tot[k]) + ' ' + esc(p[1]) + '</td></tr>'}).join("") || '<tr><td colspan="2" class="mute">Nothing approved yet.</td></tr>') + '</tbody></table></div></section>' +
+    '<section><h2>Approved works</h2><div class="scroll"><table><thead><tr><th>Date</th><th>RFI</th><th>Location</th><th>Bill item and description</th><th>Approved quantity</th></tr></thead><tbody>' +
+    (ok.map(function(r){return '<tr><td>' + fmt(ms(r.date_submitted)) + '</td><td>RFI-' + pad(r.rfi_no) + '</td><td>' + esc(r.road) + ', ' + esc(r.road_side) + '<br>' + chain(r) + '</td><td>' + esc(r.bill_item) + '<br>' + esc(r.work_description) + '</td><td>' + (r.approved_qty == null ? "Not recorded" : num(r.approved_qty) + ' ' + esc(r.approved_unit)) + '</td></tr>'}).join("") || '<tr><td colspan="5" class="mute">No approved works yet.</td></tr>') + '</tbody></table></div></section>';
+}
+
+function billView(){
+  return '<section><h2>Add a bill item</h2><form class="grid" data-form="bill"><label>Item number<input name="item_no" required placeholder="e.g. 5.02"></label><label>Description<input name="description" required></label><label>Unit<input name="unit" placeholder="m³"></label><div><button type="submit">Add item</button></div></form></section>' +
+    '<section><h2>Bill items</h2><div class="scroll"><table style="min-width:500px"><thead><tr><th>Item</th><th>Description</th><th>Unit</th><th></th></tr></thead><tbody>' +
+    (bills.map(function(b){return '<tr><td>' + esc(b.item_no) + '</td><td>' + esc(b.description) + '</td><td>' + esc(b.unit) + '</td><td><button class="ghost" data-delbill="' + b.id + '">Delete</button></td></tr>'}).join("") || '<tr><td colspan="4" class="mute">No bill items yet. These fill the RFI dropdowns.</td></tr>') + '</tbody></table></div></section>';
 }
 
 function taskView(){
-  var d = draft || {};
-  var form = can("editor") ? '<section><h2>' + (draft ? "Create task from RFI" : "Add a task") + '</h2><form class="grid" data-form="task">' +
-    '<label>Task name<input name="name" required value="' + esc(d.name) + '"></label><label>Phase<input name="phase" list="ph" required placeholder="e.g. Drainage works"><datalist id="ph">' +
-    ["Earthworks","Drainage works","Pavement layers","Ancillary works"].map(function(p){return '<option value="' + p + '">'}).join("") + '</datalist></label>' +
-    '<label>Chainage<input name="chainage" value="' + esc(d.chainage) + '"></label><label>Responsible<input name="responsible"></label>' +
+  var form = isManager() ? '<section><h2>Add a task</h2><form class="grid" data-form="task">' +
+    '<label>Task name<input name="name" required></label><label>Phase<input name="phase" list="ph" required><datalist id="ph">' + PHASES.map(function(p){return '<option value="' + p + '">'}).join("") + '</datalist></label>' +
+    '<label>Chainage<input name="chainage"></label><label>Responsible<input name="responsible"></label>' +
     '<label>Start date<input name="start_date" type="date" required></label><label>End date<input name="end_date" type="date" required></label>' +
     '<label>Planned quantity<input name="qty" type="number" min="0.0001" step="any" required></label><label>Unit<input name="unit" list="un" required placeholder="m³"><datalist id="un"><option value="m³"><option value="m²"><option value="m"><option value="km"><option value="no."><option value="t"><option value="ha"></datalist></label>' +
     '<div><button type="submit">Save task</button></div></form></section>' : '';
   var rows = tasks.map(function(t){var s = status(t);
-    return '<tr><td>' + esc(t.name) + (t.rfi_id ? '<br><span class="rfi-meta">From an approved RFI</span>' : '') + '</td><td>' + esc(t.phase) + '</td><td>' + esc(t.chainage) + '</td><td>' + fmt(ms(t.start_date)) + ' to ' + fmt(ms(t.end_date)) + '</td><td>' +
-      (can("contributor") ? '<input type="number" min="0" step="any" value="' + t.qty_done + '" data-q="' + t.id + '" aria-label="Quantity done for ' + esc(t.name) + '">' : num(t.qty_done)) +
+    return '<tr><td>' + esc(t.name) + '</td><td>' + esc(t.phase) + '</td><td>' + esc(t.chainage) + '</td><td>' + fmt(ms(t.start_date)) + ' to ' + fmt(ms(t.end_date)) + '</td><td>' +
+      (canProgress() ? '<input type="number" min="0" step="any" value="' + t.qty_done + '" data-q="' + t.id + '" aria-label="Quantity done for ' + esc(t.name) + '">' : num(t.qty_done)) +
       ' of ' + num(t.qty) + ' ' + esc(t.unit) + '</td><td>' + Math.round(pct(t)) + '%</td><td><span class="tag ' + s[1] + '">' + s[0] + '</span></td><td>' +
-      (can("editor") ? '<button class="ghost" data-del="' + t.id + '">Delete</button>' : '') + '</td></tr>'}).join("");
-  return form + '<section><h2>Tasks</h2><div class="scroll"><table><thead><tr><th>Task</th><th>Phase</th><th>Chainage</th><th>Dates</th><th>Quantity done</th><th>% done</th><th>Status</th><th></th></tr></thead><tbody>' +
+      (isManager() ? '<button class="ghost" data-del="' + t.id + '">Delete</button>' : '') + '</td></tr>'}).join("");
+  return form + '<section><h2>Tasks</h2><p class="mute">Quantity done rises automatically when an RFI linked to the task gets its final approval.</p><div class="scroll"><table><thead><tr><th>Task</th><th>Phase</th><th>Chainage</th><th>Dates</th><th>Quantity done</th><th>% done</th><th>Status</th><th></th></tr></thead><tbody>' +
     (rows || '<tr><td colspan="8" class="mute">No tasks yet.</td></tr>') + '</tbody></table></div></section>';
 }
 
 function usersView(){
-  return '<section><h2>Users</h2><p class="mute">New sign-ups appear as "pending". Give them a role to grant access: viewer (read only), contributor (raise RFIs, update quantities), editor (approve RFIs, manage tasks), admin (everything, including this page).</p><div class="scroll"><table><thead><tr><th>Name</th><th>Role</th></tr></thead><tbody>' +
+  return '<section><h2>Users</h2><p class="mute">New sign-ups appear as pending. Give each person a role. Contributors raise RFIs. Inspector, surveyor, material engineer and resident engineer approve at their own level. Editors and the resident engineer manage tasks and bill items. Admin can do everything.</p><div class="scroll"><table style="min-width:420px"><thead><tr><th>Name</th><th>Role</th></tr></thead><tbody>' +
     people.map(function(p){return '<tr><td>' + esc(p.full_name || "(no name)") + '</td><td><select data-role="' + p.id + '"' + (p.id === me.id ? " disabled" : "") + '>' +
-      ["pending","viewer","contributor","editor","admin"].map(function(r){return '<option' + (p.role === r ? " selected" : "") + '>' + r + '</option>'}).join("") + '</select></td></tr>'}).join("") + '</tbody></table></div></section>';
+      ROLES.map(function(r){return '<option value="' + r + '"' + (p.role === r ? " selected" : "") + '>' + label(r) + '</option>'}).join("") + '</select></td></tr>'}).join("") + '</tbody></table></div></section>';
 }
 
 function draw(){
   var app = document.getElementById("app");
   if (!me){app.innerHTML = authView(); return}
-  if (RANK[me.role] === 0){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
-  app.innerHTML = head() + ({dash:dash, rfi:rfiView, task:taskView, users:usersView}[tab])();
+  if (!member()){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
+  app.innerHTML = head() + ({dash:dash, rfi:rfiView, appr:apprView, task:taskView, bill:billView, users:usersView}[tab] || dash)();
 }
 
 var app = document.getElementById("app");
 app.addEventListener("click", function(e){
   var b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.tab){tab = b.dataset.tab; msg = ""; draw()}
+  if (b.dataset.tab){tab = b.dataset.tab; msg = ""; editing = null; draw()}
   else if (b.dataset.mode){mode = b.dataset.mode; msg = ""; draw()}
   else if (b.dataset.out){sb.auth.signOut()}
-  else if (b.dataset.mk){var r = rfis.filter(function(x){return x.id === b.dataset.mk})[0]; draft = {name:r.subject, chainage:r.chainage, rfi_id:r.id}; tab = "task"; draw()}
+  else if (b.dataset.edit){editing = rfis.filter(function(x){return x.id === b.dataset.edit})[0]; draw(); window.scrollTo(0, 0)}
+  else if (b.dataset.cancel){editing = null; draw()}
   else if (b.dataset.del){if (confirm("Delete this task? This cannot be undone.")) run(sb.from("tasks").delete().eq("id", b.dataset.del))}
+  else if (b.dataset.delbill){if (confirm("Delete this bill item?")) run(sb.from("bill_items").delete().eq("id", b.dataset.delbill))}
 });
 app.addEventListener("change", function(e){
   var t = e.target;
-  if (t.dataset.q){run(sb.from("tasks").update({qty_done: Math.max(0, +t.value || 0)}).eq("id", t.dataset.q))}
-  if (t.dataset.role){run(sb.from("profiles").update({role: t.value}).eq("id", t.dataset.role))}
+  if (t.dataset.q) run(sb.from("tasks").update({qty_done: Math.max(0, +t.value || 0)}).eq("id", t.dataset.q));
+  if (t.dataset.role) run(sb.from("profiles").update({role: t.value}).eq("id", t.dataset.role));
+  if (t.name === "bill_item"){
+    var b = bills.filter(function(x){return x.item_no === t.value})[0], d = t.form.elements.work_description;
+    if (b && d && !d.value) d.value = b.description;
+  }
 });
 app.addEventListener("submit", async function(e){
   e.preventDefault();
@@ -230,14 +279,17 @@ app.addEventListener("submit", async function(e){
     if (!r.data.session){msg = "Account created. Check your email to confirm it, then sign in."; mode = "in"; draw(); return}
     msg = ""; await boot(r.data.session);
   } else if (k === "rfi"){
-    if (await run(sb.from("rfis").insert({subject:v.subject, description:v.description, chainage:v.chainage, drawing_ref:v.drawing_ref}))) f.reset();
+    var row = {date_submitted:v.date_submitted, road:v.road, road_side:v.road_side, chainage_from:v.chainage_from.trim(), chainage_to:(v.chainage_to || "").trim() || null,
+      bill_item:(v.bill_item || "").trim() || null, work_description:(v.work_description || "").trim() || null, task_id:v.task_id || null};
+    var q = editing ? sb.from("rfis").update(Object.assign(row, {status:"pending"})).eq("id", editing.id) : sb.from("rfis").insert(row);
+    if (await run(q)) editing = null, draw();
   } else if (k === "decide"){
-    run(sb.from("rfis").update({status:e.submitter.value, response:v.response, cost_impact: v.cost === "" ? null : +v.cost, time_impact_days: v.days === "" ? null : +v.days, decided_by: me.id, decided_at: new Date().toISOString()}).eq("id", f.dataset.id));
+    run(sb.rpc("decide_rfi", {p_id:f.dataset.id, p_decision:e.submitter.value, p_comment:v.comment || null, p_qty:(v.qty === undefined || v.qty === "") ? null : +v.qty, p_unit:v.unit || null}));
+  } else if (k === "bill"){
+    if (await run(sb.from("bill_items").insert({item_no:v.item_no.trim(), description:v.description.trim(), unit:(v.unit || "").trim() || null}))) f.reset();
   } else if (k === "task"){
     if (ms(v.end_date) < ms(v.start_date)){msg = "The end date must be on or after the start date."; draw(); return}
-    var row = {name:v.name, phase:v.phase, chainage:v.chainage, responsible:v.responsible, start_date:v.start_date, end_date:v.end_date, qty:+v.qty, unit:v.unit};
-    if (draft) row.rfi_id = draft.rfi_id;
-    if (await run(sb.from("tasks").insert(row))) draft = null, draw();
+    if (await run(sb.from("tasks").insert({name:v.name, phase:v.phase, chainage:v.chainage, responsible:v.responsible, start_date:v.start_date, end_date:v.end_date, qty:+v.qty, unit:v.unit}))) f.reset();
   }
 });
 init();
