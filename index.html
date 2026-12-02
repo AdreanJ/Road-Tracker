@@ -92,6 +92,7 @@ async function boot(session){
   if (!session){me = null; return draw()}
   var r = await sb.from("profiles").select("*").eq("id", session.user.id).single();
   me = r.data;
+  if (r.error) msg = "Signed in, but could not load your profile: " + r.error.message;
   if (me && RANK[me.role] > 0) await loadAll();
   draw();
 }
