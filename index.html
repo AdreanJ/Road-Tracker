@@ -99,7 +99,7 @@ function doneMap(){var m = {}; rfis.forEach(function(r){if (r.status === "approv
 async function fetchAll(table, order){
   var out = [], from = 0;
   for (;;){
-    var q = sb.from(table).select("*"); if (order) q = q.order(order); if (table !== "bill_rates") q = q.order("id");
+    var q = sb.from(table).select("*"); if (order) q = q.order(order).order("id");
     var r = await q.range(from, from + 999);
     if (r.error) return {data:out, error:r.error};
     out = out.concat(r.data || []);
