@@ -54,7 +54,7 @@ var SUPABASE_URL = "https://puzpyixgpmzmlovworwc.supabase.co";
 var SUPABASE_KEY = "sb_publishable_WR8HfTgEtHSrLR4Zrp0Lrg_sQCF3rQw";
 
 // ---- Edit these lists to match your project ----
-var ROADS = ["Bweyogere-Butto-Namanve", "Kikonko-Namanve"];
+var ROADS = ["Road 1: Bweyogere-Butto-Namanve", "Road 2: Kikonko-Namanve"];
 var SIDES = ["Left", "Right", "Full road width"];
 var PHASES = ["Earthworks", "Drainage works", "Pavement layers", "Ancillary works"];
 // -------------------------------------------------
@@ -63,7 +63,7 @@ var LEVEL_ROLE = ["inspector", "surveyor", "material_engineer", "resident_engine
 var LEVEL_NAME = ["Inspector of Works", "Surveyor", "Material Engineer", "Resident Engineer"];
 var ROLES = ["pending", "viewer", "contributor", "inspector", "surveyor", "material_engineer", "resident_engineer", "editor", "admin"];
 var DAY = 864e5;
-var sb, me = null, tasks = [], rfis = [], people = [], bills = [], tab = "dash", msg = "", mode = "in", editing = null;
+var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, boqRoad = "", tab = "dash", msg = "", mode = "in", editing = null;
 var T = (function(){var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()})();
 
 function isRole(){var a = [].slice.call(arguments); return !!me && a.indexOf(me.role) > -1}
@@ -92,6 +92,22 @@ function status(t){
   if (p < expected(t) - 10) return ["Behind", "t-behind"];
   return ["On track", "t-track"];
 }
+function isFinance(){return isRole("admin", "editor", "resident_engineer")}
+function nk(s){return String(s == null ? "" : s).replace(/\s+/g, "").toLowerCase()}
+function billOptions(road){return bills.filter(function(b){return b.road === road && b.in_latest}).map(function(b){return '<option value="' + esc(b.item_no) + '">' + esc(b.description) + '</option>'}).join("")}
+function doneMap(){var m = {}; rfis.forEach(function(r){if (r.status === "approved" && r.approved_qty != null && r.bill_item){var k = r.road + "|" + nk(r.bill_item); m[k] = (m[k] || 0) + Number(r.approved_qty)}}); return m}
+async function fetchAll(table, order){
+  var out = [], from = 0;
+  for (;;){
+    var q = sb.from(table).select("*"); if (order) q = q.order(order).order("id");
+    var r = await q.range(from, from + 999);
+    if (r.error) return {data:out, error:r.error};
+    out = out.concat(r.data || []);
+    if ((r.data || []).length < 1000) break;
+    from += 1000;
+  }
+  return {data:out, error:null};
+}
 function chain(r){return esc(r.chainage_from) + (r.chainage_to ? " to " + esc(r.chainage_to) : " (point)")}
 
 async function init(){
@@ -113,10 +129,14 @@ async function loadAll(){
     sb.from("tasks").select("*").order("start_date"),
     sb.from("rfis").select("*").order("rfi_no", {ascending:false}),
     sb.from("profiles").select("*").order("created_at"),
-    sb.from("bill_items").select("*").order("item_no")
+    fetchAll("bill_items", "sort"),
+    isFinance() ? fetchAll("bill_rates", "bill_item_id") : Promise.resolve({data:[], error:null}),
+    isFinance() ? sb.from("boq_imports").select("*").order("at", {ascending:false}).limit(8) : Promise.resolve({data:[], error:null})
   ]);
   tasks = a[0].data || []; rfis = a[1].data || []; people = a[2].data || []; bills = a[3].data || [];
-  var e = a[0].error || a[1].error || a[2].error || a[3].error;
+  rates = {}; (a[4].data || []).forEach(function(x){rates[x.bill_item_id] = Number(x.rate)});
+  imports = a[5].data || [];
+  var e = a[0].error || a[1].error || a[2].error || a[3].error || a[4].error || a[5].error;
   if (e) msg = e.message;
 }
 async function run(p){
@@ -137,8 +157,7 @@ function authView(){
 }
 
 function head(){
-  var tabs = [["dash", "Dashboard"], ["rfi", "RFIs"], ["appr", "Approved works"], ["task", "Tasks"]];
-  if (isManager()) tabs.push(["bill", "Bill items"]);
+  var tabs = [["dash", "Dashboard"], ["rfi", "RFIs"], ["appr", "Approved works"], ["task", "Tasks"], ["boq", "BoQ"]];
   if (isRole("admin")) tabs.push(["users", "Users"]);
   var waiting = member() ? rfis.filter(myTurn).length : 0;
   return '<header><h1>Road project tracker</h1><div><span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
@@ -146,7 +165,20 @@ function head(){
     (msg ? '<div class="err" role="alert">' + esc(msg) + '</div>' : '');
 }
 
-function dash(){
+function valueCard(){
+  var dm = doneMap(), by = {};
+  bills.forEach(function(b){
+    var r = rates[b.id]; if (r == null) return;
+    var o = by[b.road] || (by[b.road] = {c:0, e:0});
+    if (b.qty != null) o.c += b.qty * r;
+    o.e += (dm[b.road + "|" + b.item_no] || 0) * r;
+  });
+  var names = Object.keys(by);
+  return '<section><h2>Progress by value</h2><p class="mute">Earned value is approved quantity times the BoQ rate. Only finance roles can see this section.</p>' + (names.length ? '<div class="scroll"><table style="min-width:480px"><thead><tr><th>Road</th><th>Contract value</th><th>Earned to date</th><th>% by value</th></tr></thead><tbody>' +
+    names.map(function(n){var o = by[n]; return '<tr><td>' + esc(n) + '</td><td>' + num(o.c) + '</td><td>' + num(o.e) + '</td><td>' + (o.c ? (o.e / o.c * 100).toFixed(1) : "0") + '%</td></tr>'}).join("") + '</tbody></table></div>' : '<p class="mute">Import your BoQ to see value progress.</p>') + '</section>';
+}
+function dash(){return dashBase() + (isFinance() ? valueCard() : "")}
+function dashBase(){
   var tot = 0, done = 0, exp = 0, c = {Done:0, Overdue:0, Behind:0, "On track":0, "Not started":0}, ph = {};
   tasks.forEach(function(t){
     var w = dur(t); tot += w; done += w * pct(t); exp += w * expected(t); c[status(t)[0]]++;
@@ -174,7 +206,7 @@ function rfiForm(){
     '<label>Road side<select name="road_side" required>' + opts(SIDES, e.road_side) + '</select></label>' +
     '<label>Chainage (start, or the point)<input name="chainage_from" required placeholder="e.g. 1+200" value="' + esc(e.chainage_from) + '"></label>' +
     '<label>Chainage to (leave blank for a point activity)<input name="chainage_to" placeholder="e.g. 1+450" value="' + esc(e.chainage_to) + '"></label>' +
-    '<label>Bill item (pick or type)<input name="bill_item" list="bi" autocomplete="off" value="' + esc(e.bill_item) + '"></label><datalist id="bi">' + bills.map(function(b){return '<option value="' + esc(b.item_no) + '">' + esc(b.description) + '</option>'}).join("") + '</datalist>' +
+    '<label>Bill item (pick or type)<input name="bill_item" list="bi" autocomplete="off" value="' + esc(e.bill_item) + '"></label><datalist id="bi">' + billOptions(e.road) + '</datalist>' +
     '<label>Description of works (pick or type)<input name="work_description" list="wd" autocomplete="off" value="' + esc(e.work_description) + '"></label><datalist id="wd">' + descs.map(function(d){return '<option value="' + esc(d) + '">'}).join("") + '</datalist>' +
     '<label>Counts toward task (optional)<select name="task_id"><option value="">None</option>' + tasks.map(function(t){return '<option value="' + t.id + '"' + (e.task_id === t.id ? " selected" : "") + '>' + esc(t.name) + (t.chainage ? " (" + esc(t.chainage) + ")" : "") + '</option>'}).join("") + '</select></label>' +
     '<div><button type="submit">' + (editing ? "Resubmit RFI" : "Submit RFI") + '</button> ' + (editing ? '<button type="button" class="ghost" data-cancel="1">Cancel</button>' : '') + '</div></form></section>';
@@ -187,7 +219,7 @@ function rfiView(){
       return '<li><b>' + LEVEL_NAME[h.level - 1] + ':</b> ' + (h.decision === "approve" ? "approved" : "rejected") + ' by ' + esc(nm(h.by)) + ' on ' + fmt(ms(h.at)) + (h.comment ? '<br><span class="mute">' + esc(h.comment) + '</span>' : '') + '</li>'}).join("") + '</ul>' : '';
     var act = "";
     if (myTurn(r)){
-      var bi = bills.filter(function(b){return b.item_no === r.bill_item})[0];
+      var bi = bills.filter(function(b){return b.road === r.road && b.item_no === nk(r.bill_item)})[0];
       act = '<form class="decide" data-form="decide" data-id="' + r.id + '"><textarea name="comment" rows="2" placeholder="Comment (required if rejecting)"></textarea>' +
         (r.level === 2 ? '<div class="row"><input name="qty" type="number" step="any" min="0" placeholder="Measured quantity" style="width:150px"><input name="unit" placeholder="Unit" value="' + esc(bi ? bi.unit : "") + '" style="width:90px"></div>' : '') +
         '<div class="row"><button name="decision" value="approve">Approve</button><button class="ghost" name="decision" value="reject">Reject</button></div></form>';
@@ -213,10 +245,125 @@ function apprView(){
     (ok.map(function(r){return '<tr><td>' + fmt(ms(r.date_submitted)) + '</td><td>RFI-' + pad(r.rfi_no) + '</td><td>' + esc(r.road) + ', ' + esc(r.road_side) + '<br>' + chain(r) + '</td><td>' + esc(r.bill_item) + '<br>' + esc(r.work_description) + '</td><td>' + (r.approved_qty == null ? "Not recorded" : num(r.approved_qty) + ' ' + esc(r.approved_unit)) + '</td></tr>'}).join("") || '<tr><td colspan="5" class="mute">No approved works yet.</td></tr>') + '</tbody></table></div></section>';
 }
 
-function billView(){
-  return '<section><h2>Add a bill item</h2><form class="grid" data-form="bill"><label>Item number<input name="item_no" required placeholder="e.g. 5.02"></label><label>Description<input name="description" required></label><label>Unit<input name="unit" placeholder="m³"></label><div><button type="submit">Add item</button></div></form></section>' +
-    '<section><h2>Bill items</h2><div class="scroll"><table style="min-width:500px"><thead><tr><th>Item</th><th>Description</th><th>Unit</th><th></th></tr></thead><tbody>' +
-    (bills.map(function(b){return '<tr><td>' + esc(b.item_no) + '</td><td>' + esc(b.description) + '</td><td>' + esc(b.unit) + '</td><td><button class="ghost" data-delbill="' + b.id + '">Delete</button></td></tr>'}).join("") || '<tr><td colspan="4" class="mute">No bill items yet. These fill the RFI dropdowns.</td></tr>') + '</tbody></table></div></section>';
+function parseCsv(t){
+  t = t.replace(/^\uFEFF/, ""); var rows = [], row = [], f = "", q = false;
+  for (var i = 0; i < t.length; i++){
+    var c = t[i];
+    if (q){if (c === '"'){if (t[i + 1] === '"'){f += '"'; i++} else q = false} else f += c}
+    else if (c === '"') q = true;
+    else if (c === ","){row.push(f); f = ""}
+    else if (c === "\n"){row.push(f); rows.push(row); row = []; f = ""}
+    else if (c !== "\r") f += c;
+  }
+  if (f !== "" || row.length){row.push(f); rows.push(row)}
+  return rows;
+}
+function pn(s){var t = String(s || "").replace(/\s/g, ""); if (t === "" || t === "-") return null; var v = parseFloat(t.replace(/,/g, "")); return isNaN(v) ? null : v}
+function pq(s){return String(s || "").trim() === "-" ? 0 : pn(s)}
+function normUnit(u){var x = u.trim(), l = x.toLowerCase().replace(/\s/g, ""); if (/^(cu\.?m\.?|m3)$/.test(l)) return "m³"; if (/^(sq\.?m\.?|m2)$/.test(l)) return "m²"; if (/^(no\.?|nr\.?)$/.test(l)) return "no."; return x}
+function parseBoq(rows){
+  var heads = [], items = [], h = -1, section = "", series = "", ctx = [], isNo = /^\d+(\.\d+)*(\([a-z]+\))*$/i, ok = 0, noQty = 0;
+  rows.forEach(function(r, idx){
+    r = r.concat(["", "", "", "", ""]); var c0 = r[0].trim(), d = r[1].trim(), u = r[2].trim(), rt = r[3], q = r[4];
+    if (idx === 0 && /item/i.test(c0)) return;
+    if (!c0 && !d && !u) return;
+    var key = nk(c0);
+    if (c0 && !isNo.test(key) && !d && !u){if (/^series/i.test(c0)){series = c0; section = ""; ctx = []; return} if (!/^total/i.test(c0)){heads.push(c0); h = heads.length - 1; section = ""; ctx = []} return}
+    if (c0 && isNo.test(key) && /^section/i.test(d)){section = (series ? series + " / " : "") + d; ctx = []; return}
+    if (c0 && isNo.test(key) && !u){
+      while (ctx.length && !(key === ctx[ctx.length - 1].k || key.indexOf(ctx[ctx.length - 1].k + "(") === 0)) ctx.pop();
+      ctx.push({k:key, d:d.replace(/:\s*$/, "")}); return;
+    }
+    if (c0 && isNo.test(key) && u && h >= 0){
+      while (ctx.length && !(key.indexOf(ctx[ctx.length - 1].k + "(") === 0)) ctx.pop();
+      var qty = pq(q); if (qty == null) noQty++;
+      items.push({h:h, key:key, desc:d, unit:normUnit(u), qty:qty, rate:pn(rt), section:section, group:ctx.map(function(x){return x.d}).join(" / "), sort:items.length, row:idx + 1});
+    }
+  });
+  return {headings:heads, items:items, noQty:noQty};
+}
+function eq(a, b){return (a == null || b == null) ? a == b : Number(a) === Number(b)}
+function importPreview(){
+  var p = imp.parsed, seen = {}, order = [], dups = [], unmapped = 0, roads = {};
+  p.items.forEach(function(i){
+    var road = imp.map[i.h]; if (!road){unmapped++; return}
+    roads[road] = 1;
+    var k = road + "|" + i.key, c = Object.assign({}, i, {road:road});
+    if (seen[k] !== undefined){dups.push(road + " " + i.key + " (rows " + order[seen[k]].row + " and " + i.row + ")"); if (imp.dup === "last") order[seen[k]] = c}
+    else {seen[k] = order.length; order.push(c)}
+  });
+  var exist = {}; bills.forEach(function(b){exist[b.road + "|" + b.item_no] = b});
+  var neu = [], chg = [], same = 0, inFile = {};
+  order.forEach(function(i, n){
+    var k = i.road + "|" + i.key; inFile[k] = 1; i.sort = n; var b = exist[k];
+    if (!b){neu.push(i); return}
+    var d = [];
+    if (!eq(b.qty, i.qty)) d.push("Quantity " + (b.qty == null ? "none" : num(b.qty)) + " to " + (i.qty == null ? "none" : num(i.qty)));
+    if (i.rate != null && !eq(rates[b.id], i.rate)) d.push("Rate " + (rates[b.id] == null ? "none" : num(rates[b.id])) + " to " + num(i.rate));
+    if ((b.unit || "") !== i.unit) d.push("Unit " + (b.unit || "none") + " to " + i.unit);
+    if (b.description !== i.desc) d.push("Description changed");
+    if (d.length) chg.push({i:i, d:d}); else same++;
+  });
+  var missing = bills.filter(function(b){return roads[b.road] && b.in_latest && !inFile[b.road + "|" + b.item_no]});
+  return {items:order, neu:neu, chg:chg, same:same, dups:dups, missing:missing, unmapped:unmapped};
+}
+function readBoq(f){
+  var rd = new FileReader();
+  rd.onload = function(){
+    var p = parseBoq(parseCsv(String(rd.result))); imp = {file:f.name, parsed:p, map:{}, dup:"last"};
+    p.headings.forEach(function(x, i){imp.map[i] = ROADS[i % ROADS.length]});
+    draw();
+  };
+  rd.readAsText(f);
+}
+async function applyImport(){
+  var p = importPreview(), up = p.items.map(function(i){return {road:i.road, item_no:i.key, description:i.desc, unit:i.unit, qty:i.qty, section:i.section, group_desc:i.group, sort:i.sort, in_latest:true}}), ids = {};
+  for (var n = 0; n < up.length; n += 200){
+    var r = await sb.from("bill_items").upsert(up.slice(n, n + 200), {onConflict:"road,item_no"}).select("id,road,item_no");
+    if (r.error){msg = r.error.message; draw(); return}
+    r.data.forEach(function(x){ids[x.road + "|" + x.item_no] = x.id});
+  }
+  var rr = p.items.filter(function(i){return i.rate != null}).map(function(i){return {bill_item_id:ids[i.road + "|" + i.key], rate:i.rate}});
+  for (var m = 0; m < rr.length; m += 200){
+    var r2 = await sb.from("bill_rates").upsert(rr.slice(m, m + 200), {onConflict:"bill_item_id"});
+    if (r2.error){msg = r2.error.message; draw(); return}
+  }
+  var mi = p.missing.map(function(b){return b.id});
+  for (var k = 0; k < mi.length; k += 100){await sb.from("bill_items").update({in_latest:false}).in("id", mi.slice(k, k + 100))}
+  await sb.from("boq_imports").insert({file_name:imp.file, summary:{added:p.neu.length, changed:p.chg.length, unchanged:p.same, missing:p.missing.length, duplicates:p.dups.length,
+    changes:p.chg.slice(0, 150).map(function(c){return c.i.road + " " + c.i.key + ": " + c.d.join("; ")}), missing_items:p.missing.slice(0, 150).map(function(b){return b.road + " " + b.item_no})}});
+  imp = null; msg = ""; await loadAll(); draw();
+}
+function importView(){
+  if (!isFinance()) return "";
+  var h = '<section><h2>Import or update the BoQ</h2><p class="mute">Save your BoQ from Excel as <b>CSV UTF-8</b>, with columns for item number, description, unit, rate and quantity. Re-importing a revised BoQ updates items by road and item number. You will see a preview first, and nothing is deleted.</p><input type="file" id="boqfile" accept=".csv,text/csv">';
+  if (!imp) return h + '</section>';
+  var pv = importPreview();
+  h += '<h2 style="margin-top:16px">Preview: ' + esc(imp.file) + '</h2><p><b>Match each heading in the file to a road:</b></p><div class="stats">' +
+    imp.parsed.headings.map(function(x, i){return '<label>' + esc(x) + '<select data-map="' + i + '"><option value="">Ignore this part of the file</option>' + ROADS.map(function(r){return '<option' + (imp.map[i] === r ? " selected" : "") + '>' + esc(r) + '</option>'}).join("") + '</select></label>'}).join("") + '</div>' +
+    '<p style="margin-top:12px"><label style="max-width:360px">If an item appears twice for the same road, keep the<select data-dup="1"><option value="last"' + (imp.dup === "last" ? " selected" : "") + '>later entry</option><option value="first"' + (imp.dup === "first" ? " selected" : "") + '>earlier entry</option></select></label></p>' +
+    '<div class="stats"><div class="stat good"><b>' + pv.neu.length + '</b><small>new items</small></div><div class="stat"><b>' + pv.chg.length + '</b><small>changed items</small></div><div class="stat"><b>' + pv.same + '</b><small>unchanged</small></div><div class="stat ' + (pv.missing.length ? "bad" : "good") + '"><b>' + pv.missing.length + '</b><small>missing from this file (kept, flagged)</small></div></div>';
+  if (imp.parsed.noQty) h += '<p class="mute">' + imp.parsed.noQty + ' items have no quantity in the file. They are imported with no quantity and carry no value weight until you add one.</p>';
+  if (pv.dups.length) h += '<p class="err">Duplicate items found, one entry kept for each: ' + pv.dups.map(esc).join("; ") + '</p>';
+  if (pv.chg.length) h += '<details><summary>Show changes</summary><ul class="hist">' + pv.chg.slice(0, 200).map(function(c){return '<li><b>' + esc(c.i.road) + ' ' + esc(c.i.key) + '</b>: ' + esc(c.d.join("; ")) + '</li>'}).join("") + '</ul></details>';
+  if (pv.missing.length) h += '<details><summary>Show items missing from this file</summary><ul class="hist">' + pv.missing.slice(0, 200).map(function(b){return '<li>' + esc(b.road) + ' ' + esc(b.item_no) + ' ' + esc(b.description) + '</li>'}).join("") + '</ul></details>';
+  return h + '<p style="margin-top:12px"><button data-applyimp="1"' + (pv.items.length ? "" : " disabled") + '>Apply import</button> <button class="ghost" data-cancelimp="1">Cancel</button></p></section>';
+}
+function boqView(){
+  var road = boqRoad || ROADS[0], dm = doneMap(), fin = isFinance(), list = bills.filter(function(b){return b.road === road}), sec = null, c = 0, e = 0;
+  var rows = list.map(function(b){
+    var done = dm[road + "|" + b.item_no] || 0, r = rates[b.id], out = "";
+    if (b.section !== sec){sec = b.section; out += '<tr><td colspan="' + (fin ? 8 : 6) + '"><b>' + esc(sec || "") + '</b></td></tr>'}
+    if (fin && r != null){if (b.qty != null) c += b.qty * r; e += done * r}
+    return out + '<tr><td>' + esc(b.item_no) + (b.in_latest ? "" : '<br><span class="tag t-wait">Not in latest BoQ</span>') + '</td><td>' + (b.group_desc ? '<span class="rfi-meta">' + esc(b.group_desc) + '</span><br>' : '') + esc(b.description) + '</td><td>' + esc(b.unit) + '</td><td>' +
+      (b.qty == null ? "None" : num(b.qty)) + '</td><td>' + num(done) + '</td><td>' + (b.qty ? Math.round(done / b.qty * 100) + "%" : "") + '</td>' +
+      (fin ? '<td>' + (r == null ? "" : num(r)) + '</td><td>' + (r == null || b.qty == null ? "" : num(b.qty * r)) + '</td>' : '') + '</tr>';
+  }).join("");
+  return importView() + '<section><h2>BoQ progress</h2><label style="max-width:420px">Road<select data-boqroad="1">' + ROADS.map(function(r){return '<option' + (r === road ? " selected" : "") + '>' + esc(r) + '</option>'}).join("") + '</select></label>' +
+    (fin ? '<div class="stats"><div class="stat"><b>' + num(c) + '</b><small>contract value (this road)</small></div><div class="stat good"><b>' + num(e) + '</b><small>earned to date</small></div><div class="stat"><b>' + (c ? (e / c * 100).toFixed(1) : "0") + '%</b><small>progress by value</small></div></div>' : '') +
+    '<p class="mute">Approved to date is the sum of measured quantities on fully approved RFIs for this road and bill item.</p><div class="scroll"><table><thead><tr><th>Item</th><th>Description</th><th>Unit</th><th>BoQ quantity</th><th>Approved to date</th><th>%</th>' + (fin ? '<th>Rate</th><th>Value</th>' : '') + '</tr></thead><tbody>' +
+    (rows || '<tr><td colspan="8" class="mute">No bill items for this road yet.' + (isFinance() ? " Import your BoQ above." : "") + '</td></tr>') + '</tbody></table></div>' +
+    (isFinance() && imports.length ? '<h2 style="margin-top:18px">Import history</h2><ul class="hist">' + imports.map(function(x){var m = x.summary || {}; return '<li>' + fmt(ms(x.at)) + ' by ' + esc(nm(x.by)) + ': ' + esc(x.file_name) + ' (' + (m.added || 0) + ' added, ' + (m.changed || 0) + ' changed, ' + (m.missing || 0) + ' missing)</li>'}).join("") + '</ul>' : '') + '</section>';
 }
 
 function taskView(){
@@ -245,7 +392,7 @@ function draw(){
   var app = document.getElementById("app");
   if (!me){app.innerHTML = authView(); return}
   if (!member()){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
-  app.innerHTML = head() + ({dash:dash, rfi:rfiView, appr:apprView, task:taskView, bill:billView, users:usersView}[tab] || dash)();
+  app.innerHTML = head() + ({dash:dash, rfi:rfiView, appr:apprView, task:taskView, boq:boqView, users:usersView}[tab] || dash)();
 }
 
 var app = document.getElementById("app");
@@ -257,15 +404,22 @@ app.addEventListener("click", function(e){
   else if (b.dataset.edit){editing = rfis.filter(function(x){return x.id === b.dataset.edit})[0]; draw(); window.scrollTo(0, 0)}
   else if (b.dataset.cancel){editing = null; draw()}
   else if (b.dataset.del){if (confirm("Delete this task? This cannot be undone.")) run(sb.from("tasks").delete().eq("id", b.dataset.del))}
+  else if (b.dataset.applyimp){b.disabled = true; applyImport()}
+  else if (b.dataset.cancelimp){imp = null; draw()}
   else if (b.dataset.delbill){if (confirm("Delete this bill item?")) run(sb.from("bill_items").delete().eq("id", b.dataset.delbill))}
 });
 app.addEventListener("change", function(e){
   var t = e.target;
   if (t.dataset.q) run(sb.from("tasks").update({qty_done: Math.max(0, +t.value || 0)}).eq("id", t.dataset.q));
   if (t.dataset.role) run(sb.from("profiles").update({role: t.value}).eq("id", t.dataset.role));
+  if (t.id === "boqfile" && t.files[0]) readBoq(t.files[0]);
+  if (t.dataset.map !== undefined){imp.map[t.dataset.map] = t.value; draw()}
+  if (t.dataset.dup){imp.dup = t.value; draw()}
+  if (t.dataset.boqroad){boqRoad = t.value; draw()}
+  if (t.name === "road" && t.form && t.form.dataset.form === "rfi"){var dl = document.getElementById("bi"); if (dl) dl.innerHTML = billOptions(t.value)}
   if (t.name === "bill_item"){
-    var b = bills.filter(function(x){return x.item_no === t.value})[0], d = t.form.elements.work_description;
-    if (b && d && !d.value) d.value = b.description;
+    var b = bills.filter(function(x){return x.road === t.form.elements.road.value && x.item_no === nk(t.value)})[0], d = t.form.elements.work_description;
+    if (b){t.value = b.item_no; if (d && !d.value) d.value = b.description}
   }
 });
 app.addEventListener("submit", async function(e){
