@@ -635,6 +635,7 @@ function rfiView(){
         '<select data-kindfor="' + r.id + '">' + Object.keys(KINDS).map(function(k){return '<option value="' + k + '"' + (k === r.awaiting || (r.provisional && k === "tests") ? " selected" : "") + '>' + KINDS[k] + '</option>'}).join("") + '</select> <input type="file" multiple data-filesfor="' + r.id + '"> ' +
         '<button class="ghost" data-attach="' + r.id + '">Attach</button>' + (needsDocs(r) ? ' <button data-attachsend="' + r.id + '">Attach and send on</button>' : '') + '</div>';
     }
+    if (r.status !== "pending") act += '<button class="ghost" data-print="' + r.id + '">Print</button> ';
     if (canResubmit(r)) act += '<button class="ghost" data-edit="' + r.id + '">Resubmit as ' + nextRef(r) + '</button>';
     var lt = r.status === "returned" ? laterOf(r) : null, er = earlierOf(r);
     if (lt) act += '<div class="rfi-meta">Resubmitted as ' + rno(lt) + '</div>';
@@ -646,7 +647,7 @@ function rfiView(){
   }).join("");
   return (canRaise() ? rfiForm() : '') + '<section><h2>RFI register</h2><p class="mute">Approval order: ' + LEVEL_NAME.join(" then ") + '. The Inspector records the state of the works and approves once they are completed. The Surveyor confirms the measurement sheet, the Material Engineer the test results, and the Resident Engineer gives the final approval. Every reviewer still approves every RFI. For items that need no measurement sheet or test results, the RFI simply does not wait for those attachments. A rejection returns the RFI, which is then resubmitted as a new lettered RFI. The Material Engineer can give provisional approval while tests are still being made; the RFI moves on, is marked "tests pending", and its quantity only counts once the Material Engineer confirms it with the test results.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:10px 0"><label>Search<input type="search" data-rfiq="1" placeholder="RFI number, bill item, chainage, description, name..." value="' + esc(rfiQ) + '"></label>' +
     '<label>Show<select data-rfifilter="1">' + [["", "All RFIs"], ["mine", "Waiting for me"], ["review", "With a reviewer"], ["docs", "Waiting for documents"], ["prov", "Approved, tests pending"], ["approved", "Approved"], ["returned", "Returned"]].map(function(o){return '<option value="' + o[0] + '"' + (rfiFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
-    '<p class="mute" style="margin:0 0 6px">' + (list.length ? 'Showing ' + ((rfiPage - 1) * PAGE + 1) + ' to ' + Math.min(rfiPage * PAGE, list.length) + ' of ' + list.length + ' RFIs' + (list.length < rfis.length ? ' (filtered from ' + rfis.length + ')' : '') : '0 RFIs') + '</p>' +
+    '<p style="margin:0 0 8px"><button class="ghost" data-printlist="1">Print approved and rejected RFIs shown (' + list.filter(function(r){return r.status !== "pending"}).length + ')</button> <span class="mute">Uses the search and filter above. Each RFI prints on its own page.</span></p><p class="mute" style="margin:0 0 6px">' + (list.length ? 'Showing ' + ((rfiPage - 1) * PAGE + 1) + ' to ' + Math.min(rfiPage * PAGE, list.length) + ' of ' + list.length + ' RFIs' + (list.length < rfis.length ? ' (filtered from ' + rfis.length + ')' : '') : '0 RFIs') + '</p>' +
     '<div class="scroll"><table><thead><tr><th>No.</th><th>Date</th><th>Location</th><th>Works</th><th>Approvals</th></tr></thead><tbody>' +
     (rows || '<tr><td colspan="5" class="mute">' + (rfis.length ? "No RFIs match your search." : "No RFIs yet.") + '</td></tr>') + '</tbody></table></div>' +
     (pages > 1 ? '<p style="margin:10px 0 0"><button class="ghost" data-rfipage="-1"' + (rfiPage <= 1 ? " disabled" : "") + '>Previous 20</button> <span class="mute">Page ' + rfiPage + ' of ' + pages + '</span> <button class="ghost" data-rfipage="1"' + (rfiPage >= pages ? " disabled" : "") + '>Next 20</button></p>' : '') + '</section>' + (isRole("surveyor", "resident_engineer", "editor", "admin") ? qtyView() : '') + (isRole("admin") ? histView() : '');
@@ -776,6 +777,104 @@ function readHist(f){
     draw();
   };
   rd.readAsText(f);
+}
+function pdt(at, dateOnly){
+  if (!at) return "Date not recorded"; var d = new Date(at); if (isNaN(d)) return String(at).slice(0, 10);
+  var o = {timeZone:"Africa/Kampala", day:"2-digit", month:"short", year:"numeric"};
+  return dateOnly ? d.toLocaleDateString("en-GB", o) : d.toLocaleString("en-GB", Object.assign(o, {hour:"2-digit", minute:"2-digit"}));
+}
+function printSheet(r, got, prior){
+  var imp = !!r.imported, hist = r.history || [], titles = LEVEL_NAME;
+  var rows = [1, 2, 3, 4].map(function(n){
+    var es = hist.filter(function(h){return h.level === n && h.decision !== "attached"});
+    if (!es.length) return '<tr><td>' + titles[n - 1] + '</td><td colspan="3" class="m">No action recorded</td><td class="sg"></td></tr>';
+    return es.map(function(h, i){
+      var who = h.by_name || (h.by ? nm(h.by) : ""), wl = {commenced:"Works commenced", ongoing:"Works on going", completed:"Works completed", other:"Works: other"}[h.work_status] || "";
+      var dec = {approve:"Approved", reject:"Rejected", status:"Work status recorded", provisional:"Provisionally approved (tests pending)", confirm:"Test results confirmed"}[h.decision] || h.decision;
+      return '<tr><td>' + (i ? "" : titles[n - 1]) + '</td><td>' + esc(who) + '</td><td><b>' + dec + '</b><br>' + pdt(h.at, imp) + '</td><td>' + esc([wl, h.comment].filter(Boolean).join(". ")) + '</td><td class="sg"></td></tr>'}).join("");
+  }).join("");
+  var items = rfiItems(r).map(function(it){return '<tr><td>' + esc(it.bill_item) + '</td><td>' + esc(it.stage || (it.layer ? "Layer " + it.layer : "")) + '</td><td>' + (it.qty != null && it.qty !== "" ? num(it.qty) + ' ' + esc(it.unit) : "") + '</td></tr>'}).join("") || '<tr><td colspan="3" class="m">None recorded</td></tr>';
+  var fl = filesOf(r.id);
+  var stat = r.status === "approved" ? (r.provisional ? "APPROVED (TESTS PENDING)" : "APPROVED") : r.status === "returned" ? "REJECTED" : "IN APPROVAL";
+  var ref = hasLater(r) ? laterOf(r) : null, er = earlierOf(r);
+  return '<div class="pg">' + projBlock() + (prior ? '<p class="m" style="margin:0 0 6px"><b>' + esc(prior === true ? "Previous submission (rejected), printed for the record." : prior) + '</b></p>' : '') + '<h1>Request for Inspection ' + rno(r) + ' <span class="st">' + stat + '</span></h1>' +
+    '<table class="kv"><tr><th>RFI No.</th><td>' + rno(r) + '</td><th>Date submitted</th><td>' + fd(r.date_submitted) + (r.raised_at && !imp ? ', ' + pdt(r.raised_at).slice(-5) : '') + '</td></tr>' +
+    '<tr><th>Submitted by</th><td>' + esc(r.raised_by_name || nm(r.raised_by)) + '</td><th>Road / side</th><td>' + esc(r.road) + (r.road_side ? ', ' + esc(r.road_side) : '') + '</td></tr>' +
+    '<tr><th>Description of works</th><td colspan="3">' + esc(r.work_description) + '</td></tr>' +
+    '<tr><th>Chainages</th><td colspan="3">' + chain(r).replace(/<br>/g, "; ") + '</td></tr>' +
+    (er || ref ? '<tr><th>Related RFIs</th><td colspan="3">' + (er ? 'Resubmission of ' + rno(er) + '. ' : '') + (ref ? 'Resubmitted as ' + rno(ref) + '.' : '') + '</td></tr>' : '') +
+    (r.remarks ? '<tr><th>Remarks</th><td colspan="3">' + esc(r.remarks) + '</td></tr>' : '') + '</table>' +
+    '<h2>Bill items</h2><table><thead><tr><th>Bill item</th><th>Step or layer</th><th>Measured quantity</th></tr></thead><tbody>' + items + '</tbody></table>' +
+    '<h2>Approvals</h2><table><thead><tr><th>Title</th><th>Name</th><th>Decision, date and time</th><th>Comments</th><th style="width:130px">Signature</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<h2>Attachments</h2>' + (fl.length ? '<ul>' + fl.map(function(f){return '<li>' + esc(KINDS[f.kind]) + ': ' + esc(f.file_name) + (got[f.path] ? ' (printed on the following page' + (got[f.path].length > 1 ? 's' : '') + ')' : ' (could not be printed here; open it from the RFI register)') + '</li>'}).join("") + '</ul>' : '<p class="m">None attached' + (imp ? ' (imported record)' : '') + '.</p>') +
+    '</div>';
+}
+function stepRfis(r){
+  var out = {};
+  rfiItems(r).forEach(function(it){
+    var b = billFor(r.road, it.bill_item), st = stagesOf(b), idx = st.length ? st.indexOf(it.stage) : (b && b.layers && it.layer ? Number(it.layer) - 1 : -1);
+    if (idx <= 0) return;
+    rfis.forEach(function(x){
+      if (x.id === r.id || x.status !== "approved" || x.road !== r.road) return;
+      if (!rfiLocs(x).some(function(l){return rfiLocs(r).some(function(m){return locOverlap(l, m)})})) return;
+      rfiItems(x).forEach(function(a){
+        if (nk(a.bill_item) !== nk(it.bill_item)) return;
+        var ai = st.length ? st.indexOf(a.stage) : (a.layer ? Number(a.layer) - 1 : -1);
+        if (ai < 0 || ai >= idx) return;
+        out[x.id] = {r:x, ai:ai, note:"Earlier " + (st.length ? "step: " + a.stage : "layer: layer " + a.layer) + " of bill item " + it.bill_item + " (approved), printed with the final RFI " + rno(r) + "."};
+      });
+    });
+  });
+  return Object.keys(out).map(function(k){return out[k]}).sort(function(a, c){return a.ai - c.ai || ((a.r.date_submitted || "") < (c.r.date_submitted || "") ? -1 : 1)});
+}
+function attachPages(r, got){
+  var out = "";
+  filesOf(r.id).forEach(function(f){(got[f.path] || []).forEach(function(src, i, a){out += '<div class="pg ap">' + projBlock() + '<p><b>' + rno(r) + ' - ' + esc(KINDS[f.kind]) + ': ' + esc(f.file_name) + (a.length > 1 ? ' (page ' + (i + 1) + ' of ' + a.length + ')' : '') + '</b></p><img src="' + src + '"></div>'})});
+  return out;
+}
+var PROJECT = {name:"", client:"", funder:"", consultant:"", eshe:"", contractor:""};
+function projBlock(){
+  function c(v){return v ? esc(v) : "&nbsp;"}
+  return '<table class="kv pj"><tr><th>Project</th><td colspan="3">' + c(PROJECT.name) + '</td></tr><tr><th>Client</th><td>' + c(PROJECT.client) + '</td><th>Funder</th><td>' + c(PROJECT.funder) + '</td></tr><tr><th>Supervising consultant</th><td>' + c(PROJECT.consultant) + '</td><th>ESHE consultant</th><td>' + c(PROJECT.eshe) + '</td></tr><tr><th>Contractor</th><td colspan="3">' + c(PROJECT.contractor) + '</td></tr></table><div style="height:8px"></div>';
+}
+var pdfLib = null;
+async function loadPdf(){
+  if (pdfLib) return pdfLib;
+  await new Promise(function(ok, no){var sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc)});
+  var wt = await (await fetch("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js")).text();
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([wt], {type:"text/javascript"}));
+  pdfLib = window.pdfjsLib; return pdfLib;
+}
+async function pdfPages(url){
+  var lib = await loadPdf(), doc = await lib.getDocument({url:url}).promise, out = [];
+  for (var i = 1; i <= Math.min(doc.numPages, 30); i++){
+    var pg = await doc.getPage(i), vp = pg.getViewport({scale:1.6}), cv = document.createElement("canvas"); cv.width = vp.width; cv.height = vp.height;
+    await pg.render({canvasContext:cv.getContext("2d"), viewport:vp}).promise; out.push(cv.toDataURL("image/jpeg", 0.8));
+  }
+  return out;
+}
+async function printRfis(list){
+  if (!list.length){msg = "There are no approved or rejected RFIs to print."; draw(); return}
+  var w = window.open("", "_blank"); if (!w){msg = "Your browser blocked the print window. Allow pop-ups for this site and try again."; draw(); return}
+  w.document.write("<p style='font-family:Arial'>Preparing " + list.length + " RFI" + (list.length === 1 ? "" : "s") + ", including attachments. Please wait...</p>");
+  var got = {}, isImg = /\.(png|jpe?g|gif|webp)$/i, isPdf = /\.pdf$/i, files = [];
+  var sheets = list.map(function(r){var a = [{r:r, note:false}], pr = earlierOf(r), n = 0; while (pr && n++ < 20){a.push({r:pr, note:true}); pr = earlierOf(pr)}
+    stepRfis(r).forEach(function(x){a.push({r:x.r, note:x.note})}); return a});
+  sheets.forEach(function(a){a.forEach(function(x){filesOf(x.r.id).forEach(function(f){files.push(f)})})});
+  await Promise.all(files.map(async function(f){
+    var nm_ = f.file_name || f.path; if (!isImg.test(nm_) && !isPdf.test(nm_)) return;
+    var x = await sb.storage.from("rfi-files").createSignedUrl(f.path, 3600); if (!x.data) return;
+    if (isImg.test(nm_)) got[f.path] = [x.data.signedUrl];
+  }));
+  for (var i = 0; i < files.length; i++){
+    var f = files[i]; if (!isPdf.test(f.file_name || f.path)) continue;
+    try{var u = await sb.storage.from("rfi-files").createSignedUrl(f.path, 3600); if (u.data){var pgs = await pdfPages(u.data.signedUrl); if (pgs.length) got[f.path] = pgs}}catch(x){}
+  }
+  var css = "body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#000;margin:0}.pg{page-break-after:always;padding:6px}.pg:last-child{page-break-after:auto}h1{font-size:18px;margin:0 0 10px}.st{float:right;font-size:13px;border:2px solid #000;padding:2px 8px}h2{font-size:13px;margin:14px 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #444;padding:4px 6px;text-align:left;vertical-align:top}th{background:#eee}.kv th{width:17%}.pj th,.pj td{font-size:11px;padding:2px 5px}.sg{height:42px}.m{color:#555}.ap img{max-width:100%;max-height:235mm;border:1px solid #888}@page{size:A4;margin:12mm}";
+  var body = sheets.map(function(a){return a.map(function(x){return printSheet(x.r, got, x.note) + attachPages(x.r, got)}).join("")}).join("");
+  w.document.open();
+  w.document.write("<!doctype html><html><head><meta charset='utf-8'><title>RFI print</title><style>" + css + "</style></head><body>" + body + "<script>window.onload=function(){setTimeout(function(){window.print()},400)}<\/script></body></html>");
+  w.document.close();
 }
 function histExport(){
   var list = rfis.filter(function(r){return r.imported}).sort(function(a, b){return (a.rfi_no || 0) - (b.rfi_no || 0)}), out = [HCOLS];
@@ -1190,6 +1289,8 @@ app.addEventListener("click", function(e){
   else if (b.dataset.del){if (confirm("Delete this task? This cannot be undone.")) run(sb.from("tasks").delete().eq("id", b.dataset.del))}
   else if (b.dataset.histtpl){histTemplate()}
   else if (b.dataset.histexport){histExport()}
+  else if (b.dataset.print){printRfis(rfis.filter(function(x){return x.id === b.dataset.print}))}
+  else if (b.dataset.printlist){var pl = rfiFiltered().filter(function(x){return x.status !== "pending"}); if (pl.length > 150 && !confirm("This will print " + pl.length + " pages. Continue?")) return; printRfis(pl.slice().reverse())}
   else if (b.dataset.attach || b.dataset.attachsend){
     var rid = b.dataset.attach || b.dataset.attachsend, fin_ = app.querySelector('input[data-filesfor="' + rid + '"]'), kn = app.querySelector('select[data-kindfor="' + rid + '"]');
     if (!fin_ || !fin_.files.length){msg = "Choose a file to attach first."; draw(); return}
