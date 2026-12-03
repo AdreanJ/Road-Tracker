@@ -65,7 +65,7 @@ var LEVEL_ROLE = ["inspector", "surveyor", "material_engineer", "resident_engine
 var LEVEL_NAME = ["Inspector of Works", "Surveyor", "Material Engineer", "Resident Engineer"];
 var ROLES = ["pending", "viewer", "contributor", "inspector", "surveyor", "material_engineer", "resident_engineer", "editor", "admin"];
 var DAY = 864e5;
-var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [];
+var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
 var T = (function(){var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()})();
 
 function isRole(){var a = [].slice.call(arguments); return !!me && a.indexOf(me.role) > -1}
@@ -472,8 +472,23 @@ function rfiForm(){
     '<div><button type="submit">' + (editing ? "Submit " + nextRef(e) : "Submit RFI") + '</button> ' + (editing ? '<button type="button" class="ghost" data-cancel="1">Cancel</button>' : '') + '</div></form></section>';
 }
 
+function rfiStatusText(r){return r.status === "pending" ? (r.awaiting ? "waiting for submitter " + (r.awaiting === "measurement" ? "measurement sheet" : "test results") : "with " + LEVEL_NAME[r.level - 1]) : r.status === "approved" ? "approved" : "returned"}
+function rfiFiltered(){
+  var toks = rfiQ.toLowerCase().split(/\s+/).filter(Boolean);
+  return rfis.filter(function(r){
+    if (rfiFilter === "review" && !(r.status === "pending" && !r.awaiting)) return false;
+    if (rfiFilter === "docs" && !(r.status === "pending" && r.awaiting)) return false;
+    if (rfiFilter === "approved" && r.status !== "approved") return false;
+    if (rfiFilter === "returned" && r.status !== "returned") return false;
+    if (rfiFilter === "mine" && !(myTurn(r) || needsDocs(r))) return false;
+    if (!toks.length) return true;
+    var hay = [r.ref_no, "rfi-" + pad(r.rfi_no), r.bill_item, r.work_description, r.road, r.road_side, r.chainage_from, r.chainage_to, String(r.chainage_from || "").replace("+", ""), String(r.chainage_to || "").replace("+", ""), r.remarks, r.raised_by_name || nm(r.raised_by), rfiStatusText(r), r.date_submitted].join(" ").toLowerCase();
+    return toks.every(function(t){return hay.indexOf(t) > -1});
+  });
+}
 function rfiView(){
-  var rows = rfis.map(function(r){
+  var list = rfiFiltered(), pages = Math.max(1, Math.ceil(list.length / PAGE)); if (rfiPage > pages) rfiPage = pages; if (rfiPage < 1) rfiPage = 1;
+  var rows = list.slice((rfiPage - 1) * PAGE, rfiPage * PAGE).map(function(r){
     var st = r.status === "pending" ? (r.awaiting ? "Waiting for submitter: " + (r.awaiting === "measurement" ? "measurement sheet" : "test results") : "With " + LEVEL_NAME[r.level - 1]) : r.status === "approved" ? "Approved" : "Returned";
     var hist = (r.history || []).length ? '<ul class="hist">' + r.history.map(function(h){
       var who = h.by_name || (h.by ? nm(h.by) : "");
@@ -509,8 +524,12 @@ function rfiView(){
       '<td><b>' + loc(r) + '</b><br>' + chain(r) + '</td>' +
       '<td>' + (r.bill_item ? '<b>' + esc(r.bill_item) + '</b><br>' : '') + esc(r.work_description) + (r.remarks ? '<br><span class="rfi-meta">Remarks: ' + esc(r.remarks) + '</span>' : '') + '</td><td>' + hist + fhtml + act + '</td></tr>';
   }).join("");
-  return (canRaise() ? rfiForm() : '') + '<section><h2>RFI register</h2><p class="mute">Approval order: ' + LEVEL_NAME.join(" then ") + '. The Inspector records the state of the works and approves once they are completed. The Surveyor confirms the measurement sheet, the Material Engineer the test results, and the Resident Engineer gives the final approval. Every reviewer still approves every RFI. For items that need no measurement sheet or test results, the RFI simply does not wait for those attachments. A rejection returns the RFI, which is then resubmitted as a new lettered RFI.</p><div class="scroll"><table><thead><tr><th>No.</th><th>Date</th><th>Location</th><th>Works</th><th>Approvals</th></tr></thead><tbody>' +
-    (rows || '<tr><td colspan="5" class="mute">No RFIs yet.</td></tr>') + '</tbody></table></div></section>' + (isRole("surveyor", "resident_engineer", "editor", "admin") ? qtyView() : '') + (isRole("admin") ? histView() : '');
+  return (canRaise() ? rfiForm() : '') + '<section><h2>RFI register</h2><p class="mute">Approval order: ' + LEVEL_NAME.join(" then ") + '. The Inspector records the state of the works and approves once they are completed. The Surveyor confirms the measurement sheet, the Material Engineer the test results, and the Resident Engineer gives the final approval. Every reviewer still approves every RFI. For items that need no measurement sheet or test results, the RFI simply does not wait for those attachments. A rejection returns the RFI, which is then resubmitted as a new lettered RFI.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:10px 0"><label>Search<input type="search" data-rfiq="1" placeholder="RFI number, bill item, chainage, description, name..." value="' + esc(rfiQ) + '"></label>' +
+    '<label>Show<select data-rfifilter="1">' + [["", "All RFIs"], ["mine", "Waiting for me"], ["review", "With a reviewer"], ["docs", "Waiting for documents"], ["approved", "Approved"], ["returned", "Returned"]].map(function(o){return '<option value="' + o[0] + '"' + (rfiFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
+    '<p class="mute" style="margin:0 0 6px">' + (list.length ? 'Showing ' + ((rfiPage - 1) * PAGE + 1) + ' to ' + Math.min(rfiPage * PAGE, list.length) + ' of ' + list.length + ' RFIs' + (list.length < rfis.length ? ' (filtered from ' + rfis.length + ')' : '') : '0 RFIs') + '</p>' +
+    '<div class="scroll"><table><thead><tr><th>No.</th><th>Date</th><th>Location</th><th>Works</th><th>Approvals</th></tr></thead><tbody>' +
+    (rows || '<tr><td colspan="5" class="mute">' + (rfis.length ? "No RFIs match your search." : "No RFIs yet.") + '</td></tr>') + '</tbody></table></div>' +
+    (pages > 1 ? '<p style="margin:10px 0 0"><button class="ghost" data-rfipage="-1"' + (rfiPage <= 1 ? " disabled" : "") + '>Previous 20</button> <span class="mute">Page ' + rfiPage + ' of ' + pages + '</span> <button class="ghost" data-rfipage="1"' + (rfiPage >= pages ? " disabled" : "") + '>Next 20</button></p>' : '') + '</section>' + (isRole("surveyor", "resident_engineer", "editor", "admin") ? qtyView() : '') + (isRole("admin") ? histView() : '');
 }
 
 var HCOLS = ["RFI No", "Date submitted", "Raised by", "Road", "Road side", "Chainage from", "Chainage to", "Bill item", "Description of works",
@@ -923,7 +942,7 @@ function boqView(){
   } else if (!sel){
     var tc = 0, te = 0;
     order.forEach(function(k){if (seriesCounted(k)){tc += sm[k].c; te += sm[k].e}});
-    h += (fin ? switches() : '') + '<p class="mute">Choose a series from the list, or click Open, to see its sub-items.</p><div class="scroll"><table style="min-width:600px"><thead><tr><th>Main series</th><th>Items</th><th>Items with approved works</th><th>Items without quantity</th>' + (fin ? '<th>Contract value</th><th>Earned to date</th><th>% by value</th>' : '') + '<th></th></tr></thead><tbody>' +
+    h += (fin ? switches() : '') + '<p class="mute">Choose a series from the list, or click Open, to see its sub-items. Inside a series you can tick which items need a measurement sheet or test results for RFIs.</p><div class="scroll"><table style="min-width:600px"><thead><tr><th>Main series</th><th>Items</th><th>Items with approved works</th><th>Items without quantity</th>' + (fin ? '<th>Contract value</th><th>Earned to date</th><th>% by value</th>' : '') + '<th></th></tr></thead><tbody>' +
       order.map(function(k){var o = sm[k];
         return '<tr><td><b>' + esc(k) + '</b>' + (fin && !seriesCounted(k) ? '<br><span class="tag t-wait">Not in total</span>' : '') + '</td><td>' + o.n + '</td><td>' + o.used + '</td><td>' + o.noq + '</td>' +
           (fin ? '<td>' + num(o.c) + '</td><td>' + num(o.e) + '</td><td>' + (o.c ? (o.e / o.c * 100).toFixed(1) : "0") + '%</td>' : '') + '<td><button class="ghost" data-openseries="' + esc(k) + '">Open</button></td></tr>'}).join("") +
@@ -1011,6 +1030,7 @@ app.addEventListener("click", function(e){
     if (!Object.keys(upd2).length || !ids.length) return;
     if (confirm("Apply to " + ids.length + " items in this series?")) run(sb.from("bill_items").update(upd2).in("id", ids));
   }
+  else if (b.dataset.rfipage){rfiPage += +b.dataset.rfipage; draw(); var rg = app.querySelector('[data-rfiq]'); if (rg) rg.scrollIntoView()}
   else if (b.dataset.itmode){itMode = b.dataset.itmode; draw()}
   else if (b.dataset.itmore){itLimit += 24; draw()}
   else if (b.dataset.pltpl){plannedTemplate()}
@@ -1043,6 +1063,7 @@ app.addEventListener("change", function(e){
     if (t.value === "") run(sb.from("bill_rates").delete().eq("bill_item_id", t.dataset.br));
     else run(sb.from("bill_rates").upsert({bill_item_id:t.dataset.br, rate:+t.value}, {onConflict:"bill_item_id"}));
   }
+  if (t.dataset.rfifilter !== undefined){rfiFilter = t.value; rfiPage = 1; draw()}
   if (t.dataset.ws && t.form){[].forEach.call(t.form.querySelectorAll("button[data-needdone]"), function(x){x.disabled = t.value !== "completed"})}
   if (t.name === "bill_item" && t.form && t.form.dataset.form === "rfi"){var hint = document.getElementById("reqhint"); if (hint) hint.textContent = needsText(t.form.elements.road.value, t.value)}
   if (t.dataset.need){var upd = {}; upd[t.dataset.need === "meas" ? "needs_measurement" : "needs_tests"] = t.checked; run(sb.from("bill_items").update(upd).eq("id", t.dataset.id))}
@@ -1060,6 +1081,15 @@ app.addEventListener("change", function(e){
     var b = bills.filter(function(x){return (x.road === t.form.elements.road.value || x.road === BOTH) && x.item_no === nk(t.value)})[0], d = t.form.elements.work_description;
     if (b){t.value = b.item_no; if (d && !d.value) d.value = b.description}
   }
+});
+var rfiTimer = null;
+app.addEventListener("input", function(e){
+  var t = e.target; if (t.dataset.rfiq === undefined) return;
+  clearTimeout(rfiTimer);
+  rfiTimer = setTimeout(function(){
+    rfiQ = t.value; rfiPage = 1; draw();
+    var n = app.querySelector('[data-rfiq]'); if (n){n.focus(); var l = n.value.length; try{n.setSelectionRange(l, l)}catch(x){}}
+  }, 250);
 });
 app.addEventListener("submit", async function(e){
   e.preventDefault();
