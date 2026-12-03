@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Road project tracker · 3D view</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eceff1;--surface:#fff;--ink:#1b2430;--mute:#5d6b7a;--line:#d3d9de;--steel:#2f5d7c;--yellow:#f2b705;--red:#c8412b;--green:#2e7d4f;--track:#dfe5ea;--sky:#dbe9f1}
+@media (prefers-color-scheme:dark){:root{--bg:#141a21;--surface:#1c2530;--ink:#e8edf1;--mute:#9aa8b6;--line:#2f3b48;--steel:#6fa6c9;--red:#ef7a64;--green:#5cc08a;--track:#2a3541;--sky:#1b2733;color-scheme:dark}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+html.embed body{background:transparent}
+main{max-width:1240px;margin:0 auto;padding:16px 16px 48px}
+html.embed main{padding:0 0 16px;max-width:none}
+html.embed .back{display:none}
+h1,h2{font-family:"Barlow Condensed",Impact,sans-serif;margin:0;line-height:1.1}
+h1{font-size:30px;text-wrap:balance}h2{font-size:22px;margin-bottom:8px}
+a{color:var(--steel)}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+header p{margin:2px 0 0;color:var(--mute)}
+section{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:14px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select,button{font:600 15px Barlow,sans-serif;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+select{font-weight:400;font-size:16px;max-width:100%}
+button{cursor:pointer}
+button[aria-pressed=true]{background:var(--steel);border-color:var(--steel);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.stat b{display:block;font:700 28px/1.1 "Barlow Condensed",sans-serif;white-space:nowrap}
+.stat small{color:var(--mute);font-size:13px}
+.view{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px}
+@media(max-width:900px){.view{grid-template-columns:minmax(0,1fr)}}
+.fig{position:relative}
+.fig>canvas,.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+#wrap{height:clamp(360px,62vh,640px);background:var(--sky);border-radius:8px;overflow:hidden;touch-action:none}
+#msg3d{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;color:var(--mute)}
+.hint{position:absolute;left:8px;bottom:8px;font-size:13px;background:var(--surface);opacity:.92;padding:3px 9px;border-radius:6px;color:var(--mute);pointer-events:none}
+.leg{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:14px;color:var(--mute)}
+.leg span{display:inline-flex;align-items:center;gap:6px}
+.dot{display:inline-block;width:12px;height:12px;border-radius:3px;flex:none;vertical-align:-1px}
+.grad{width:110px;height:12px;border-radius:3px;background:linear-gradient(90deg,#c0392b,#f0d3cf,#d9d9d9,#cfe3f3,#1f6fb2)}
+.card h2{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.card h2 span{white-space:nowrap}
+.nav2{display:flex;gap:6px}.nav2 button{min-width:44px;padding:0;font-size:20px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:600}
+.rl{list-style:none;margin:10px 0 0;padding:0;font-size:14px}
+.rl li{padding:7px 0;border-bottom:1px solid var(--line)}
+.rl small{color:var(--mute);display:block}
+.mute{color:var(--mute)}
+.bars{display:grid;gap:8px}
+.br{display:grid;grid-template-columns:110px minmax(0,1fr) minmax(0,1fr) 52px;gap:10px;align-items:center;font-size:14px}
+.br.h{color:var(--mute);font-size:13px}
+.trk{height:12px;background:var(--track);border-radius:6px;overflow:hidden}.trk i{display:block;height:100%}
+.br b{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:520px){.br{grid-template-columns:84px minmax(0,1fr) minmax(0,1fr) 44px;gap:6px}}
+#tcw{height:clamp(320px,50vh,520px)}
+#tc .gr{stroke:var(--line)}#tc .tk{fill:var(--mute);font:13px Barlow,sans-serif}#tc .td{fill:#ff6a13;font:600 13px Barlow,sans-serif}
+textarea{width:100%;height:160px;font:14px/1.4 ui-monospace,Menlo,monospace;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.ok{color:var(--green)}.bad{color:var(--red)}
+.full{padding:40px 16px;text-align:center}
+</style>
+</head>
+<body>
+<main id="app">
+  <header>
+    <div><a class="back" href="./">← Back to tracker</a><h1 id="ttl">3D view</h1><p id="sub">Loading your RFIs…</p></div>
+    <div class="ctl">
+      <select id="road" aria-label="Road"></select>
+      <div class="ctl" role="group" aria-label="Colour the road by">
+        <button data-m="layers" aria-pressed="true">Layers</button>
+        <button data-m="status" aria-pressed="false">Inspection status</button>
+        <button data-m="cutfill" aria-pressed="false" id="cfb" title="Import design and ground levels to use this">Cut / fill</button>
+      </div>
+      <button id="home">Whole road</button>
+    </div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="view">
+    <div>
+      <div class="fig" id="wrap"><div id="msg3d">Loading the 3D model…</div><canvas id="cv" aria-label="3D model of the road"></canvas><span class="hint">Drag to orbit · pinch or scroll to zoom · tap the road</span></div>
+      <div class="leg" id="leg"></div>
+    </div>
+    <section class="card" style="margin:0;align-self:start" aria-live="polite">
+      <h2><span id="dch">Pick a chainage</span><span class="nav2"><button id="prev" aria-label="Previous 20 m">‹</button><button id="next" aria-label="Next 20 m">›</button></span></h2>
+      <div id="det" class="mute">Tap the road to see what has been approved there.</div>
+    </section>
+  </div>
+  <section style="margin-top:14px">
+    <h2>Approved length by layer</h2>
+    <div class="bars" id="bars"></div>
+    <p class="mute" id="unk" style="margin:10px 0 0"></p>
+  </section>
+  <section>
+    <h2>Plan vs actual along the road</h2>
+    <p class="mute" style="margin:0 0 10px">Distance runs left to right and time runs down. Dashed lines are tasks from the Tasks tab, and solid lines are approved RFIs at their approval date. Faint lines are RFIs still being inspected.</p>
+    <div class="fig" id="tcw"><svg id="tc" role="img" aria-label="Time–chainage chart"></svg></div>
+  </section>
+  <section>
+    <details>
+      <summary>Road alignment and levels (optional)</summary>
+      <p id="alst" class="mute"></p>
+      <p>Paste or load a CSV with a header row. It needs <b>chainage</b>, and can also have <b>easting</b> and <b>northing</b> (so the road follows its real route) and <b>ground_level</b> and <b>design_level</b> (to turn on Cut / fill). It applies to the road selected above and is saved in this browser only.</p>
+      <textarea id="alcsv" spellcheck="false" placeholder="chainage,easting,northing,ground_level,design_level&#10;0+000,455120.5,40210.2,1182.40,1183.10&#10;0+020,455138.9,40218.0,1182.10,1183.05"></textarea>
+      <div class="ctl" style="margin-top:8px"><input type="file" id="alfile" accept=".csv,.txt"><button id="alsave">Use this alignment</button><button id="alclear">Remove</button><span id="alerr"></span></div>
+    </details>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function(){
+var SUPABASE_URL = "https://puzpyixgpmzmlovworwc.supabase.co";
+var SUPABASE_KEY = "sb_publishable_WR8HfTgEtHSrLR4Zrp0Lrg_sQCF3rQw";
+
+// ---- Edit these lists to match your project ----
+var ROADS = ["Road 1: Bweyogere-Butto-Namanve", "Road 2: Kikonko-Namanve"];
+// Words in an RFI's description or bill item that decide which layer it belongs to (lower case).
+var LAYERS = [
+  {key:"earth", name:"Earthworks", color:"#b5582f", z:[-1.2, -0.6], hw:7.2,
+   words:["earthwork", "excavat", "embankment", "fill", "subgrade", "formation", "topsoil", "clearing", "grubbing", "cut to spoil", "g15", "g7", "compaction of road bed", "roadbed"]},
+  {key:"subbase", name:"Subbase", color:"#d4a64f", z:[-0.6, -0.3], hw:6.6,
+   words:["sub-base", "subbase", "sub base", "g30", "g45", "c2 "]},
+  {key:"base", name:"Base course", color:"#8a9098", z:[-0.3, -0.1], hw:6.2,
+   words:["base course", "basecourse", "crushed stone", "crs", "g80", "cbr 80", "road base", "base"]},
+  {key:"surf", name:"Surfacing", color:"#2b2e33", z:[-0.1, 0.06], hw:5.9,
+   words:["prime", "asphalt", "dbst", "sbst", "surface dress", "surfacing", "bitum", "wearing course", "tack coat", "seal", "ac14", "ac 14"]}
+];
+var MARKS = [
+  {key:"drain", name:"Drainage", color:"#2f7fb5", mark:true, words:["culvert", "drain", "headwall", "ditch", "inlet", "outlet", "scour", "channel", "catch pit", "manhole", "kerb"]},
+  {key:"anc", name:"Ancillary", color:"#f2b705", mark:true, words:["marking", "sign", "guard", "rail", "road stud", "street light", "walkway", "footpath", "bus bay"]}
+];
+// -------------------------------------------------
+
+var BOTH = "Both roads", BIN = 20, SX = 0.1, VY = 0.3, DAY = 864e5;
+var ORDER = [LAYERS[3], MARKS[0], LAYERS[1], LAYERS[2], MARKS[1], LAYERS[0]];
+var STC = {3:"#2e7d4f", 2:"#f2b705", 1:"#c8412b"}, STN = {3:"Approved", 2:"Being inspected", 1:"Returned"};
+var qs = new URLSearchParams(location.search), EMBED = qs.has("embed"), DEMO = qs.has("demo");
+if (EMBED) document.documentElement.classList.add("embed");
+var reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function $(q){return document.querySelector(q)}
+function esc(s){return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){return {"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]})}
+function nk(s){return String(s == null ? "" : s).replace(/\s+/g, "").toLowerCase()}
+function pad(n){return String(n).padStart(3, "0")}
+function rno(r){return r.ref_no ? r.ref_no : "RFI-" + pad(r.rfi_no)}
+function ms(s){var p = String(s).slice(0, 10).split("-"); return new Date(+p[0], +p[1] - 1, +p[2]).getTime()}
+var MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function fmtD(t){var d = new Date(t); return d.getDate() + " " + MON[d.getMonth()] + " " + d.getFullYear()}
+function parseCh(v){
+  var t = String(v == null ? "" : v).replace(/\s+/g, ""); if (!t) return NaN;
+  var x = /^(\d+)\+(\d+(?:\.\d+)?)$/.exec(t); if (x) return +x[1] * 1000 + +x[2];
+  return /^\d+(\.\d+)?$/.test(t) ? +t : NaN;
+}
+function fmtCh(m){m = Math.max(0, Math.round(m)); return Math.floor(m / 1000) + "+" + String(m % 1000).padStart(3, "0")}
+function finalDate(r){var d = null; (r.history || []).forEach(function(e){if (e.decision === "approve" && e.at) d = e.at}); return d ? String(d).slice(0, 10) : (r.date_submitted || null)}
+function store(k, v){try{if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v)}catch(e){}}
+function load(k){try{return localStorage.getItem(k)}catch(e){return null}}
+
+var sb, rfis = [], tasks = [], bills = [], road = "", mode = load("rt-viz-mode") || "layers", M = null, sel = -1, T3 = null;
+if (mode === "cutfill") mode = "layers";
+
+function classify(text){
+  var t = " " + String(text || "").toLowerCase() + " ";
+  for (var i = 0; i < ORDER.length; i++) if (ORDER[i].words.some(function(w){return t.indexOf(w) >= 0})) return ORDER[i];
+  return null;
+}
+function rtext(r){
+  var k = nk(r.bill_item), b = bills.filter(function(x){return nk(x.item_no) === k && (x.road === r.road || x.road === BOTH)})[0];
+  return (r.work_description || "") + " " + (b ? b.description : "");
+}
+
+/* ---------- alignment ---------- */
+function getAlign(rd){try{return JSON.parse(load("rt-viz-align:" + rd) || "null")}catch(e){return null}}
+function interp(xs, ys, s){
+  var n = xs.length; if (s <= xs[0]) return ys[0]; if (s >= xs[n - 1]) return ys[n - 1];
+  var lo = 0, hi = n - 1; while (hi - lo > 1){var m = (lo + hi) >> 1; if (xs[m] <= s) lo = m; else hi = m}
+  return ys[lo] + (ys[hi] - ys[lo]) * (s - xs[lo]) / (xs[hi] - xs[lo]);
+}
+function parseAlign(txt){
+  var lines = txt.split(/\r?\n/).map(function(l){return l.trim()}).filter(Boolean); if (lines.length < 3) throw "Need a header row and at least two points.";
+  var hd = lines[0].toLowerCase().split(/[,;\t]/).map(function(h){return h.trim()});
+  function col(re){for (var i = 0; i < hd.length; i++) if (re.test(hd[i])) return i; return -1}
+  var ic = col(/^ch|chain/), ie = col(/east|^x$/), iN = col(/north|^y$/), ig = col(/ground|^n?e?gl$|^ogl|existing/), id = col(/design|^fgl$|^frl$|^prl$|^dl$|proposed|road ?level/);
+  if (ic < 0) throw "No chainage column found in the header.";
+  var out = {ch:[], e:[], n:[], gl:[], dl:[]};
+  lines.slice(1).forEach(function(l, k){
+    var p = l.split(/[,;\t]/).map(function(v){return v.trim()}), c = parseCh(p[ic]);
+    if (!isFinite(c)) throw "Row " + (k + 2) + ": chainage '" + p[ic].slice(0, 12) + "' is not a number like 1+250.";
+    out.ch.push(c);
+    if (ie >= 0 && iN >= 0){out.e.push(+p[ie]); out.n.push(+p[iN])}
+    if (ig >= 0) out.gl.push(+p[ig]); if (id >= 0) out.dl.push(+p[id]);
+  });
+  var idx = out.ch.map(function(_, i){return i}).sort(function(a, b){return out.ch[a] - out.ch[b]});
+  ["ch", "e", "n", "gl", "dl"].forEach(function(k){if (out[k].length) out[k] = idx.map(function(i){return out[k][i]})});
+  ["e", "n", "gl", "dl"].forEach(function(k){if (out[k].length && !out[k].every(isFinite)) throw "Some " + {e:"easting", n:"northing", gl:"ground level", dl:"design level"}[k] + " values are not numbers."; if (!out[k].length) delete out[k]});
+  return out;
+}
+
+/* ---------- model ---------- */
+function model(rd){
+  var m = {road:rd, items:[], unplaced:0, unknown:0, ct:{1:0, 2:0, 3:0}};
+  rfis.forEach(function(r){
+    if (r.road !== rd) return;
+    var st = r.status === "approved" ? 3 : r.status === "pending" ? 2 : 1; m.ct[st]++;
+    var a = parseCh(r.chainage_from), b = parseCh(r.chainage_to);
+    if (!isFinite(a)){m.unplaced++; return}
+    if (!isFinite(b)){a = Math.max(0, a - BIN / 2); b = a + BIN}
+    if (b < a){var t = a; a = b; b = t} if (b - a < 1) b = a + 1;
+    var g = classify(rtext(r)); if (!g) m.unknown++;
+    var sd = String(r.road_side || "").toUpperCase();
+    m.items.push({r:r, a:a, b:b, g:g, st:st, sides:sd === "LHS" ? [0] : sd === "RHS" ? [1] : [0, 1], date:st === 3 ? finalDate(r) : r.date_submitted});
+  });
+  m.al = getAlign(rd);
+  var mx = 0; m.items.forEach(function(i){if (i.b > mx) mx = i.b});
+  m.len = m.al ? m.al.ch[m.al.ch.length - 1] : Math.max(1000, Math.ceil(mx / 500) * 500);
+  m.nb = Math.ceil(m.len / BIN);
+  m.grid = [0, 1].map(function(){return LAYERS.map(function(){return new Uint8Array(m.nb)})});
+  m.items.forEach(function(it){
+    var k = LAYERS.indexOf(it.g); if (k < 0) return;
+    var i0 = Math.max(0, Math.floor(it.a / BIN)), i1 = Math.min(m.nb - 1, Math.ceil(it.b / BIN) - 1);
+    it.sides.forEach(function(s){for (var i = i0; i <= i1; i++) if (it.st > m.grid[s][k][i]) m.grid[s][k][i] = it.st});
+  });
+  m.pct = LAYERS.map(function(_, k){return [0, 1].map(function(s){var c = 0; for (var i = 0; i < m.nb; i++) if (m.grid[s][k][i] === 3) c++; return c / m.nb})});
+  var al = m.al; m.hasDL = !!(al && al.dl); m.hasGL = !!(al && al.gl); m.hasCF = m.hasDL && m.hasGL;
+  m.dz = m.hasDL ? function(s){return interp(al.ch, al.dl, s)} : m.hasGL ? function(s){return interp(al.ch, al.gl, s) + 1.25} : function(){return 0};
+  m.gz = m.hasGL ? function(s){return interp(al.ch, al.gl, s)} : function(s){return m.dz(s) - 1.25};
+  var lv = [].concat(m.hasDL ? al.dl : [], m.hasGL ? al.gl : []);
+  m.base = lv.length ? Math.min.apply(null, lv) - 6 : -10;
+  // centreline samples every 5 m, in scene units
+  var n = Math.ceil(m.len / 5) + 1, P = [];
+  for (var i = 0; i < n; i++){
+    var s = Math.min(m.len, i * 5);
+    if (al && al.e) P.push([interp(al.ch, al.e, s), -interp(al.ch, al.n, s)]);
+    else {var A = m.len * 0.05, u = s / m.len; P.push([s, A * Math.sin(u * Math.PI * 2.2) + A * 0.35 * Math.sin(u * Math.PI * 7)])}
+  }
+  var cx = (P[0][0] + P[n - 1][0]) / 2, cz = (P[0][1] + P[n - 1][1]) / 2;
+  m.P = P.map(function(p){return [(p[0] - cx) * SX, (p[1] - cz) * SX]});
+  return m;
+}
+function cen(s){
+  var P = M.P, n = P.length - 1, u = s / 5, i = Math.max(0, Math.min(n - 1, Math.floor(u))), f = u - i;
+  var dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], l = Math.hypot(dx, dz) || 1;
+  return [P[i][0] + dx * f, P[i][1] + dz * f, dz / l, -dx / l];
+}
+function Y(h){return (h - M.base) * VY}
+
+/* ---------- page text ---------- */
+function stats(){
+  var m = M, surf = m.pct[3], km = (surf[0] + surf[1]) / 2 * m.len / 1000;
+  $("#ttl").textContent = m.road;
+  $("#sub").textContent = Math.round((surf[0] + surf[1]) * 50) + "% surfaced, from " + m.items.length + " RFIs with a chainage" + (DEMO ? " (demo data)" : "");
+  var T = [[(m.len / 1000).toFixed(2) + " km", m.al ? "road length, from your alignment" : "road length, from the furthest RFI"],
+    [km.toFixed(2) + " km", "surfaced, average of both sides"]];
+  LAYERS.slice(0, 3).reverse().forEach(function(L){var k = LAYERS.indexOf(L); T.push([Math.round((m.pct[k][0] + m.pct[k][1]) * 50) + "%", L.name.toLowerCase() + " approved"])});
+  T.push([m.ct[2] + "", "RFIs being inspected"], [m.ct[1] + "", "RFIs returned"]);
+  $("#stats").innerHTML = T.map(function(t){return '<div class="stat"><b>' + esc(t[0]) + '</b><small>' + esc(t[1]) + '</small></div>'}).join("");
+  $("#bars").innerHTML = '<div class="br h"><span>Layer</span><span>LHS</span><span>RHS</span><span></span></div>' + LAYERS.map(function(L, k){
+    var p = m.pct[k]; return '<div class="br"><span>' + esc(L.name) + '</span><span class="trk"><i style="width:' + (p[0] * 100).toFixed(1) + '%;background:' + L.color + '"></i></span><span class="trk"><i style="width:' + (p[1] * 100).toFixed(1) + '%;background:' + L.color + '"></i></span><b>' + Math.round((p[0] + p[1]) * 50) + '%</b></div>'}).join("");
+  var u = [];
+  if (m.unplaced) u.push(m.unplaced + " RFI" + (m.unplaced > 1 ? "s have" : " has") + " no chainage, so " + (m.unplaced > 1 ? "they are" : "it is") + " not on the model.");
+  if (m.unknown) u.push(m.unknown + " RFI" + (m.unknown > 1 ? "s" : "") + " could not be matched to a layer from the description or bill item. Add their key words to the LAYERS list at the top of visualiser.html.");
+  $("#unk").textContent = u.join(" ");
+  $("#cfb").disabled = !m.hasCF;
+  $("#alst").textContent = m.al ? "Using your alignment for this road: " + m.al.ch.length + " points" + (m.al.e ? ", with coordinates" : "") + (m.hasCF ? ", with ground and design levels." : ".") : "This road is drawn as a schematic line because no alignment has been loaded.";
+}
+function legend(){
+  var h = mode === "layers" ? LAYERS.map(function(L){return '<span><i class="dot" style="background:' + L.color + '"></i>' + esc(L.name) + '</span>'}).join("") + MARKS.map(function(g){return '<span><i class="dot" style="background:' + g.color + '"></i>' + g.name + '</span>'}).join("") + '<span><i class="dot" style="background:#c3c7cc"></i>Not surfaced yet</span>'
+    : mode === "status" ? [3, 2, 1].map(function(s){return '<span><i class="dot" style="background:' + STC[s] + '"></i>' + STN[s] + '</span>'}).join("")
+    : '<span>Cut 5 m</span><span class="grad"></span><span>Fill 5 m</span>';
+  $("#leg").innerHTML = h;
+}
+function detail(){
+  if (sel < 0){$("#dch").textContent = "Pick a chainage"; return}
+  var s0 = sel * BIN, s1 = Math.min(M.len, s0 + BIN);
+  $("#dch").textContent = "Ch " + fmtCh(s0) + " – " + fmtCh(s1);
+  function cell(st){return st ? '<i class="dot" style="background:' + STC[st] + '"></i> ' + STN[st] : '<span class="mute">None</span>'}
+  var h = '<table><thead><tr><th>Layer</th><th>LHS</th><th>RHS</th></tr></thead><tbody>' + LAYERS.slice().reverse().map(function(L){var k = LAYERS.indexOf(L);
+    return '<tr><td>' + esc(L.name) + '</td><td>' + cell(M.grid[0][k][sel]) + '</td><td>' + cell(M.grid[1][k][sel]) + '</td></tr>'}).join("") + '</tbody></table>';
+  if (M.hasCF){var mid = (s0 + s1) / 2, d = M.gz(mid) - M.dz(mid); h += '<p style="margin:8px 0 0">Ground ' + M.gz(mid).toFixed(2) + ' m, design ' + M.dz(mid).toFixed(2) + ' m: <b>' + (d >= 0 ? "cut " : "fill ") + Math.abs(d).toFixed(2) + ' m</b></p>'}
+  var R = M.items.filter(function(i){return i.a < s1 && i.b > s0}).sort(function(a, b){return String(b.date || "").localeCompare(String(a.date || ""))});
+  h += R.length ? '<ul class="rl">' + R.slice(0, 12).map(function(i){var r = i.r;
+    return '<li><b>' + esc(rno(r)) + '</b> · <i class="dot" style="background:' + STC[i.st] + '"></i> ' + STN[i.st] + '<br>' + esc(r.work_description || r.bill_item || "No description") +
+      '<small>' + esc((r.chainage_from || "") + (r.chainage_to ? " to " + r.chainage_to : "")) + (r.road_side ? ", " + esc(r.road_side) : "") + (i.g ? " · " + esc(i.g.name) : " · layer not recognised") + (i.date ? " · " + fmtD(ms(i.date)) : "") + '</small></li>'}).join("") + '</ul>' + (R.length > 12 ? '<p class="mute">and ' + (R.length - 12) + ' more</p>' : '')
+    : '<p class="mute" style="margin:10px 0 0">No RFIs cover this stretch yet.</p>';
+  $("#det").innerHTML = h; $("#det").classList.remove("mute");
+}
+
+/* ---------- time–chainage ---------- */
+var sv = $("#tc");
+function drawTC(){
+  if (!M) return; var W = sv.clientWidth, H = sv.clientHeight; if (!W) return; var nar = W < 520;
+  var today = new Date(); today = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  var ts = [today];
+  M.items.forEach(function(i){if (i.date) ts.push(ms(i.date))});
+  tasks.forEach(function(t){if (t.start_date) ts.push(ms(t.start_date)); if (t.end_date) ts.push(ms(t.end_date))});
+  var t0 = Math.min.apply(null, ts), t1 = Math.max.apply(null, ts) + 20 * DAY; if (t1 - t0 < 120 * DAY) t0 = t1 - 120 * DAY;
+  var d0 = new Date(t0); t0 = new Date(d0.getFullYear(), d0.getMonth(), 1).getTime();
+  var ml = nar ? 46 : 60, mr = 12, mt = 12, mb = 30;
+  function X(v){return ml + (W - ml - mr) * v / M.len} function Yt(t){return mt + (H - mt - mb) * (t - t0) / (t1 - t0)}
+  var o = "";
+  if (sel >= 0) o += '<rect x="' + X(sel * BIN) + '" y="' + mt + '" width="' + Math.max(2, X(BIN) - X(0)) + '" height="' + (H - mt - mb) + '" fill="#ff6a13" opacity=".18"/>';
+  var nm = Math.round((t1 - t0) / (30.4 * DAY)), step = Math.max(1, Math.ceil(nm / (nar ? 7 : 14)));
+  for (var k = 0; ; k++){var d = new Date(new Date(t0).getFullYear(), new Date(t0).getMonth() + k, 1), t = d.getTime(); if (t > t1) break; var y = Yt(t);
+    o += '<line class="gr" x1="' + ml + '" x2="' + (W - mr) + '" y1="' + y + '" y2="' + y + '"/>';
+    if (k % step === 0) o += '<text class="tk" x="' + (ml - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + MON[d.getMonth()] + (d.getMonth() === 0 || k === 0 ? " ’" + String(d.getFullYear()).slice(2) : "") + '</text>'}
+  var kst = M.len > 8000 ? 2000 : M.len > 1500 ? 1000 : 200;
+  for (var c = 0; c <= M.len + 1; c += kst) o += '<line class="gr" x1="' + X(c) + '" x2="' + X(c) + '" y1="' + mt + '" y2="' + (H - mb) + '"/><text class="tk" x="' + X(c) + '" y="' + (H - mb + 20) + '" text-anchor="middle">' + (kst >= 1000 ? c / 1000 + (nar ? "" : " km") : fmtCh(c)) + '</text>';
+  tasks.forEach(function(t){
+    if (!t.start_date || !t.end_date) return; var g = classify((t.name || "") + " " + (t.phase || "")); if (!g || g.mark) return;
+    var cs = [], re = /(\d+)\s*\+\s*(\d{3}(?:\.\d+)?)/g, x; while ((x = re.exec(t.chainage || ""))) cs.push(+x[1] * 1000 + +x[2]);
+    var a = cs.length ? cs[0] : 0, b = cs.length > 1 ? cs[1] : M.len;
+    o += '<line x1="' + X(a) + '" y1="' + Yt(ms(t.start_date)) + '" x2="' + X(b) + '" y2="' + Yt(ms(t.end_date)) + '" stroke="' + g.color + '" stroke-width="2" stroke-dasharray="6 5"/>';
+  });
+  M.items.forEach(function(i){
+    if (!i.g || i.g.mark || !i.date || i.st === 1) return; var y = Yt(ms(i.date));
+    o += '<line x1="' + X(i.a) + '" x2="' + Math.max(X(i.a) + 2, X(i.b)) + '" y1="' + y + '" y2="' + y + '" stroke="' + i.g.color + '" stroke-width="4" stroke-linecap="round"' + (i.st === 2 ? ' opacity=".35"' : '') + '/>';
+  });
+  o += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + Yt(today) + '" y2="' + Yt(today) + '" stroke="#ff6a13" stroke-width="2"/><text class="td" x="' + (W - mr) + '" y="' + (Yt(today) - 6) + '" text-anchor="end">Today</text>';
+  sv.innerHTML = o;
+}
+var tcRo = new ResizeObserver(drawTC); tcRo.observe(sv);
+
+/* ---------- 3D ---------- */
+function init3D(){
+  var cv = $("#cv"), wrap = $("#wrap");
+  var R = new THREE.WebGLRenderer({canvas:cv, antialias:true, alpha:true}); R.setPixelRatio(Math.min(devicePixelRatio, 2));
+  var scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, 1, 0.5, 20000);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x5a4a3a, 0.8));
+  var sun = new THREE.DirectionalLight(0xffffff, 0.7); sun.position.set(-200, 300, 150); scene.add(sun);
+  var ctl = new THREE.OrbitControls(cam, cv); ctl.enableDamping = true; ctl.maxPolarAngle = 1.48; ctl.minDistance = 4;
+  var world = new THREE.Group(); scene.add(world);
+  T3 = {R:R, scene:scene, cam:cam, ctl:ctl, world:world, pick:[], goal:null, slabs:[], marks:[]};
+  ctl.addEventListener("start", function(){T3.goal = null});
+  var ro = new ResizeObserver(function(){var w = wrap.clientWidth, h = wrap.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix()}); ro.observe(wrap);
+  var ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), pd = null;
+  cv.addEventListener("pointerdown", function(e){pd = [e.clientX, e.clientY]});
+  cv.addEventListener("pointerup", function(e){
+    if (!pd || !M) return; var dx = e.clientX - pd[0], dy = e.clientY - pd[1]; pd = null; if (dx * dx + dy * dy > 49) return;
+    var r = cv.getBoundingClientRect(); ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+    ray.setFromCamera(ptr, cam); var h = ray.intersectObjects(T3.pick)[0]; if (!h) return;
+    var best = 0, bd = Infinity; M.P.forEach(function(p, i){var d = (p[0] - h.point.x) * (p[0] - h.point.x) + (p[1] - h.point.z) * (p[1] - h.point.z); if (d < bd){bd = d; best = i}});
+    if (Math.sqrt(bd) > 30 * SX) return; select(Math.min(M.nb - 1, Math.floor(best * 5 / BIN)), true);
+  });
+  (function loop(){requestAnimationFrame(loop);
+    if (T3.goal){var k = reduce ? 1 : 0.08; ctl.target.lerp(T3.goal[0], k); cam.position.lerp(T3.goal[1], k); if (cam.position.distanceTo(T3.goal[1]) < 0.2) T3.goal = null}
+    ctl.update(); R.render(scene, cam)})();
+  $("#msg3d").remove();
+}
+function strip(P, s0, s1, o0, o1, y0, y1, lvl){
+  lvl = lvl || M.dz; var n = Math.max(1, Math.round((s1 - s0) / 10)), Q = [];
+  for (var j = 0; j <= n; j++){var s = s0 + (s1 - s0) * j / n, c = cen(s), b = lvl(s), A = Y(b + y0), B = Y(b + y1);
+    var p = function(o, y){return [c[0] + c[2] * o * SX, y, c[1] + c[3] * o * SX]};
+    Q.push([p(o0, B), p(o1, B), p(o0, A), p(o1, A)])}
+  function q(a, b, c, d){P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2])}
+  for (j = 0; j < n; j++){var A = Q[j], B = Q[j + 1]; q(A[0], B[0], B[1], A[1]); q(A[2], B[2], B[0], A[0]); q(A[1], B[1], B[3], A[3])}
+  q(Q[0][0], Q[0][1], Q[0][3], Q[0][2]); q(Q[n][0], Q[n][1], Q[n][3], Q[n][2]);
+  return P;
+}
+function geo(P, C){var g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); if (C) g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals(); return g}
+function label(t){var c = document.createElement("canvas"); c.width = 200; c.height = 72; var x = c.getContext("2d");
+  x.fillStyle = "#fff"; x.strokeStyle = "#1b2430"; x.lineWidth = 4; x.fillRect(4, 4, 192, 64); x.strokeRect(4, 4, 192, 64);
+  x.fillStyle = "#1b2430"; x.font = '700 40px "Barlow Condensed",Barlow,sans-serif'; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(t, 100, 38);
+  var s = new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)})); s.scale.set(11, 4, 1); return s}
+function earthAt(s){var i = Math.min(M.nb - 1, Math.max(0, Math.floor(s / BIN))); return s >= 0 && s <= M.len && (M.grid[0][0][i] === 3 || M.grid[1][0][i] === 3)}
+function build(){
+  if (!T3) return; var W = T3.world;
+  W.traverse(function(o){if (o.geometry) o.geometry.dispose(); if (o.material){if (o.material.map) o.material.map.dispose(); o.material.dispose()}});
+  W.clear(); T3.slabs = []; T3.marks = []; T3.hl = null;
+  // terrain ribbon
+  var ns = Math.max(60, Math.min(500, Math.round(M.len / 15))), offs = [], grass = new THREE.Color("#6f9a4c"), dry = new THREE.Color("#a7a865"), lat = new THREE.Color("#b0552e"), c = new THREE.Color();
+  for (var k = -18; k <= 18; k++) offs.push(Math.sign(k) * Math.pow(Math.abs(k) / 18, 1.6) * 160);
+  var V = [], CL = [], rows = [];
+  for (var i = 0; i <= ns; i++){
+    var s = -60 + (M.len + 120) * i / ns, ce = cen(s), row = [];
+    offs.forEach(function(o){
+      var a = Math.abs(o), g = M.gz(s) + 0.02 * o + 1.2 * Math.sin(o / 40 + s / 500) * (a / (a + 25)), f = M.dz(s) - 1.25, h = g;
+      c.copy(grass).lerp(dry, 0.5 + 0.5 * Math.sin(ce[0] * 0.05 + o * 0.03));
+      if (s >= 0 && s <= M.len){var band = Math.abs(g - f) * 1.5 + 2; if (a < 8){h = f; if (earthAt(s)) c.copy(lat); else c.lerp(lat, .35)} else if (a < 8 + band){var t = (a - 8) / band; h = f + (g - f) * t; if (earthAt(s)) c.copy(lat).lerp(grass, t * t)}}
+      row.push([ce[0] + ce[2] * o * SX, Y(h), ce[1] + ce[3] * o * SX, c.r, c.g, c.b]);
+    });
+    rows.push(row);
+  }
+  for (i = 0; i < ns; i++) for (var j = 0; j < offs.length - 1; j++){var A = rows[i][j], B = rows[i + 1][j], C2 = rows[i + 1][j + 1], D = rows[i][j + 1];
+    [A, B, C2, A, C2, D].forEach(function(v){V.push(v[0], v[1], v[2]); CL.push(v[3], v[4], v[5])})}
+  var terr = new THREE.Mesh(geo(V, CL), new THREE.MeshLambertMaterial({vertexColors:true, side:THREE.DoubleSide})); W.add(terr); T3.pick = [terr];
+  // layer slabs, merged by layer and status
+  var acc = {}, gh = [];
+  [0, 1].forEach(function(sd){
+    LAYERS.forEach(function(L, k){var gr = M.grid[sd][k];
+      for (var i = 0; i < M.nb;){var v = gr[i], j = i; while (j + 1 < M.nb && gr[j + 1] === v) j++;
+        if (v) strip(acc[k + "|" + v] || (acc[k + "|" + v] = []), i * BIN, Math.min(M.len, (j + 1) * BIN), sd ? -L.hw : 0, sd ? 0 : L.hw, L.z[0], L.z[1]);
+        i = j + 1}});
+    var su = M.grid[sd][3];
+    for (var i = 0; i < M.nb;){var j = i; if (su[i] !== 3){while (j + 1 < M.nb && su[j + 1] !== 3) j++; strip(gh, i * BIN, Math.min(M.len, (j + 1) * BIN), sd ? -5.9 : 0, sd ? 0 : 5.9, -0.03, 0.03)} i = j + 1}
+  });
+  Object.keys(acc).forEach(function(key){var p = key.split("|"), m = new THREE.Mesh(geo(acc[key]), new THREE.MeshLambertMaterial({side:THREE.DoubleSide}));
+    m.userData = {k:+p[0], st:+p[1]}; W.add(m); T3.slabs.push(m); T3.pick.push(m)});
+  if (gh.length){T3.ghost = new THREE.Mesh(geo(gh), new THREE.MeshLambertMaterial({color:0xc3c7cc, transparent:true, opacity:.4, depthWrite:false, side:THREE.DoubleSide})); W.add(T3.ghost)} else T3.ghost = null;
+  // cut / fill ribbon
+  T3.cf = null;
+  if (M.hasCF){var P = [], CC = [];
+    for (i = 0; i < M.nb; i++){var s0 = i * BIN, s1 = Math.min(M.len, s0 + BIN), n0 = P.length, d = M.gz((s0 + s1) / 2) - M.dz((s0 + s1) / 2), col = cfCol(d);
+      strip(P, s0, s1, -7, 7, 0.08, 0.16); for (var q = n0; q < P.length; q += 3) CC.push(col.r, col.g, col.b)}
+    T3.cf = new THREE.Mesh(geo(P, CC), new THREE.MeshLambertMaterial({vertexColors:true, side:THREE.DoubleSide})); W.add(T3.cf); T3.pick.push(T3.cf)}
+  // drainage and ancillary markers
+  M.items.forEach(function(it){
+    if (!it.g || !it.g.mark) return; var s = (it.a + it.b) / 2, ce = cen(s), sides = it.sides.length > 1 ? [9.5, -9.5] : [it.sides[0] ? -9.5 : 9.5];
+    sides.forEach(function(o){var m = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.2, 0.9), new THREE.MeshLambertMaterial());
+      m.position.set(ce[0] + ce[2] * o * SX * 1.4, Y(M.dz(s)) + 1.1, ce[1] + ce[3] * o * SX * 1.4); m.userData = {g:it.g, st:it.st}; W.add(m); T3.marks.push(m)});
+  });
+  // chainage posts
+  var kst = M.len > 8000 ? 2000 : M.len > 1500 ? 1000 : 200;
+  for (var ch = 0; ch <= M.len + 1; ch += kst){var ce = cen(ch), o = 18 * SX, y = Y(M.gz(ch) + 0.4);
+    var post = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 5, 8), new THREE.MeshLambertMaterial({color:0xffffff})); post.position.set(ce[0] + ce[2] * o, y + 2.5, ce[1] + ce[3] * o); W.add(post);
+    var lb = label(fmtCh(ch)); lb.position.set(ce[0] + ce[2] * o, y + 7.5, ce[1] + ce[3] * o); W.add(lb)}
+  T3.ctl.maxDistance = M.len * SX * 3; paint(); home(true);
+}
+function cfCol(d){var a = Math.abs(d); if (a < 0.3) return new THREE.Color("#d9d9d9"); var t = Math.min(1, a / 5);
+  return d > 0 ? new THREE.Color("#f0d3cf").lerp(new THREE.Color("#c0392b"), t) : new THREE.Color("#cfe3f3").lerp(new THREE.Color("#1f6fb2"), t)}
+function paint(){
+  legend(); if (!T3) return;
+  T3.slabs.forEach(function(m){var u = m.userData; m.visible = mode === "status" || (mode === "layers" && u.st === 3); m.material.color.set(mode === "status" ? STC[u.st] : LAYERS[u.k].color)});
+  T3.marks.forEach(function(m){var u = m.userData; m.visible = mode === "status" || (mode === "layers" && u.st === 3); m.material.color.set(mode === "status" ? STC[u.st] : u.g.color)});
+  if (T3.ghost) T3.ghost.visible = mode !== "cutfill"; if (T3.cf) T3.cf.visible = mode === "cutfill";
+  if (T3.hl){T3.world.remove(T3.hl); T3.hl.geometry.dispose(); T3.hl.material.dispose(); T3.hl = null}
+  if (sel >= 0){T3.hl = new THREE.Mesh(geo(strip([], sel * BIN, Math.min(M.len, sel * BIN + BIN), -8.5, 8.5, 0.2, 0.9)), new THREE.MeshBasicMaterial({color:0xff6a13, transparent:true, opacity:.5, depthWrite:false, side:THREE.DoubleSide})); T3.world.add(T3.hl)}
+}
+function focus(i){if (!T3) return; var s = i * BIN + BIN / 2, c = cen(s), T = new THREE.Vector3(c[0], Y(M.dz(s)), c[1]);
+  var d = T3.cam.position.clone().sub(T3.ctl.target).normalize(); if (d.y < 0.45){d.y = 0.45; d.normalize()}
+  T3.goal = [T, T.clone().add(d.multiplyScalar(45))]}
+function home(jump){if (!T3) return; var L = M.len, sT = Math.min(L * 0.25, 1500), a = cen(sT), b = cen(sT - Math.min(L * 0.3, 1800)), y = Y(M.dz(sT));
+  var T = new THREE.Vector3(a[0], y, a[1]), P = new THREE.Vector3(b[0] + b[2] * (sT - 0) * SX * 0.25, y + Math.min(L * 0.3, 1800) * SX * 0.3, b[1] + b[3] * (sT - 0) * SX * 0.25);
+  if (jump){T3.ctl.target.copy(T); T3.cam.position.copy(P); T3.goal = null} else T3.goal = [T, P]}
+function select(i, fly){if (!M) return; sel = Math.max(0, Math.min(M.nb - 1, i)); paint(); detail(); drawTC(); if (fly) focus(sel)}
+
+/* ---------- wiring ---------- */
+function setRoad(rd){
+  road = rd; store("rt-viz-road", rd); M = model(rd); sel = -1;
+  if (mode === "cutfill" && !M.hasCF) setMode("layers", true);
+  var al = M.al; $("#alcsv").value = ""; $("#alerr").textContent = "";
+  stats(); build(); legend(); detail(); drawTC();
+  var f = -1; for (var i = 0; i < M.nb; i++) if (M.grid[0][3][i] !== 3 || M.grid[1][3][i] !== 3){f = i; break}
+  if (M.items.length) select(f < 0 ? 0 : f, true);
+}
+function setMode(m, quiet){mode = m; store("rt-viz-mode", m); document.querySelectorAll("[data-m]").forEach(function(b){b.setAttribute("aria-pressed", b.dataset.m === m)}); if (!quiet) paint()}
+document.querySelectorAll("[data-m]").forEach(function(b){b.addEventListener("click", function(){if (!b.disabled) setMode(b.dataset.m)})});
+$("#home").addEventListener("click", function(){home(false)});
+$("#prev").addEventListener("click", function(){select(sel - 1, true)});
+$("#next").addEventListener("click", function(){select(sel + 1, true)});
+$("#road").addEventListener("change", function(e){setRoad(e.target.value)});
+$("#alfile").addEventListener("change", function(e){var f = e.target.files[0]; if (!f) return; f.text().then(function(t){$("#alcsv").value = t})});
+$("#alsave").addEventListener("click", function(){
+  var er = $("#alerr"); er.className = "";
+  try{var a = parseAlign($("#alcsv").value); store("rt-viz-align:" + road, JSON.stringify(a)); setRoad(road); er.className = "ok"; er.textContent = "Alignment saved for " + road + "."}
+  catch(x){er.className = "bad"; er.textContent = String(x.message || x)}
+});
+$("#alclear").addEventListener("click", function(){store("rt-viz-align:" + road, null); setRoad(road); $("#alerr").textContent = "Alignment removed."});
+setMode(mode, true);
+
+function fail(html){$("#app").innerHTML = '<section class="full">' + html + '</section>'}
+async function fetchAll(table){
+  var out = [], from = 0;
+  for (;;){var r = await sb.from(table).select("*").order("id").range(from, from + 999); if (r.error) return {data:out, error:r.error};
+    out = out.concat(r.data || []); if ((r.data || []).length < 1000) break; from += 1000}
+  return {data:out, error:null};
+}
+function start(){
+  var names = ROADS.slice(); rfis.forEach(function(r){if (r.road && r.road !== BOTH && names.indexOf(r.road) < 0) names.push(r.road)});
+  $("#road").innerHTML = names.map(function(n){return '<option>' + esc(n) + '</option>'}).join("");
+  var saved = load("rt-viz-road"), pick = names.indexOf(saved) >= 0 ? saved : names.slice().sort(function(a, b){return rfis.filter(function(r){return r.road === b}).length - rfis.filter(function(r){return r.road === a}).length})[0];
+  $("#road").value = pick;
+  try{if (window.THREE && THREE.OrbitControls) init3D(); else $("#msg3d").textContent = "The 3D library could not load. Check your connection and reload."}
+  catch(e){$("#msg3d").textContent = "This device cannot show the 3D view. The figures and chart still work."}
+  setRoad(pick);
+}
+async function init(){
+  if (DEMO){demo(); return start()}
+  if (!window.supabase) return fail("<h2>Could not reach the database</h2><p>Check your connection and reload the page.</p>");
+  sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  var s = await sb.auth.getSession();
+  if (!s.data.session) return fail('<h2>Sign in first</h2><p>The 3D view uses your tracker login.</p><p><a href="./" target="_top">Open the tracker and sign in</a></p>');
+  var a = await Promise.all([fetchAll("rfis"), fetchAll("tasks"), fetchAll("bill_items")]);
+  var e = a[0].error || a[1].error; if (e) return fail("<h2>Could not load your data</h2><p>" + esc(e.message) + "</p>");
+  rfis = a[0].data; tasks = a[1].data; bills = a[2].data || [];
+  start();
+}
+
+/* ---------- demo data (?demo=1) ---------- */
+function demo(){
+  var id = 0, base = new Date(2026, 1, 1).getTime();
+  function d(t){var x = new Date(t); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0")}
+  function add(rd, side, a, b, desc, st, t){id++; rfis.push({id:id, rfi_no:id, road:rd, road_side:side, chainage_from:a === "" ? "" : fmtCh(a), chainage_to:b == null ? null : fmtCh(b), work_description:desc, status:st, date_submitted:d(t), history:st === "approved" ? [{decision:"approve", at:d(t + 4 * DAY)}] : []})}
+  [[ROADS[0], 6200, [5200, 3800, 2600, 1400]], [ROADS[1], 3400, [3400, 2900, 2100, 1300]]].forEach(function(R){
+    var rd = R[0], fr = R[2], names = ["Embankment fill and compaction", "Subbase G30 layer", "Crushed stone base course", "Prime coat and asphalt surfacing"];
+    fr.forEach(function(f, k){["LHS", "RHS"].forEach(function(sd, si){
+      var t = base + k * 45 * DAY + si * 6 * DAY, ff = f - si * (k * 120 + 80);
+      for (var a = 0; a < ff; a += 200 + ((a / 200) % 3) * 50){var b = Math.min(ff, a + 200 + ((a / 200) % 3) * 50); add(rd, sd, a, b, names[k], "approved", Math.min(Date.now() - 12 * DAY, t + a / f * 230 * DAY))}
+      add(rd, sd, ff, ff + 250, names[k], "pending", Date.now() - 3 * DAY);
+      if (k === 1 && si === 0) add(rd, sd, ff - 600, ff - 450, names[k], "rejected", Date.now() - 40 * DAY);
+    })});
+    for (var c = 300; c < R[1]; c += 650) add(rd, "F/W", c, null, "Pipe culvert 900 mm with headwalls", c < fr[0] ? "approved" : "pending", base + c / R[1] * 200 * DAY);
+  });
+  add(ROADS[0], "LHS", "", null, "Site clearance", "approved", base);
+  tasks = LAYERS.map(function(L, k){return {name:L.name, phase:k === 3 ? "Pavement layers" : k ? "Pavement layers" : "Earthworks", chainage:"0+000 to 6+200", start_date:d(base + k * 40 * DAY), end_date:d(base + (300 + k * 50) * DAY)}});
+}
+init();
+})();
+</script>
+</body>
+</html>

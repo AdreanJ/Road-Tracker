@@ -204,7 +204,7 @@ function authView(){
 }
 
 function head(){
-  var tabs = [["dash", "Dashboard"], ["items", "Items"], ["rfi", "RFIs"], ["appr", "Approved works"], ["task", "Tasks"], ["boq", "BoQ"]];
+  var tabs = [["dash", "Dashboard"], ["items", "Items"], ["rfi", "RFIs"], ["appr", "Approved works"], ["task", "Tasks"], ["boq", "BoQ"], ["viz", "3D view"]];
   if (isRole("admin")) tabs.push(["users", "Users"]);
   var waiting = member() ? rfis.filter(function(r){return myTurn(r) || needsDocs(r)}).length : 0;
   return '<header><h1>Road project tracker</h1><div><span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
@@ -987,11 +987,17 @@ function usersView(){
       ROLES.map(function(r){return '<option value="' + r + '"' + (p.role === r ? " selected" : "") + '>' + label(r) + '</option>'}).join("") + '</select></td></tr>'}).join("") + '</tbody></table></div></section>';
 }
 
+function vizView(){
+  return '<section><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><h2 style="margin:0">3D view</h2>' +
+    '<a href="visualiser.html" target="_blank" rel="noopener">Open full screen</a></div>' +
+    '<iframe src="visualiser.html?embed=1" title="3D view of the road" style="display:block;width:100%;height:calc(100vh - 120px);min-height:560px;border:0;background:transparent"></iframe></section>';
+}
+
 function draw(){
   var app = document.getElementById("app");
   if (!me){app.innerHTML = authView(); return}
   if (!member()){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
-  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, task:taskView, boq:boqView, users:usersView}[tab] || dash)();
+  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, task:taskView, boq:boqView, viz:vizView, users:usersView}[tab] || dash)();
 }
 
 var app = document.getElementById("app");
