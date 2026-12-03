@@ -65,7 +65,7 @@ var LEVEL_ROLE = ["inspector", "surveyor", "material_engineer", "resident_engine
 var LEVEL_NAME = ["Inspector of Works", "Surveyor", "Material Engineer", "Resident Engineer"];
 var ROLES = ["pending", "viewer", "contributor", "inspector", "surveyor", "material_engineer", "resident_engineer", "editor", "admin"];
 var DAY = 864e5;
-var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], stages = {}, rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
+var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], stages = {}, letters = [], lreads = {}, drawings = [], revs = [], docQ = "", docPage = 1, lQ = "", lFilter = "", lPage = 1, replyTo = "", drQ = "", drLimit = 30, rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
 var T = (function(){var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()})();
 
 function isRole(){var a = [].slice.call(arguments); return !!me && a.indexOf(me.role) > -1}
@@ -221,8 +221,13 @@ async function loadAll(){
     fetchAll("planned_qty", "month"),
     fetchAll("rfi_files", "uploaded_at"),
     fetchAll("bill_stages", "seq"),
-    sb.from("project_info").select("*").eq("id", 1).maybeSingle()
+    sb.from("project_info").select("*").eq("id", 1).maybeSingle(),
+    fetchAll("letters", "letter_date"),
+    sb.from("letter_reads").select("letter_id"),
+    fetchAll("drawings", "drawing_no"),
+    fetchAll("drawing_revisions", "rev_date")
   ]);
+  letters = a[10].data || []; lreads = {}; ((a[11] && a[11].data) || []).forEach(function(x){lreads[x.letter_id] = 1}); drawings = a[12].data || []; revs = a[13].data || [];
   var pi = a[9] && a[9].data;
   if (pi){PARTIES.forEach(function(k){PROJECT[k[0]] = pi[k[0]] || ""}); PROJECT.name = pi.name || ""; PROJECT.logos = pi.logos || {}; if (pi.start_date) PROJECT_START = pi.start_date; if (pi.end_date) PROJECT_END = pi.end_date}
   tasks = a[0].data || []; rfis = a[1].data || []; people = a[2].data || []; bills = a[3].data || [];
@@ -250,11 +255,11 @@ function authView(){
 }
 
 function head(){
-  var tabs = [["dash", "Dashboard"], ["items", "Items"], ["rfi", "RFIs"], ["appr", "Approved works"], ["task", "Tasks"], ["boq", "BoQ"]];
+  var tabs = [["dash", "Dashboard"], ["items", "Items"], ["rfi", "RFIs"], ["appr", "Approved works"], ["meas", "Measurement sheets"], ["tests", "Test results"], ["comm", "Communications"], ["draw", "Drawings"], ["task", "Tasks"], ["boq", "BoQ"]];
   if (isRole("admin")) tabs.push(["users", "Users"]);
   var waiting = member() ? rfis.filter(function(r){return myTurn(r) || needsDocs(r)}).length : 0;
   return '<header><h1>Road project tracker</h1><div><span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
-    (member() ? '<nav>' + tabs.map(function(t){return '<button class="' + (tab === t[0] ? "on" : "") + '" data-tab="' + t[0] + '">' + t[1] + (t[0] === "rfi" && waiting ? " (" + waiting + " for you)" : "") + '</button>'}).join("") + '</nav>' : '') +
+    (member() ? '<nav>' + tabs.map(function(t){return '<button class="' + (tab === t[0] ? "on" : "") + '" data-tab="' + t[0] + '">' + t[1] + (t[0] === "rfi" && waiting ? " (" + waiting + " for you)" : "") + (t[0] === "comm" && newLetters().length ? " (" + newLetters().length + " new)" : "") + '</button>'}).join("") + '</nav>' : '') +
     (msg ? '<div class="err" role="alert">' + esc(msg) + '</div>' : '');
 }
 
@@ -518,7 +523,7 @@ function readLogo(file){
   });
 }
 function dash(){
-  var h = projCard() + timeCard();
+  var h = projCard() + (newLetters().length ? '<section style="border-left:4px solid var(--yellow)"><b>' + newLetters().length + ' new letter' + (newLetters().length === 1 ? "" : "s") + ' for ' + esc(me.party) + '.</b> <button class="ghost" data-tab="comm">Open Communications</button></section>' : '') + timeCard();
   if (isFinance()) h += progCard("Physical progress", true, "of the physical works: each item weighted by its share of contract value times its % complete (capped at 100% per item, general items and dayworks excluded)") +
     progCard("Financial progress", false, "of the contract value earned: approved quantity times rate divided by the contract value (overruns and the switched-on general items and dayworks included)") + '<section><h2 style="font-size:18px">Include in financial progress</h2>' + switches() + '</section>' + valueCard();
   else h += '<section><p class="mute">Physical and financial progress are shown to finance roles (admin, editor, resident engineer).</p></section>';
@@ -906,6 +911,116 @@ async function printRfis(list){
   w.document.write("<!doctype html><html><head><meta charset='utf-8'><title>RFI print</title><style>" + css + "</style></head><body>" + body + "<script>window.onload=function(){setTimeout(function(){window.print()},400)}<\/script></body></html>");
   w.document.close();
 }
+
+var PARTY_LIST = ["Client", "Funder", "Supervising consultant", "ESHE consultant", "Contractor", "Other"];
+async function uploadDoc(prefix, file){
+  if (file.size > 50 * 1024 * 1024) return {error:file.name + " is larger than 50 MB."};
+  var path = prefix + "/" + Date.now() + "-" + safeName(file.name), u = await sb.storage.from("project-docs").upload(path, file, {contentType:file.type || "application/octet-stream"});
+  return u.error ? {error:u.error.message} : {path:path};
+}
+function pager(page, total, per, attr){
+  var pages = Math.max(1, Math.ceil(total / per)); if (page > pages) page = pages;
+  return pages > 1 ? '<p style="margin:10px 0 0"><button class="ghost" data-' + attr + '="-1"' + (page <= 1 ? " disabled" : "") + '>Previous</button> <span class="mute">Page ' + page + ' of ' + pages + '</span> <button class="ghost" data-' + attr + '="1"' + (page >= pages ? " disabled" : "") + '>Next</button></p>' : '';
+}
+function rfiBits(r){return r ? rno(r) : "RFI removed"}
+// ===== Measurement sheets and test results =====
+function docsView(kind){
+  var title = kind === "measurement" ? "Measurement sheets" : "Test results";
+  var toks = docQ.toLowerCase().split(/\s+/).filter(Boolean), byId = {}; rfis.forEach(function(r){byId[r.id] = r});
+  var list = rfiFiles.filter(function(f){return f.kind === kind}).map(function(f){return {f:f, r:byId[f.rfi_id]}}).filter(function(x){
+    if (!toks.length) return true; var r = x.r || {};
+    var hay = [x.f.file_name, r.ref_no, r.road, r.road_side, rfiItems(r).map(function(i){return i.bill_item + " " + (i.stage || "")}).join(" "), rfiLocs(r).map(function(l){return l.from + " " + (l.to || "") + " " + String(l.from || "").replace("+", "")}).join(" "), r.work_description, nm(x.f.uploaded_by), rfiStatusText(r)].join(" ").toLowerCase();
+    return toks.every(function(t){return hay.indexOf(t) > -1});
+  }).sort(function(a, b){return (b.f.uploaded_at || "") < (a.f.uploaded_at || "") ? -1 : 1});
+  var pages = Math.max(1, Math.ceil(list.length / PAGE)); if (docPage > pages) docPage = pages;
+  var rows = list.slice((docPage - 1) * PAGE, docPage * PAGE).map(function(x){var r = x.r;
+    return '<tr><td><a href="#" data-file="' + esc(x.f.path) + '">' + esc(x.f.file_name) + '</a><br><span class="rfi-meta">Uploaded ' + (x.f.uploaded_at ? fmt(ms(x.f.uploaded_at)) : "") + ' by ' + esc(nm(x.f.uploaded_by)) + '</span></td><td>' + (r ? rno(r) + '<br><span class="tag t-' + (r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + esc(rfiStatusText(r)) + '</span>' : "RFI removed") + '</td>' +
+      '<td>' + (r ? esc(r.road) + (r.road_side ? ", " + esc(r.road_side) : "") + '<br>' + chain(r) : "") + '</td><td>' + (r ? rfiItems(r).map(itemText).join("<br>") : "") + '</td></tr>'}).join("");
+  return '<section><h2>' + title + '</h2><p class="mute">Every ' + (kind === "measurement" ? "measurement sheet" : "set of test results") + ' attached to an RFI, newest first. Click a file name to open it. New files are attached from the RFI register.</p>' +
+    '<label style="max-width:420px">Search<input type="search" data-docq="1" placeholder="File name, RFI number, bill item, chainage..." value="' + esc(docQ) + '"></label>' +
+    '<p class="mute" style="margin:8px 0">' + (list.length ? 'Showing ' + ((docPage - 1) * PAGE + 1) + ' to ' + Math.min(docPage * PAGE, list.length) + ' of ' + list.length + ' files' : '0 files') + '</p>' +
+    '<div class="scroll"><table><thead><tr><th>File</th><th>RFI</th><th>Location</th><th>Bill items</th></tr></thead><tbody>' + (rows || '<tr><td colspan="4" class="mute">' + (docQ ? "No files match your search." : "Nothing attached yet.") + '</td></tr>') + '</tbody></table></div>' + pager(docPage, list.length, PAGE, "docpage") + '</section>';
+}
+// ===== Communications =====
+function mineLetter(l){return !!me && !!me.party && (l.to_parties || []).indexOf(me.party) > -1}
+function newLetters(){return member() ? letters.filter(function(l){return mineLetter(l) && !lreads[l.id] && l.posted_by !== me.id}) : []}
+async function markRead(ids){
+  ids.forEach(function(i){lreads[i] = 1});
+  var r = await sb.from("letter_reads").upsert(ids.map(function(i){return {letter_id:i, user_id:me.id}}), {onConflict:"user_id,letter_id", ignoreDuplicates:true});
+  if (r.error){msg = r.error.message}
+  draw();
+}
+function letterCard(l, depth, byId){
+  var par = l.in_reply_to ? byId[l.in_reply_to] : null, isNew = mineLetter(l) && !lreads[l.id] && l.posted_by !== me.id;
+  return '<div style="margin-left:' + Math.min(depth, 4) * 22 + 'px;border:1px solid ' + (isNew ? "var(--yellow)" : "var(--line)") + ';border-left:4px solid ' + (isNew ? "var(--yellow)" : "var(--steel)") + ';border-radius:4px;padding:10px;margin-top:8px">' +
+    '<div><b>' + esc(l.from_party) + ': ' + esc(l.ref_no) + '</b> ' + (isNew ? '<span class="tag t-behind">New for you</span> ' : '') + '<span class="mute">' + fd(l.letter_date) + '</span></div>' +
+    '<div>' + esc(l.subject) + '</div><div class="rfi-meta">To: ' + (esc((l.to_parties || []).join(", ")) || "not stated") + (par ? ' &nbsp;|&nbsp; In reply to <b>' + esc(par.ref_no) + '</b> (' + esc(par.from_party) + ')' : '') + ' &nbsp;|&nbsp; Recorded by ' + esc(nm(l.posted_by)) + '</div>' +
+    (l.notes ? '<div class="rfi-meta">' + esc(l.notes) + '</div>' : '') +
+    '<div style="margin-top:6px">' + (l.path ? '<a href="#" data-pfile="' + esc(l.path) + '" data-letter="' + l.id + '">Open letter (' + esc(l.file_name) + ')</a>' : '<span class="mute">No letter file attached.</span>' + ((me && (l.posted_by === me.id || isRole("admin"))) ? ' <input type="file" data-lfor="' + l.id + '"> <button class="ghost" data-lattach="' + l.id + '">Attach letter</button>' : '')) +
+    (canRaise() || isRole("resident_engineer") ? ' <button class="ghost" data-reply="' + l.id + '">Reply</button>' : '') + (isNew ? ' <button class="ghost" data-lread="' + l.id + '">Mark as read</button>' : '') + (isRole("admin") ? ' <button class="ghost" data-ldel="' + l.id + '">Delete</button>' : '') + '</div></div>';
+}
+function commView(){
+  var byId = {}; letters.forEach(function(l){byId[l.id] = l});
+  var kids = {}; letters.forEach(function(l){if (l.in_reply_to && byId[l.in_reply_to]) (kids[l.in_reply_to] = kids[l.in_reply_to] || []).push(l)});
+  var toks = lQ.toLowerCase().split(/\s+/).filter(Boolean);
+  function hay(l){return [l.ref_no, l.subject, l.from_party, (l.to_parties || []).join(" "), l.notes, l.file_name, nm(l.posted_by)].join(" ").toLowerCase()}
+  function match(l){return toks.every(function(t){return hay(l).indexOf(t) > -1})}
+  function inThread(root){var all = [root], st = [root]; while (st.length){var c = st.pop(); (kids[c.id] || []).forEach(function(k){all.push(k); st.push(k)})} return all}
+  var roots = letters.filter(function(l){return !l.in_reply_to || !byId[l.in_reply_to]});
+  roots = roots.filter(function(r){
+    var th = inThread(r);
+    if (toks.length && !th.some(match)) return false;
+    if (lFilter === "mine" && !th.some(mineLetter)) return false;
+    if (lFilter === "new" && !th.some(function(l){return mineLetter(l) && !lreads[l.id] && l.posted_by !== me.id})) return false;
+    return true;
+  }).sort(function(a, b){var la = Math.max.apply(null, inThread(a).map(function(x){return ms(x.letter_date)})), lb = Math.max.apply(null, inThread(b).map(function(x){return ms(x.letter_date)})); return lb - la});
+  var pages = Math.max(1, Math.ceil(roots.length / 15)); if (lPage > pages) lPage = pages;
+  function render(l, depth){return letterCard(l, depth, byId) + (kids[l.id] || []).sort(function(a, b){return ms(a.letter_date) - ms(b.letter_date)}).map(function(k){return render(k, depth + 1)}).join("")}
+  var nl = newLetters().length;
+  var h = '<section><h2>Communications</h2><p class="mute">Formal letters between the parties. Each party keeps its own reference number, so a letter is recorded under the party that sent it, and a reply is linked to the letter it answers.' +
+    (me.party ? ' You are signed in as part of <b>' + esc(me.party) + '</b>: letters addressed to your party are marked <b>New</b> until you open them.' : ' The administrator has not set which party you belong to, so you will not get "new letter" notices yet.') + '</p>' +
+    (nl ? '<p><span class="tag t-behind">' + nl + ' new for you</span> <button class="ghost" data-lreadall="1">Mark all as read</button></p>' : '') + '</section>';
+  if (canRaise() || isRole("resident_engineer")){
+    var rp = replyTo ? byId[replyTo] : null;
+    h += '<section><h2>' + (rp ? 'Record a reply to ' + esc(rp.ref_no) : 'Record a letter') + '</h2><form class="grid" data-form="letter">' +
+      '<label>From (the party that wrote it)<select name="from_party" required>' + opts(PARTY_LIST, rp ? (rp.to_parties || [])[0] : me.party) + '</select></label>' +
+      '<label>Their reference number<input name="ref_no" required placeholder="e.g. CCECC/KIRA/2026/1128/0187"></label>' +
+      '<label>Date of the letter<input type="date" name="letter_date" required value="' + iso(T) + '"></label>' +
+      '<label>Subject<input name="subject" required value="' + (rp ? esc("Re: " + String(rp.subject).replace(/^re:\s*/i, "")) : "") + '"></label>' +
+      '<label>In reply to (optional)<select name="in_reply_to"><option value="">Not a reply</option>' + letters.slice().sort(function(a, b){return ms(b.letter_date) - ms(a.letter_date)}).map(function(l){return '<option value="' + l.id + '"' + (replyTo === l.id ? " selected" : "") + '>' + esc(l.from_party + ": " + l.ref_no + " - " + l.subject).slice(0, 110) + '</option>'}).join("") + '</select></label>' +
+      '<label>Letter file (PDF or scan)<input type="file" name="file"></label>' +
+      '<div style="grid-column:1/-1"><b>Addressed to</b> <span class="mute">These parties are notified.</span><br>' + PARTY_LIST.map(function(q, i){return '<label style="display:inline-flex;gap:6px;align-items:center;margin-right:14px"><input type="checkbox" style="width:auto" name="to_' + i + '"' + (rp && rp.from_party === q ? " checked" : "") + '> ' + q + '</label>'}).join("") + '</div>' +
+      '<label style="grid-column:1/-1">Notes (optional)<input name="notes"></label>' +
+      '<div><button type="submit">Save letter</button> ' + (rp ? '<button type="button" class="ghost" data-cancelreply="1">Cancel reply</button>' : '') + '</div></form></section>';
+  }
+  h += '<section><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:8px"><label>Search<input type="search" data-lq="1" placeholder="Reference, subject, party..." value="' + esc(lQ) + '"></label>' +
+    '<label>Show<select data-lfilter="1">' + [["", "All letters"], ["mine", "Addressed to my party"], ["new", "New for me"]].map(function(o){return '<option value="' + o[0] + '"' + (lFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
+    '<p class="mute" style="margin:0">' + roots.length + ' conversation' + (roots.length === 1 ? "" : "s") + ', newest first. Replies sit under the letter they answer.</p>' +
+    (roots.slice((lPage - 1) * 15, lPage * 15).map(function(r){return render(r, 0)}).join("") || '<p class="mute">No letters recorded yet.</p>') + pager(lPage, roots.length, 15, "lpage") + '</section>';
+  return h;
+}
+// ===== Drawings =====
+function revsOf(d){return revs.filter(function(r){return r.drawing_id === d.id}).sort(function(a, b){return (b.rev_date || "") < (a.rev_date || "") ? -1 : (b.rev_date || "") > (a.rev_date || "") ? 1 : (b.created_at || "") < (a.created_at || "") ? -1 : 1})}
+function drawView(){
+  var toks = drQ.toLowerCase().split(/\s+/).filter(Boolean), canAdd = canRaise() || isRole("resident_engineer");
+  var list = drawings.filter(function(d){var h = [d.drawing_no, d.title, d.category, d.road, d.notes, revsOf(d).map(function(r){return r.rev + " " + (r.description || "")}).join(" ")].join(" ").toLowerCase(); return toks.every(function(t){return h.indexOf(t) > -1})});
+  var h = '<section><h2>Drawings</h2><p class="mute">The register of drawings with every revision and amendment. The newest revision is marked <b>Current</b>; older ones are marked superseded but stay available.</p>' +
+    '<label style="max-width:420px">Search<input type="search" data-drq="1" placeholder="Drawing number, title, amendment..." value="' + esc(drQ) + '"></label></section>';
+  if (canAdd) h += '<section><h2>Add a drawing</h2><form class="grid" data-form="drawing"><label>Drawing number<input name="drawing_no" required></label><label>Title<input name="title" required></label><label>Category (optional)<input name="category" list="drcat" placeholder="e.g. Road layout, Drainage"></label><datalist id="drcat">' + drawings.map(function(d){return d.category}).filter(function(x, i, a){return x && a.indexOf(x) === i}).map(function(x){return '<option value="' + esc(x) + '">'}).join("") + '</datalist>' +
+    '<label>Road (optional)<select name="road"><option value="">All / not specific</option>' + ROADS.map(function(r){return '<option>' + esc(r) + '</option>'}).join("") + '</select></label>' +
+    '<label>First revision<input name="rev" required placeholder="e.g. A or 0"></label><label>Revision date<input type="date" name="rev_date" required value="' + iso(T) + '"></label><label>Drawing file<input type="file" name="file"></label><label style="grid-column:1/-1">What this revision is / notes<input name="description"></label><div><button type="submit">Add drawing</button></div></form></section>';
+  var shown = list.slice(0, drLimit);
+  h += '<section><p class="mute" style="margin-top:0">' + list.length + ' drawing' + (list.length === 1 ? "" : "s") + '</p>' + (shown.map(function(d){
+    var rv = revsOf(d), cur = rv[0];
+    return '<div style="border:1px solid var(--line);border-radius:4px;padding:10px;margin-top:8px"><div><b>' + esc(d.drawing_no) + '</b> ' + esc(d.title) + (d.category ? ' <span class="tag t-wait">' + esc(d.category) + '</span>' : '') + (d.road ? ' <span class="rfi-meta">' + esc(d.road) + '</span>' : '') + '</div>' +
+      '<div class="rfi-meta">' + (cur ? 'Current: revision <b>' + esc(cur.rev) + '</b>, ' + fd(cur.rev_date) + (cur.description ? ' - ' + esc(cur.description) : '') : 'No revisions yet') + ' &nbsp;|&nbsp; ' + rv.length + ' revision' + (rv.length === 1 ? "" : "s") + '</div>' +
+      (cur && cur.path ? '<div style="margin-top:4px"><a href="#" data-pfile="' + esc(cur.path) + '">Open current drawing (' + esc(cur.file_name) + ')</a></div>' : '') +
+      '<details style="margin-top:6px"><summary>Revision history and amendments</summary><div class="scroll"><table style="min-width:520px"><thead><tr><th>Rev</th><th>Date</th><th>Amendment</th><th>File</th><th></th></tr></thead><tbody>' +
+      rv.map(function(r, i){return '<tr><td><b>' + esc(r.rev) + '</b></td><td>' + fd(r.rev_date) + '</td><td>' + esc(r.description) + '</td><td>' + (r.path ? '<a href="#" data-pfile="' + esc(r.path) + '">' + esc(r.file_name) + '</a>' : '<span class="mute">No file</span>') + '</td><td><span class="tag ' + (i ? "t-wait" : "t-approved") + '">' + (i ? "Superseded" : "Current") + '</span></td></tr>'}).join("") + '</tbody></table></div>' +
+      (canAdd ? '<form class="grid" data-form="revision" data-id="' + d.id + '" style="margin-top:8px"><label>New revision<input name="rev" required placeholder="e.g. B"></label><label>Date<input type="date" name="rev_date" required value="' + iso(T) + '"></label><label>Amendment note<input name="description"></label><label>File<input type="file" name="file"></label><div><button type="submit">Add revision</button></div></form>' : '') + '</details></div>'}).join("") || '<p class="mute">No drawings yet.</p>') +
+    (list.length > shown.length ? '<p><button class="ghost" data-drmore="1">Show 30 more</button></p>' : '') + '</section>';
+  return h;
+}
 function histExport(){
   var list = rfis.filter(function(r){return r.imported}).sort(function(a, b){return (a.rfi_no || 0) - (b.rfi_no || 0)}), out = [HCOLS];
   function dt(h){return h && h.at ? String(h.at).slice(0, 10) : ""}
@@ -1283,25 +1398,26 @@ function taskView(){
 }
 
 function usersView(){
-  return '<section><h2>Users</h2><p class="mute">New sign-ups appear as pending. Give each person a role. Contributors raise RFIs. Inspector, surveyor, material engineer and resident engineer approve at their own level. Editors and the resident engineer manage tasks and bill items. Admin can do everything.</p><div class="scroll"><table style="min-width:420px"><thead><tr><th>Name</th><th>Role</th></tr></thead><tbody>' +
+  return '<section><h2>Users</h2><p class="mute">New sign-ups appear as pending. Give each person a role. Contributors raise RFIs. Inspector, surveyor, material engineer and resident engineer approve at their own level. Editors and the resident engineer manage tasks and bill items. Admin can do everything.</p><div class="scroll"><table style="min-width:420px"><thead><tr><th>Name</th><th>Role</th><th>Party (for letter notifications)</th></tr></thead><tbody>' +
     people.map(function(p){return '<tr><td>' + esc(p.full_name || "(no name)") + '</td><td><select data-role="' + p.id + '"' + (p.id === me.id ? " disabled" : "") + '>' +
-      ROLES.map(function(r){return '<option value="' + r + '"' + (p.role === r ? " selected" : "") + '>' + label(r) + '</option>'}).join("") + '</select></td></tr>'}).join("") + '</tbody></table></div></section>';
+      ROLES.map(function(r){return '<option value="' + r + '"' + (p.role === r ? " selected" : "") + '>' + label(r) + '</option>'}).join("") + '</select></td><td><select data-party="' + p.id + '"><option value="">Not set</option>' + PARTY_LIST.map(function(q){return '<option' + (p.party === q ? " selected" : "") + '>' + q + '</option>'}).join("") + '</select></td></tr>'}).join("") + '</tbody></table></div></section>';
 }
 
 function draw(){
   var app = document.getElementById("app");
   if (!me){app.innerHTML = authView(); return}
   if (!member()){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
-  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, task:taskView, boq:boqView, users:usersView}[tab] || dash)();
+  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, task:taskView, boq:boqView, users:usersView}[tab] || dash)();
   var rf = app.querySelector('form[data-form="rfi"]'); if (rf) formHints(rf);
 }
 
 var app = document.getElementById("app");
 app.addEventListener("click", function(e){
-  var lk_ = e.target.closest("a[data-file]");
+  var lk_ = e.target.closest("a[data-file], a[data-pfile]");
   if (lk_){
     e.preventDefault(); var w = window.open("", "_blank");
-    sb.storage.from("rfi-files").createSignedUrl(lk_.dataset.file, 3600).then(function(r){
+    if (lk_.dataset.letter && !lreads[lk_.dataset.letter]) markRead([lk_.dataset.letter]);
+    sb.storage.from(lk_.dataset.pfile ? "project-docs" : "rfi-files").createSignedUrl(lk_.dataset.pfile || lk_.dataset.file, 3600).then(function(r){
       if (r.error || !r.data){if (w) w.close(); msg = r.error ? r.error.message : "Could not open the file."; draw(); return}
       if (w) w.location = r.data.signedUrl; else window.location = r.data.signedUrl;
     });
@@ -1319,6 +1435,19 @@ app.addEventListener("click", function(e){
   else if (b.dataset.del){if (confirm("Delete this task? This cannot be undone.")) run(sb.from("tasks").delete().eq("id", b.dataset.del))}
   else if (b.dataset.histtpl){histTemplate()}
   else if (b.dataset.histexport){histExport()}
+  else if (b.dataset.docpage){docPage += +b.dataset.docpage; draw()}
+  else if (b.dataset.lpage){lPage += +b.dataset.lpage; draw()}
+  else if (b.dataset.drmore){drLimit += 30; draw()}
+  else if (b.dataset.reply){replyTo = b.dataset.reply; draw(); var fm_ = app.querySelector('form[data-form="letter"]'); if (fm_) fm_.scrollIntoView()}
+  else if (b.dataset.cancelreply){replyTo = ""; draw()}
+  else if (b.dataset.lread){markRead([b.dataset.lread])}
+  else if (b.dataset.lreadall){markRead(newLetters().map(function(l){return l.id}))}
+  else if (b.dataset.ldel){if (confirm("Delete this letter record? Replies to it stay but are no longer linked.")) run(sb.from("letters").delete().eq("id", b.dataset.ldel))}
+  else if (b.dataset.lattach){
+    var li = app.querySelector('input[data-lfor="' + b.dataset.lattach + '"]'); if (!li || !li.files.length){msg = "Choose the letter file first."; draw(); return}
+    b.disabled = true;
+    (async function(){var u = await uploadDoc("letters", li.files[0]); if (u.error){msg = u.error; draw(); return} await run(sb.from("letters").update({path:u.path, file_name:li.files[0].name}).eq("id", b.dataset.lattach))})();
+  }
   else if (b.dataset.print){printRfis(rfis.filter(function(x){return x.id === b.dataset.print}))}
   else if (b.dataset.printlist){var pl = rfiFiltered().filter(function(x){return x.status !== "pending"}); if (pl.length > 150 && !confirm("This will print " + pl.length + " pages. Continue?")) return; printRfis(pl.slice().reverse())}
   else if (b.dataset.attach || b.dataset.attachsend){
@@ -1357,6 +1486,7 @@ app.addEventListener("click", function(e){
 app.addEventListener("change", function(e){
   var t = e.target;
   if (t.dataset.q) run(sb.from("tasks").update({qty_done: Math.max(0, +t.value || 0)}).eq("id", t.dataset.q));
+  if (t.dataset.party !== undefined) run(sb.from("profiles").update({party:t.value || null}).eq("id", t.dataset.party));
   if (t.dataset.role) run(sb.from("profiles").update({role: t.value}).eq("id", t.dataset.role));
   if (t.id === "boqfile" && t.files[0]) readBoq(t.files[0]);
   if (t.id === "histfile" && t.files[0]) readHist(t.files[0]);
@@ -1378,6 +1508,7 @@ app.addEventListener("change", function(e){
       await run(sb.from("bill_items").update({layers:t.value === "" ? null : Math.round(+t.value)}).eq("id", t.dataset.layers));
     })();
   }
+  if (t.dataset.lfilter !== undefined){lFilter = t.value; lPage = 1; draw()}
   if (t.dataset.rfifilter !== undefined){rfiFilter = t.value; rfiPage = 1; draw()}
   if (t.dataset.ws && t.form){[].forEach.call(t.form.querySelectorAll("button[data-needdone]"), function(x){x.disabled = t.value !== "completed"})}
   if (t.dataset.need){var upd = {}; upd[t.dataset.need === "meas" ? "needs_measurement" : "needs_tests"] = t.checked; run(sb.from("bill_items").update(upd).eq("id", t.dataset.id))}
@@ -1400,11 +1531,13 @@ app.addEventListener("change", function(e){
 });
 var rfiTimer = null;
 app.addEventListener("input", function(e){
-  var t = e.target; if (t.dataset.rfiq === undefined) return;
+  var t = e.target, key = t.dataset.rfiq !== undefined ? "rfiq" : t.dataset.docq !== undefined ? "docq" : t.dataset.lq !== undefined ? "lq" : t.dataset.drq !== undefined ? "drq" : "";
+  if (!key) return;
   clearTimeout(rfiTimer);
   rfiTimer = setTimeout(function(){
-    rfiQ = t.value; rfiPage = 1; draw();
-    var n = app.querySelector('[data-rfiq]'); if (n){n.focus(); var l = n.value.length; try{n.setSelectionRange(l, l)}catch(x){}}
+    if (key === "rfiq"){rfiQ = t.value; rfiPage = 1} else if (key === "docq"){docQ = t.value; docPage = 1} else if (key === "lq"){lQ = t.value; lPage = 1} else {drQ = t.value; drLimit = 30}
+    draw();
+    var n = app.querySelector('[data-' + key + ']'); if (n){n.focus(); var l = n.value.length; try{n.setSelectionRange(l, l)}catch(x){}}
   }, 250);
 });
 app.addEventListener("submit", async function(e){
@@ -1435,6 +1568,27 @@ app.addEventListener("submit", async function(e){
   } else if (k === "decide"){
     var qs = []; Object.keys(v).forEach(function(kk){var mm = /^qty_(\d+)$/.exec(kk); if (mm && v[kk] !== "") qs.push({i:+mm[1], qty:+v[kk], unit:v["unit_" + mm[1]] || null})});
     run(sb.rpc("decide_rfi", {p_id:f.dataset.id, p_decision:e.submitter.value, p_comment:v.comment || null, p_qtys:qs.length ? qs : null, p_work_status:v.work_status || null}));
+  } else if (k === "letter"){
+    var to = PARTY_LIST.filter(function(q, i){return f.elements["to_" + i] && f.elements["to_" + i].checked});
+    if (!to.length){msg = "Choose at least one party the letter is addressed to."; draw(); return}
+    var lrow = {from_party:v.from_party, to_parties:to, ref_no:v.ref_no.trim(), letter_date:v.letter_date, subject:v.subject.trim(), in_reply_to:v.in_reply_to || null, notes:(v.notes || "").trim() || null};
+    var lf = f.elements.file && f.elements.file.files[0];
+    if (lf){var up = await uploadDoc("letters", lf); if (up.error){msg = up.error; draw(); return} lrow.path = up.path; lrow.file_name = lf.name}
+    var lr = await sb.from("letters").insert(lrow);
+    if (lr.error){msg = /duplicate key/.test(lr.error.message) ? "This party already has a letter with that reference number." : lr.error.message; draw(); return}
+    replyTo = ""; msg = ""; await loadAll(); draw();
+  } else if (k === "drawing"){
+    var df = f.elements.file && f.elements.file.files[0], dpath = null;
+    if (df){var du = await uploadDoc("drawings", df); if (du.error){msg = du.error; draw(); return} dpath = du.path}
+    var dr = await sb.from("drawings").insert({drawing_no:v.drawing_no.trim(), title:v.title.trim(), category:(v.category || "").trim() || null, road:v.road || null}).select().single();
+    if (dr.error){msg = /duplicate key/.test(dr.error.message) ? "A drawing with that number already exists. Add a revision to it instead." : dr.error.message; draw(); return}
+    var rr = await sb.from("drawing_revisions").insert({drawing_id:dr.data.id, rev:v.rev.trim(), rev_date:v.rev_date, description:(v.description || "").trim() || null, file_name:df ? df.name : null, path:dpath});
+    msg = rr.error ? rr.error.message : ""; await loadAll(); draw();
+  } else if (k === "revision"){
+    var rf2 = f.elements.file && f.elements.file.files[0], rpath = null;
+    if (rf2){var ru = await uploadDoc("drawings", rf2); if (ru.error){msg = ru.error; draw(); return} rpath = ru.path}
+    var rr2 = await sb.from("drawing_revisions").insert({drawing_id:f.dataset.id, rev:v.rev.trim(), rev_date:v.rev_date, description:(v.description || "").trim() || null, file_name:rf2 ? rf2.name : null, path:rpath});
+    msg = rr2.error ? (/duplicate key/.test(rr2.error.message) ? "That revision already exists for this drawing." : rr2.error.message) : ""; await loadAll(); draw();
   } else if (k === "proj"){
     var lg = Object.assign({}, PROJECT.logos || {}), upd = {name:v.name || null, start_date:v.start_date || null, end_date:v.end_date || null, updated_at:new Date().toISOString()};
     PARTIES.forEach(function(q){upd[q[0]] = v[q[0]] || null});
