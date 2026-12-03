@@ -65,7 +65,7 @@ var LEVEL_ROLE = ["inspector", "surveyor", "material_engineer", "resident_engine
 var LEVEL_NAME = ["Inspector of Works", "Surveyor", "Material Engineer", "Resident Engineer"];
 var ROLES = ["pending", "viewer", "contributor", "inspector", "surveyor", "material_engineer", "resident_engineer", "editor", "admin"];
 var DAY = 864e5;
-var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
+var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], stages = {}, rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
 var T = (function(){var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()})();
 
 function isRole(){var a = [].slice.call(arguments); return !!me && a.indexOf(me.role) > -1}
@@ -74,6 +74,9 @@ function canRaise(){return isRole("contributor", "editor", "admin")}
 function isManager(){return isRole("editor", "admin", "resident_engineer")}
 function canProgress(){return member() && me.role !== "viewer"}
 function myTurn(r){return r.status === "pending" && !r.awaiting && (me.role === LEVEL_ROLE[r.level - 1] || me.role === "admin")}
+function provTurn(r){return !!r.provisional && r.status !== "returned" && isRole("material_engineer", "admin")}
+function provOffer(r){return r.status === "pending" && r.level === 3 && r.awaiting === "tests" && isRole("material_engineer", "admin")}
+function provDocs(r){return !!r.provisional && r.status !== "returned" && (r.raised_by === me.id || isManager())}
 function needsDocs(r){return r.status === "pending" && !!r.awaiting && (r.raised_by === me.id || isManager())}
 var WORK = [["commenced", "Works commenced"], ["ongoing", "Works on going"], ["completed", "Works completed"], ["other", "Other"]];
 var KINDS = {measurement:"Measurement sheet", tests:"Test results", other:"Other attachment"};
@@ -119,7 +122,45 @@ function status(t){
 function isFinance(){return isRole("admin", "editor", "resident_engineer")}
 function nk(s){return String(s == null ? "" : s).replace(/\s+/g, "").toLowerCase()}
 function billOptions(road){return bills.filter(function(b){return (b.road === road || b.road === BOTH) && b.in_latest}).map(function(b){return '<option value="' + esc(b.item_no) + '">' + esc(b.description) + '</option>'}).join("")}
-function doneMap(){var m = {}; rfis.forEach(function(r){if (r.status === "approved" && r.approved_qty != null && r.bill_item){var q = Number(r.approved_qty), k1 = r.road + "|" + nk(r.bill_item), k2 = BOTH + "|" + nk(r.bill_item); m[k1] = (m[k1] || 0) + q; m[k2] = (m[k2] || 0) + q}}); return m}
+function rfiItems(r){var a = r.items; if (Array.isArray(a) && a.length) return a; return r.bill_item ? [{bill_item:r.bill_item, qty:r.approved_qty, unit:r.approved_unit}] : []}
+function rfiLocs(r){var a = r.locations; if (Array.isArray(a) && a.length) return a; return r.chainage_from ? [{from:r.chainage_from, to:r.chainage_to || null}] : []}
+function billFor(road, item){var k = nk(item); return bills.filter(function(b){return b.item_no === k && b.road === road})[0] || bills.filter(function(b){return b.item_no === k && b.road === BOTH})[0] || null}
+function stagesOf(b){return b ? (stages[b.id] || []) : []}
+function itemCounts(road, it){var b = billFor(road, it.bill_item); if (!b) return true; var s_ = stagesOf(b); if (s_.length) return it.stage === s_[s_.length - 1]; if (b.layers) return Number(it.layer) === b.layers; return true}
+function chNum(t){t = String(t == null ? "" : t).replace(/\s+/g, ""); var m = /^(\d+)\+(\d+(?:\.\d+)?)$/.exec(t); if (m) return parseInt(m[1], 10) * 1000 + parseFloat(m[2]); return /^\d+(\.\d+)?$/.test(t) ? parseFloat(t) : null}
+function locOverlap(a, b){
+  var a0 = chNum(a.from), b0 = chNum(b.from); if (a0 == null || b0 == null) return String(a.from || "") === String(b.from || "");
+  var a1 = a.to ? chNum(a.to) : a0, b1 = b.to ? chNum(b.to) : b0; if (a1 == null) a1 = a0; if (b1 == null) b1 = b0;
+  return Math.max(Math.min(a0, a1), Math.min(b0, b1)) <= Math.min(Math.max(a0, a1), Math.max(b0, b1));
+}
+function countedR(r){return r.status === "approved" && !r.provisional}
+function itemText(it){return esc(it.bill_item) + (it.stage ? ' <span class="mute">step: ' + esc(it.stage) + '</span>' : '') + (it.layer ? ' <span class="mute">layer ' + esc(it.layer) + '</span>' : '')}
+function sameLine(it, b){return nk(it.bill_item) === nk(b.bill_item) && (it.stage || "") === (b.stage || "") && String(it.layer || "") === String(b.layer || "")}
+// every measured line on a fully approved (not provisional) RFI
+function qtyLines(){
+  var out = [];
+  rfis.forEach(function(r){
+    if (!countedR(r)) return;
+    rfiItems(r).forEach(function(it, i){if (it.qty != null && it.qty !== "" && it.bill_item) out.push({r:r, it:it, i:i, q:Number(it.qty)})});
+  });
+  return out;
+}
+function doneMap(){var m = {}; qtyLines().forEach(function(x){var k1 = x.r.road + "|" + nk(x.it.bill_item), k2 = BOTH + "|" + nk(x.it.bill_item); m[k1] = (m[k1] || 0) + x.q; m[k2] = (m[k2] || 0) + x.q}); return m}
+// earlier approved RFIs for the same road, bill item, step or layer and overlapping chainage
+function dupMatches(road, lines, locs, self_, states){
+  var out = {};
+  rfis.forEach(function(x){
+    if (x.road !== road || x.status === "returned" || (self_ && (x.id === self_.id || (refParts(x) && refParts(self_) && refParts(x).base === refParts(self_).base)))) return;
+    if (states.indexOf(x.status) < 0) return;
+    var hit = rfiItems(x).some(function(a){return lines.some(function(b){return b.bill_item && sameLine(a, b)})}) && rfiLocs(x).some(function(a){return locs.some(function(b){return locOverlap(a, b)})});
+    if (hit) out[x.id] = x;
+  });
+  return Object.keys(out).map(function(k){return out[k]});
+}
+function dupOf(r){
+  var all = dupMatches(r.road, rfiItems(r), rfiLocs(r), r, ["approved"]), key = function(x){return (x.date_submitted || "") + "|" + String(x.rfi_no).padStart(8, "0")};
+  return all.filter(function(x){return key(x) < key(r)}).sort(function(a, b){return key(a) < key(b) ? -1 : 1});
+}
 async function fetchAll(table, order){
   var out = [], from = 0;
   for (;;){
@@ -143,7 +184,7 @@ function fmtCh(v){
   if (x) return parseInt(x[1], 10) + "+" + x[2] + (x[3] || "");
   return String(v).trim();
 }
-function chain(r){return r.chainage_from ? esc(r.chainage_from) + (r.chainage_to ? " to " + esc(r.chainage_to) : " (point)") : '<span class="mute">Chainage not recorded</span>'}
+function chain(r){var l = rfiLocs(r); return l.length ? l.map(function(x){return esc(x.from) + (x.to ? " to " + esc(x.to) : " (point)")}).join("<br>") : '<span class="mute">Chainage not recorded</span>'}
 function refParts(r){var m = /^([A-Za-z]+[0-9]+)(.*)$/.exec(r.ref_no || ""); return m ? {base:m[1], suf:m[2]} : null}
 function family(r){var p = refParts(r); if (!p) return []; return rfis.filter(function(x){var q = refParts(x); return q && q.base === p.base})}
 function hasLater(r){var p = refParts(r); if (!p) return false; return family(r).some(function(x){return refParts(x).suf > p.suf})}
@@ -178,12 +219,14 @@ async function loadAll(){
     isFinance() ? fetchAll("bill_rates", "bill_item_id") : Promise.resolve({data:[], error:null}),
     isFinance() ? sb.from("boq_imports").select("*").order("at", {ascending:false}).limit(8) : Promise.resolve({data:[], error:null}),
     fetchAll("planned_qty", "month"),
-    fetchAll("rfi_files", "uploaded_at")
+    fetchAll("rfi_files", "uploaded_at"),
+    fetchAll("bill_stages", "seq")
   ]);
   tasks = a[0].data || []; rfis = a[1].data || []; people = a[2].data || []; bills = a[3].data || [];
   rates = {}; (a[4].data || []).forEach(function(x){rates[x.bill_item_id] = Number(x.rate)});
   imports = a[5].data || []; planned = a[6].data || []; rfiFiles = a[7].data || [];
-  var e = a[0].error || a[1].error || a[2].error || a[3].error || a[4].error || a[5].error || a[6].error || a[7].error;
+  stages = {}; (a[8].data || []).forEach(function(x){(stages[x.bill_item_id] = stages[x.bill_item_id] || []).push(x.name)});
+  var e = a[0].error || a[1].error || a[2].error || a[3].error || a[4].error || a[5].error || a[6].error || a[7].error || a[8].error;
   if (e) msg = e.message;
 }
 async function run(p){
@@ -204,7 +247,7 @@ function authView(){
 }
 
 function head(){
-  var tabs = [["dash", "Dashboard"], ["items", "Items"], ["rfi", "RFIs"], ["appr", "Approved works"], ["task", "Tasks"], ["boq", "BoQ"], ["viz", "3D view"]];
+  var tabs = [["dash", "Dashboard"], ["items", "Items"], ["rfi", "RFIs"], ["appr", "Approved works"], ["task", "Tasks"], ["boq", "BoQ"]];
   if (isRole("admin")) tabs.push(["users", "Users"]);
   var waiting = member() ? rfis.filter(function(r){return myTurn(r) || needsDocs(r)}).length : 0;
   return '<header><h1>Road project tracker</h1><div><span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
@@ -248,12 +291,11 @@ function finalDate(r){
 }
 function earnedRows(phys){
   var lk = billLookup(), out = [];
-  rfis.forEach(function(r){
-    if (r.status !== "approved" || r.approved_qty == null || !r.bill_item) return;
-    var k = nk(r.bill_item), b = lk[r.road + "|" + k] || lk[BOTH + "|" + k];
+  qtyLines().forEach(function(x){
+    var r = x.r, k = nk(x.it.bill_item), b = lk[r.road + "|" + k] || lk[BOTH + "|" + k];
     if (!b || rates[b.id] == null) return;
     if (phys ? extraKind(b) : !counted(b)) return;
-    out.push({b:b, v:Number(r.approved_qty) * rates[b.id], d:finalDate(r)});
+    out.push({b:b, v:x.q * rates[b.id], d:finalDate(r)});
   });
   if (phys){
     // physical progress: each item counts at most 100% of its BoQ quantity (weight x % complete), in date order
@@ -332,10 +374,9 @@ function timeCard(){
 function itemData(){
   var lk = billLookup(), d = {}, keys = [];
   bills.forEach(function(b){d[b.id] = {b:b, am:{}, pm:{}, at:0, pt:0}});
-  rfis.forEach(function(r){
-    if (r.status !== "approved" || r.approved_qty == null || !r.bill_item) return;
-    var k = nk(r.bill_item), b = lk[r.road + "|" + k] || lk[BOTH + "|" + k]; if (!b) return;
-    var fd_ = finalDate(r), q = Number(r.approved_qty), o = d[b.id]; o.at += q;
+  qtyLines().forEach(function(x){
+    var r = x.r, k = nk(x.it.bill_item), b = lk[r.road + "|" + k] || lk[BOTH + "|" + k]; if (!b) return;
+    var fd_ = finalDate(r), q = x.q, o = d[b.id]; o.at += q;
     if (fd_){var m = mkey(fd_); o.am[m] = (o.am[m] || 0) + q; keys.push(m)}
   });
   planned.forEach(function(x){var b = lk[x.road + "|" + x.item_no]; if (!b) return; var o = d[b.id], m = mkey(x.month); o.pm[m] = (o.pm[m] || 0) + Number(x.qty); o.pt += Number(x.qty); keys.push(m)});
@@ -378,6 +419,27 @@ function barSvg(months, pm, am, unit){
   });
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" style="width:100%;height:auto;display:block" aria-label="Monthly planned and actual quantity in ' + esc(unit || "units") + '">' + g + '</svg>';
 }
+function stepsMatrix(){
+  var sl = bills.filter(function(b){return (stagesOf(b).length || b.layers) && (!itRoad || b.road === itRoad)});
+  if (!sl.length) return '<section><h2>Steps and layers by chainage</h2><p class="mute">No bill item has steps or layers yet. An editor sets them in the BoQ tab, inside a series.</p></section>';
+  var cur = sl.filter(function(b){return b.id === itItem})[0] || sl[0], st = stagesOf(cur), n = st.length || cur.layers, names = st.length ? st : Array.apply(null, Array(n)).map(function(_, i){return "Layer " + (i + 1)});
+  var locs = {};
+  rfis.forEach(function(r){
+    if (r.status === "returned" || r.road !== cur.road && cur.road !== BOTH) return;
+    if (!rfiItems(r).some(function(a){return nk(a.bill_item) === cur.item_no})) return;
+    rfiLocs(r).forEach(function(l){var k = r.road + "|" + l.from + "|" + (l.to || ""); locs[k] = {road:r.road, from:l.from, to:l.to}});
+  });
+  var rows = Object.keys(locs).map(function(k){return locs[k]}).sort(function(a, b){return a.road < b.road ? -1 : a.road > b.road ? 1 : (chNum(a.from) || 0) - (chNum(b.from) || 0)});
+  var body = rows.map(function(l){
+    var ok = 0, cells = names.map(function(nm_, i){
+      var x = lineHit(l.road, cur.item_no, st.length ? nm_ : null, st.length ? null : i + 1, l);
+      if (x && x.status === "approved") ok++;
+      return '<td>' + (x ? '<span class="tag ' + (x.status === "approved" && !x.provisional ? "t-approved" : x.status === "approved" ? "t-behind" : "t-open") + '">' + rno(x) + (x.provisional ? " (tests pending)" : x.status === "approved" ? "" : " (in approval)") + '</span>' : '<span class="mute">-</span>') + '</td>'}).join("");
+    return '<tr><td>' + esc(l.road.replace(/^Road (\d).*/, "Road $1")) + '</td><td>' + esc(l.from) + (l.to ? " to " + esc(l.to) : "") + '</td><td><b>' + ok + ' of ' + n + '</b></td>' + cells + '</tr>'}).join("");
+  return '<section><h2>Steps and layers by chainage</h2><p class="mute">Shows how far each chainage has got. A cell holds the RFI number where that step or layer was submitted. The quantity counts once the last one is approved.</p>' +
+    '<label>Bill item<select data-it="item">' + sl.map(function(b){return '<option value="' + b.id + '"' + (b.id === cur.id ? " selected" : "") + '>' + esc(b.item_no) + ' (' + esc(b.road === BOTH ? "Both roads" : b.road.replace(/^Road (\d).*/, "Road $1")) + ') ' + esc(b.description.slice(0, 50)) + '</option>'}).join("") + '</select></label>' +
+    '<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Road</th><th>Chainage</th><th>Progress</th>' + names.map(function(x){return '<th>' + esc(x) + '</th>'}).join("") + '</tr></thead><tbody>' + (body || '<tr><td colspan="' + (3 + n) + '" class="mute">No RFIs for this item yet.</td></tr>') + '</tbody></table></div></section>';
+}
 function itemsView(){
   var D = itemData(), months = D.months, cx = curIdx(months);
   var all = bills.filter(function(b){var o = D.d[b.id]; return (o.pt > 0 || o.at > 0) && (!itRoad || b.road === itRoad)});
@@ -387,8 +449,9 @@ function itemsView(){
   var h = '<section><h2>Bill items: planned compared to actual</h2><p class="mute">Actual is the measured quantity on approved RFIs, counted in the month of final approval. Planned comes from the monthly plan loaded in the BoQ tab. Quantities only, so everyone with access can see this page.</p>' +
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"><label>Road<select data-it="road"><option value="">All roads</option>' + ROADS.concat([BOTH]).map(function(r){return '<option' + (r === itRoad ? " selected" : "") + '>' + esc(r) + '</option>'}).join("") + '</select></label>' +
     '<label>Main series<select data-it="series"><option value="">All series</option>' + ser.map(function(k){return '<option value="' + esc(k) + '"' + (k === sel ? " selected" : "") + '>' + esc(k) + '</option>'}).join("") + '</select></label></div>' +
-    '<p style="margin:12px 0 0">' + [["cum", "Cumulative, every item"], ["month", "One month, every item"], ["item", "One item in detail"]].map(function(m){return '<button class="' + (itMode === m[0] ? "" : "ghost") + '" data-itmode="' + m[0] + '">' + m[1] + '</button> '}).join("") + '</p>' +
+    '<p style="margin:12px 0 0">' + [["cum", "Cumulative, every item"], ["month", "One month, every item"], ["item", "One item in detail"], ["steps", "Steps and layers by chainage"]].map(function(m){return '<button class="' + (itMode === m[0] ? "" : "ghost") + '" data-itmode="' + m[0] + '">' + m[1] + '</button> '}).join("") + '</p>' +
     (hidden ? '<p class="mute">' + hidden + ' items have neither a plan nor approved work yet, so they are not shown.</p>' : '') + '</section>';
+  if (itMode === "steps") return h + stepsMatrix();
   if (!list.length) return h + '<section><p class="mute">Nothing to show yet. Load the planned monthly quantities (BoQ tab) and approve RFIs with quantities.</p></section>';
   var legend = '<p class="mute" style="margin:6px 0 0"><span style="color:var(--green)">&#9632;</span> Actual &nbsp; <span style="color:var(--steel)">&#9632;</span> Planned</p>';
   if (itMode === "cum"){
@@ -443,36 +506,84 @@ function dashBase(){
     var p = ph[t.phase] || (ph[t.phase] = {w:0, d:0}); p.w += w; p.d += w * pct(t);
   });
   var ov = tot ? done / tot : 0, ex = tot ? exp / tot : 0, gap = ov - ex, late = c.Overdue + c.Behind;
-  var inApproval = rfis.filter(function(r){return r.status === "pending" && !r.awaiting}).length, waitDocs = rfis.filter(function(r){return r.status === "pending" && r.awaiting}).length, back = rfis.filter(function(r){return r.status === "returned" && !hasLater(r)}).length;
+  var inApproval = rfis.filter(function(r){return r.status === "pending" && !r.awaiting}).length, waitDocs = rfis.filter(function(r){return r.status === "pending" && r.awaiting}).length, back = rfis.filter(function(r){return r.status === "returned" && !hasLater(r)}).length, provN = rfis.filter(function(r){return r.provisional && r.status !== "returned"}).length;
   return '<section><div class="big">' + Math.round(ov) + '%</div><span class="mute">of the task schedule is complete (weighted by task duration)</span>' +
     '<div class="bar"><i style="width:' + ov + '%"></i><u style="left:calc(' + ex + '% - 1px)"></u></div>' +
     '<small class="mute">The dark marker is where the plan says you should be today (' + Math.round(ex) + '%). ' + (Math.abs(gap) < 2 ? "You are on plan." : gap > 0 ? "You are " + Math.round(gap) + " points ahead of plan." : "You are " + Math.round(-gap) + " points behind plan.") + '</small>' +
     '<div class="stats"><div class="stat"><b>' + tasks.length + '</b><small>tasks</small></div><div class="stat good"><b>' + c.Done + '</b><small>finished</small></div>' +
     '<div class="stat ' + (late ? "bad" : "good") + '"><b>' + late + '</b><small>behind or overdue</small></div>' +
     '<div class="stat"><b>' + inApproval + '</b><small>RFIs with a reviewer</small></div><div class="stat ' + (waitDocs ? "bad" : "good") + '"><b>' + waitDocs + '</b><small>waiting for documents</small></div>' +
-    '<div class="stat ' + (back ? "bad" : "good") + '"><b>' + back + '</b><small>returned, not yet resubmitted</small></div></div></section>' +
+    '<div class="stat ' + (back ? "bad" : "good") + '"><b>' + back + '</b><small>returned, not yet resubmitted</small></div><div class="stat ' + (provN ? "bad" : "good") + '"><b>' + provN + '</b><small>approved, tests pending</small></div></div></section>' +
     '<section><h2>Progress by phase</h2>' + (Object.keys(ph).length ? Object.keys(ph).map(function(n){var v = Math.round(ph[n].d / ph[n].w);
       return '<div class="phase"><span>' + esc(n) + '</span><div class="bar" style="margin:0"><i style="width:' + v + '%;background:var(--steel)"></i></div><b>' + v + '%</b></div>'}).join("") : '<p class="mute">Phases appear when tasks are added.</p>') + '</section>';
 }
 
+function locRow(l, first){l = l || {}; return '<div class="locrow row" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:6px"><label style="flex:1;min-width:150px">Chainage from<input name="chainage_from" required placeholder="Type 1200 to get 1+200" value="' + esc(l.from) + '"></label><label style="flex:1;min-width:150px">to (leave blank for a point)<input name="chainage_to" placeholder="Type 1450 to get 1+450" value="' + esc(l.to) + '"></label>' + (first ? '' : '<button type="button" class="ghost" data-rmrow="1">Remove</button>') + '</div>'}
+function stepCtl(road, item, it){
+  var b = billFor(road, item), st = stagesOf(b); it = it || {};
+  if (st.length) return '<label>Step<select name="stage"><option value="">Select the step</option>' + st.map(function(n){return '<option value="' + esc(n) + '"' + (it.stage === n ? " selected" : "") + '>' + esc(n) + '</option>'}).join("") + '</select></label>';
+  if (b && b.layers){var o = '<option value="">Select the layer</option>'; for (var i = 1; i <= b.layers; i++) o += '<option value="' + i + '"' + (Number(it.layer) === i ? " selected" : "") + '>Layer ' + i + ' of ' + b.layers + '</option>'; return '<label>Layer<select name="layer">' + o + '</select></label>'}
+  return '';
+}
+function itemRow(road, it, first){it = it || {}; return '<div class="itmrow row" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:6px"><label style="flex:2;min-width:200px">Bill item (pick or type)<input name="bill_item" list="bi" autocomplete="off" value="' + esc(it.bill_item) + '"></label><span class="stepctl" style="flex:1;min-width:170px">' + stepCtl(road, it.bill_item, it) + '</span>' + (first ? '' : '<button type="button" class="ghost" data-rmrow="1">Remove</button>') + '</div>'}
+function readLocs(f){return [].map.call(f.querySelectorAll(".locrow"), function(d){var a = fmtCh(d.querySelector('[name=chainage_from]').value), z = fmtCh(d.querySelector('[name=chainage_to]').value); return a ? (z ? {from:a, to:z} : {from:a}) : null}).filter(Boolean)}
+function readItems(f){return [].map.call(f.querySelectorAll(".itmrow"), function(d){
+  var bi = d.querySelector('[name=bill_item]').value.trim(); if (!bi) return null;
+  var o = {bill_item:bi}, st = d.querySelector('[name=stage]'), ly = d.querySelector('[name=layer]');
+  if (st && st.value) o.stage = st.value; if (ly && ly.value) o.layer = +ly.value; return o}).filter(Boolean)}
+function reqHint(f){
+  var road = f.elements.road.value, its = readItems(f); if (!its.length) return "Pick a bill item to see which documents it needs.";
+  return its.map(function(i){return i.bill_item + ": " + needsText(road, i.bill_item)}).join(" ");
+}
+function lineHit(road, bill, stg, lay, loc){
+  var best = null;
+  rfis.forEach(function(x){
+    if (x.road !== road || x.status === "returned") return;
+    var hit = rfiItems(x).some(function(a){return nk(a.bill_item) === nk(bill) && (stg == null || a.stage === stg) && (lay == null || Number(a.layer) === lay)}) && rfiLocs(x).some(function(a){return locOverlap(a, loc)});
+    if (hit && (!best || (x.status === "approved" && best.status !== "approved"))) best = x;
+  });
+  return best;
+}
+function formHints(f){
+  var road = f.elements.road.value, locs = readLocs(f), its = readItems(f), sp = document.getElementById("steppanel"), dh = document.getElementById("duphint"), rh = document.getElementById("reqhint"), h = "", w = "";
+  if (rh) rh.textContent = reqHint(f);
+  its.forEach(function(it){
+    var b = billFor(road, it.bill_item), st = stagesOf(b), n = st.length || (b && b.layers) || 0;
+    if (n) locs.forEach(function(l){
+      var parts = [], ok = 0;
+      for (var i = 0; i < n; i++){
+        var nmx = st.length ? st[i] : "Layer " + (i + 1), x = lineHit(road, it.bill_item, st.length ? st[i] : null, st.length ? null : i + 1, l), me_ = st.length ? it.stage === st[i] : Number(it.layer) === i + 1;
+        var cls = x ? (x.status === "approved" ? "t-approved" : "t-open") : "t-wait", txt = x ? (x.status === "approved" ? (x.provisional ? "approved, tests pending " : "approved ") : "in approval ") + rno(x) : "not yet";
+        if (x && x.status === "approved") ok++;
+        parts.push('<span class="tag ' + cls + '" style="' + (me_ ? "outline:2px solid var(--steel);" : "") + 'margin:2px 4px 2px 0">' + (me_ ? "&#9654; " : "") + esc(nmx) + ': ' + txt + '</span>');
+      }
+      h += '<div style="margin:6px 0"><b>' + esc(it.bill_item) + '</b> at ' + esc(l.from) + (l.to ? " to " + esc(l.to) : "") + ': <b>' + ok + ' of ' + n + '</b> ' + (st.length ? "steps" : "layers") + ' approved<br>' + parts.join("") + '</div>';
+    });
+    var d = dupMatches(road, [it], locs, editing, ["approved", "pending"]);
+    d.forEach(function(x){w += '<div>' + esc(it.bill_item) + (it.stage ? " (" + esc(it.stage) + ")" : "") + (it.layer ? " (layer " + esc(it.layer) + ")" : "") + ' at this chainage is ' + (x.status === "approved" ? 'already approved as ' : 'already submitted as ' + '') + rno(x) + (x.status === "approved" ? '' : ', still in approval') + '.</div>'});
+  });
+  if (sp) sp.innerHTML = h ? '<b>How far each bill item is at these chainages</b>' + h : '';
+  if (dh) dh.innerHTML = w ? '<div class="err" style="background:var(--yellow);color:#1b2430">Possible repeat. ' + w + 'You can still submit, but the RFI will be marked as a repeat.</div>' : '';
+}
 function rfiForm(){
-  var e = editing || {};
+  var e = editing || {}, road = e.road || "";
   var descs = bills.map(function(b){return b.description}).filter(function(d, i, a){return a.indexOf(d) === i});
+  var locs = rfiLocs(e), its = rfiItems(e);
   return '<section><h2>' + (editing ? "Resubmit " + rno(e) + ' as a new RFI (it will be numbered ' + nextRef(e) + ')' : "Raise an RFI") + '</h2><form class="grid" data-form="rfi">' +
     '<label>Date submitted<input type="date" name="date_submitted" required value="' + esc(e.date_submitted || iso(T)) + '"></label>' +
     '<label>Road<select name="road" required>' + opts(ROADS, e.road) + '</select></label>' +
     '<label>Road side (LHS, RHS or F/W)<select name="road_side" required>' + opts(SIDES, e.road_side) + '</select></label>' +
-    '<label>Chainage (start, or the point)<input name="chainage_from" required placeholder="Type 1200 to get 1+200" value="' + esc(e.chainage_from) + '"></label>' +
-    '<label>Chainage to (leave blank for a point activity)<input name="chainage_to" placeholder="Type 1450 to get 1+450" value="' + esc(e.chainage_to) + '"></label>' +
-    '<label>Bill item (pick or type)<input name="bill_item" list="bi" autocomplete="off" value="' + esc(e.bill_item) + '"></label><datalist id="bi">' + billOptions(e.road) + '</datalist>' +
     '<label>Description of works (pick or type)<input name="work_description" list="wd" autocomplete="off" value="' + esc(e.work_description) + '"></label><datalist id="wd">' + descs.map(function(d){return '<option value="' + esc(d) + '">'}).join("") + '</datalist>' +
     '<label>Counts toward task (optional)<select name="task_id"><option value="">None</option>' + tasks.map(function(t){return '<option value="' + t.id + '"' + (e.task_id === t.id ? " selected" : "") + '>' + esc(t.name) + (t.chainage ? " (" + esc(t.chainage) + ")" : "") + '</option>'}).join("") + '</select></label>' +
-    '<div style="grid-column:1/-1"><b>Attachments</b> <span class="mute" id="reqhint">' + esc(e.bill_item ? needsText(e.road, e.bill_item) : "Pick a bill item to see which documents it needs.") + '</span>' + (editing ? '<br><span class="mute">The attachments of ' + rno(e) + ' are carried over to the new RFI.</span>' : '') + '</div>' +
+    '<div style="grid-column:1/-1"><b>Chainages</b> <span class="mute">One RFI can cover several chainages (one measurement sheet for all of them).</span><div id="locs">' + (locs.length ? locs : [{}]).map(function(l, i){return locRow(l, i === 0)}).join("") + '</div><button type="button" class="ghost" style="margin-top:6px" data-addloc="1">Add another chainage</button></div>' +
+    '<div style="grid-column:1/-1"><b>Bill items</b> <span class="mute">Several bill items can share this RFI and its attachments. The Surveyor enters each item\'s quantity from the measurement sheet. For items done in steps or layers, choose the step or layer being inspected.</span><div id="itms">' + (its.length ? its : [{}]).map(function(it, i){return itemRow(road, it, i === 0)}).join("") + '</div><datalist id="bi">' + billOptions(e.road) + '</datalist><button type="button" class="ghost" style="margin-top:6px" data-additm="1">Add another bill item</button></div>' +
+    '<div id="steppanel" style="grid-column:1/-1"></div><div id="duphint" style="grid-column:1/-1"></div>' +
+    '<div style="grid-column:1/-1"><b>Attachments</b> <span class="mute" id="reqhint">Pick a bill item to see which documents it needs.</span>' + (editing ? '<br><span class="mute">The attachments of ' + rno(e) + ' are carried over to the new RFI.</span>' : '') + '</div>' +
     '<label>Measurement sheet<input type="file" name="f_measurement" multiple></label><label>Test results<input type="file" name="f_tests" multiple></label><label>Other attachments<input type="file" name="f_other" multiple></label>' +
     '<div><button type="submit">' + (editing ? "Submit " + nextRef(e) : "Submit RFI") + '</button> ' + (editing ? '<button type="button" class="ghost" data-cancel="1">Cancel</button>' : '') + '</div></form></section>';
 }
 
-function rfiStatusText(r){return r.status === "pending" ? (r.awaiting ? "waiting for submitter " + (r.awaiting === "measurement" ? "measurement sheet" : "test results") : "with " + LEVEL_NAME[r.level - 1]) : r.status === "approved" ? "approved" : "returned"}
+function rfiStatusText(r){return r.provisional && r.status !== "returned" ? (r.status === "approved" ? "approved, tests pending" : "with " + LEVEL_NAME[r.level - 1] + ", tests pending") : r.status === "pending" ? (r.awaiting ? "waiting for submitter " + (r.awaiting === "measurement" ? "measurement sheet" : "test results") : "with " + LEVEL_NAME[r.level - 1]) : r.status === "approved" ? "approved" : "returned"}
 function rfiFiltered(){
   var toks = rfiQ.toLowerCase().split(/\s+/).filter(Boolean);
   return rfis.filter(function(r){
@@ -480,9 +591,10 @@ function rfiFiltered(){
     if (rfiFilter === "docs" && !(r.status === "pending" && r.awaiting)) return false;
     if (rfiFilter === "approved" && r.status !== "approved") return false;
     if (rfiFilter === "returned" && r.status !== "returned") return false;
-    if (rfiFilter === "mine" && !(myTurn(r) || needsDocs(r))) return false;
+    if (rfiFilter === "mine" && !(myTurn(r) || needsDocs(r) || provTurn(r) || provOffer(r))) return false;
+    if (rfiFilter === "prov" && !(r.provisional && r.status !== "returned")) return false;
     if (!toks.length) return true;
-    var hay = [r.ref_no, "rfi-" + pad(r.rfi_no), r.bill_item, r.work_description, r.road, r.road_side, r.chainage_from, r.chainage_to, String(r.chainage_from || "").replace("+", ""), String(r.chainage_to || "").replace("+", ""), r.remarks, r.raised_by_name || nm(r.raised_by), rfiStatusText(r), r.date_submitted].join(" ").toLowerCase();
+    var hay = [r.ref_no, "rfi-" + pad(r.rfi_no), rfiItems(r).map(function(i){return [i.bill_item, i.stage, i.layer ? "layer " + i.layer : ""].join(" ")}).join(" "), rfiLocs(r).map(function(l){return [l.from, l.to, String(l.from || "").replace("+", ""), String(l.to || "").replace("+", "")].join(" ")}).join(" "), r.bill_item, r.work_description, r.road, r.road_side, r.chainage_from, r.chainage_to, String(r.chainage_from || "").replace("+", ""), String(r.chainage_to || "").replace("+", ""), r.remarks, r.raised_by_name || nm(r.raised_by), rfiStatusText(r), r.date_submitted].join(" ").toLowerCase();
     return toks.every(function(t){return hay.indexOf(t) > -1});
   });
 }
@@ -490,42 +602,50 @@ function rfiView(){
   var list = rfiFiltered(), pages = Math.max(1, Math.ceil(list.length / PAGE)); if (rfiPage > pages) rfiPage = pages; if (rfiPage < 1) rfiPage = 1;
   var rows = list.slice((rfiPage - 1) * PAGE, rfiPage * PAGE).map(function(r){
     var st = r.status === "pending" ? (r.awaiting ? "Waiting for submitter: " + (r.awaiting === "measurement" ? "measurement sheet" : "test results") : "With " + LEVEL_NAME[r.level - 1]) : r.status === "approved" ? "Approved" : "Returned";
+    var isProv = r.provisional && r.status !== "returned"; if (isProv) st = r.status === "approved" ? "Approved (tests pending)" : st + " (tests pending)";
+    var dp = dupOf(r);
     var hist = (r.history || []).length ? '<ul class="hist">' + r.history.map(function(h){
       var who = h.by_name || (h.by ? nm(h.by) : "");
       var wl = {commenced:"works commenced", ongoing:"works on going", completed:"works completed", other:"works: other"}[h.work_status] || "";
-      var what = h.decision === "approve" ? "approved" : h.decision === "status" ? "recorded " + (wl || "a work update") : h.decision === "attached" ? "attached the " + (h.comment === "measurement" ? "measurement sheet" : "test results") : "rejected";
+      var what = h.decision === "approve" ? "approved" : h.decision === "provisional" ? "gave provisional approval, tests pending" : h.decision === "confirm" ? "confirmed the test results" : h.decision === "status" ? "recorded " + (wl || "a work update") : h.decision === "attached" ? "attached the " + (h.comment === "measurement" ? "measurement sheet" : "test results") : "rejected";
       var cm = (h.decision === "attached") ? "" : h.comment;
       return '<li><b>' + (h.decision === "attached" ? "Submitter" : h.level ? LEVEL_NAME[h.level - 1] : "Reviewer") + ':</b> ' + what + (h.decision === "approve" && wl ? " (" + wl + ")" : "") + (who ? ' by ' + esc(who) : '') + ' on ' + (h.at ? fmt(ms(h.at)) : "a date not recorded") + (cm ? '<br><span class="mute">' + esc(cm) + '</span>' : '') + '</li>'}).join("") + '</ul>' : '';
     var fl = filesOf(r.id), fhtml = fl.length ? '<div class="rfi-meta" style="margin-top:6px"><b>Attachments:</b><br>' + fl.map(function(f){return '<a href="#" data-file="' + esc(f.path) + '">' + esc(KINDS[f.kind]) + ': ' + esc(f.file_name) + '</a>'}).join("<br>") + '</div>' : (r.imported ? '' : '<div class="rfi-meta" style="margin-top:6px">No attachments yet.</div>');
     var act = "";
     if (myTurn(r)){
-      var bi = bills.filter(function(b){return (b.road === r.road || b.road === BOTH) && b.item_no === nk(r.bill_item)})[0];
-      var guide = {1:"Record the state of the works. Approve or reject once they are completed.", 2:"Check the measurement sheet below, then enter the measured quantity.", 3:"Check the test results below.", 4:"Final approval." + (r.approved_qty == null ? " No quantity has been recorded yet, so enter it here if there is one." : "")}[r.level];
+      var its_ = rfiItems(r), cnt = its_.map(function(it, i){return {it:it, i:i}}).filter(function(x){return itemCounts(r.road, x.it) && (r.level === 2 || (r.level === 4 && (x.it.qty == null || x.it.qty === "")))});
+      var guide = {1:"Record the state of the works. Approve or reject once they are completed.", 2:"Check the measurement sheet below, then enter the measured quantity for each bill item.", 3:"Check the test results below. If they are still being made, you can give provisional approval so the RFI moves on.", 4:"Final approval." + (cnt.length && r.level === 4 ? " No quantity has been recorded for some items, so enter it here if there is one." : "")}[r.level];
       var done_ = r.level !== 1 || r.work_status === "completed";
+      var qb = (r.level === 2 || r.level === 4) ? cnt.map(function(x){var b_ = billFor(r.road, x.it.bill_item);
+        return '<div class="row"><span style="min-width:170px;align-self:center"><b>' + esc(x.it.bill_item) + '</b>' + (x.it.stage ? ' <span class="mute">' + esc(x.it.stage) + '</span>' : '') + (x.it.layer ? ' <span class="mute">layer ' + esc(x.it.layer) + '</span>' : '') + '</span><input name="qty_' + x.i + '" type="number" step="any" min="0" placeholder="' + (r.level === 2 ? "Measured quantity (required)" : "Quantity (optional)") + '" style="width:190px"><input name="unit_' + x.i + '" placeholder="Unit" value="' + esc(b_ ? b_.unit : "") + '" style="width:90px"></div>'}).join("") + (r.level === 2 && cnt.length < its_.length ? '<p class="mute" style="margin:0">Quantities are only entered on the last step or layer of an item.</p>' : '') : '';
       act = '<form class="decide" data-form="decide" data-id="' + r.id + '"><p class="mute" style="margin:4px 0">' + guide + '</p>' +
         (r.level === 1 ? '<select name="work_status" data-ws="1">' + WORK.map(function(w){return '<option value="' + w[0] + '"' + (r.work_status === w[0] ? " selected" : "") + '>' + w[1] + '</option>'}).join("") + '</select>' : '') +
-        '<textarea name="comment" rows="2" placeholder="Comment (required if rejecting)"></textarea>' +
-        (r.level === 2 || (r.level === 4 && r.approved_qty == null) ? '<div class="row"><input name="qty" type="number" step="any" min="0" placeholder="' + (r.level === 2 ? "Measured quantity (required)" : "Quantity (optional)") + '" style="width:190px"><input name="unit" placeholder="Unit" value="' + esc(bi ? bi.unit : "") + '" style="width:90px"></div>' : '') +
+        '<textarea name="comment" rows="2" placeholder="Comment (required if rejecting)"></textarea>' + qb +
         '<div class="row">' + (r.level === 1 ? '<button name="decision" value="status" class="ghost">Save work status</button>' : '') +
-        '<button name="decision" value="approve" data-needdone="1"' + (done_ ? "" : " disabled") + '>Approve</button><button class="ghost" name="decision" value="reject" data-needdone="1"' + (done_ ? "" : " disabled") + '>Reject</button></div></form>';
+        '<button name="decision" value="approve" data-needdone="1"' + (done_ ? "" : " disabled") + '>Approve</button>' + (r.level === 3 && isRole("material_engineer", "admin") ? '<button class="ghost" name="decision" value="provisional">Provisional approval (tests pending)</button>' : '') + '<button class="ghost" name="decision" value="reject" data-needdone="1"' + (done_ ? "" : " disabled") + '>Reject</button></div></form>';
     }
-    if (needsDocs(r) || (r.status === "pending" && (r.raised_by === me.id || isManager()) && !r.imported)){
-      act += '<div class="docs"><p class="mute" style="margin:6px 0 2px">' + (needsDocs(r) ? '<b>Your turn:</b> attach the ' + (r.awaiting === "measurement" ? "measurement sheet" : "test results") + ' to send this RFI on.' : 'Add an attachment') + '</p>' +
-        '<select data-kindfor="' + r.id + '">' + Object.keys(KINDS).map(function(k){return '<option value="' + k + '"' + (k === r.awaiting ? " selected" : "") + '>' + KINDS[k] + '</option>'}).join("") + '</select> <input type="file" multiple data-filesfor="' + r.id + '"> ' +
+    if (provOffer(r)){
+      act += '<form class="decide" data-form="decide" data-id="' + r.id + '"><p class="mute" style="margin:4px 0">The test results are not in yet. You can give provisional approval so the RFI moves on; the quantity only counts once you confirm it with the test results.</p><textarea name="comment" rows="2" placeholder="Comment (optional)"></textarea><div class="row"><button name="decision" value="provisional">Provisional approval (tests pending)</button></div></form>';
+    }
+    if (provTurn(r)){
+      act += '<form class="decide" data-form="decide" data-id="' + r.id + '"><p class="mute" style="margin:4px 0"><b>Provisional approval.</b> When the test results are attached below, confirm them. If they fail, reject.</p><textarea name="comment" rows="2" placeholder="Comment (required if rejecting)"></textarea><div class="row"><button name="decision" value="confirm">Confirm with test results</button><button class="ghost" name="decision" value="reject">Reject</button></div></form>';
+    }
+    if (needsDocs(r) || provDocs(r) || (r.status === "pending" && (r.raised_by === me.id || isManager()) && !r.imported)){
+      act += '<div class="docs"><p class="mute" style="margin:6px 0 2px">' + (needsDocs(r) ? '<b>Your turn:</b> attach the ' + (r.awaiting === "measurement" ? "measurement sheet" : "test results") + ' to send this RFI on.' : provDocs(r) ? '<b>Tests pending:</b> attach the test results when they are ready.' : 'Add an attachment') + '</p>' +
+        '<select data-kindfor="' + r.id + '">' + Object.keys(KINDS).map(function(k){return '<option value="' + k + '"' + (k === r.awaiting || (r.provisional && k === "tests") ? " selected" : "") + '>' + KINDS[k] + '</option>'}).join("") + '</select> <input type="file" multiple data-filesfor="' + r.id + '"> ' +
         '<button class="ghost" data-attach="' + r.id + '">Attach</button>' + (needsDocs(r) ? ' <button data-attachsend="' + r.id + '">Attach and send on</button>' : '') + '</div>';
     }
     if (canResubmit(r)) act += '<button class="ghost" data-edit="' + r.id + '">Resubmit as ' + nextRef(r) + '</button>';
     var lt = r.status === "returned" ? laterOf(r) : null, er = earlierOf(r);
     if (lt) act += '<div class="rfi-meta">Resubmitted as ' + rno(lt) + '</div>';
     if (er) act += '<div class="rfi-meta">Resubmission of ' + rno(er) + '</div>';
-    if (r.approved_qty != null) act += '<div class="rfi-meta">Measured: ' + num(r.approved_qty) + ' ' + esc(r.approved_unit) + '</div>';
-    return '<tr><td>' + rno(r) + '<br><span class="tag t-' + (r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + st + '</span>' + (r.imported ? '<br><span class="rfi-meta">Imported record</span>' : '') + '</td>' +
+    return '<tr><td>' + rno(r) + '<br><span class="tag t-' + (isProv ? "behind" : r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + st + '</span>' + (dp.length ? '<br><span class="tag t-behind">Repeat: already approved as ' + dp.slice(0, 3).map(rno).join(", ") + '</span>' : '') + (r.imported ? '<br><span class="rfi-meta">Imported record</span>' : '') + '</td>' +
       '<td>' + fd(r.date_submitted) + '<br><span class="rfi-meta">by ' + esc(r.raised_by_name || nm(r.raised_by)) + '</span></td>' +
       '<td><b>' + loc(r) + '</b><br>' + chain(r) + '</td>' +
-      '<td>' + (r.bill_item ? '<b>' + esc(r.bill_item) + '</b><br>' : '') + esc(r.work_description) + (r.remarks ? '<br><span class="rfi-meta">Remarks: ' + esc(r.remarks) + '</span>' : '') + '</td><td>' + hist + fhtml + act + '</td></tr>';
+      '<td>' + rfiItems(r).map(function(it){return '<b>' + itemText(it) + '</b>' + (it.qty != null && it.qty !== "" ? ' <span class="rfi-meta">' + (r.provisional ? "tests pending, " : "") + num(it.qty) + ' ' + esc(it.unit) + '</span>' : '')}).join("<br>") + (rfiItems(r).length ? '<br>' : '') + esc(r.work_description) + (r.remarks ? '<br><span class="rfi-meta">Remarks: ' + esc(r.remarks) + '</span>' : '') + '</td><td>' + hist + fhtml + act + '</td></tr>';
   }).join("");
-  return (canRaise() ? rfiForm() : '') + '<section><h2>RFI register</h2><p class="mute">Approval order: ' + LEVEL_NAME.join(" then ") + '. The Inspector records the state of the works and approves once they are completed. The Surveyor confirms the measurement sheet, the Material Engineer the test results, and the Resident Engineer gives the final approval. Every reviewer still approves every RFI. For items that need no measurement sheet or test results, the RFI simply does not wait for those attachments. A rejection returns the RFI, which is then resubmitted as a new lettered RFI.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:10px 0"><label>Search<input type="search" data-rfiq="1" placeholder="RFI number, bill item, chainage, description, name..." value="' + esc(rfiQ) + '"></label>' +
-    '<label>Show<select data-rfifilter="1">' + [["", "All RFIs"], ["mine", "Waiting for me"], ["review", "With a reviewer"], ["docs", "Waiting for documents"], ["approved", "Approved"], ["returned", "Returned"]].map(function(o){return '<option value="' + o[0] + '"' + (rfiFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
+  return (canRaise() ? rfiForm() : '') + '<section><h2>RFI register</h2><p class="mute">Approval order: ' + LEVEL_NAME.join(" then ") + '. The Inspector records the state of the works and approves once they are completed. The Surveyor confirms the measurement sheet, the Material Engineer the test results, and the Resident Engineer gives the final approval. Every reviewer still approves every RFI. For items that need no measurement sheet or test results, the RFI simply does not wait for those attachments. A rejection returns the RFI, which is then resubmitted as a new lettered RFI. The Material Engineer can give provisional approval while tests are still being made; the RFI moves on, is marked "tests pending", and its quantity only counts once the Material Engineer confirms it with the test results.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:10px 0"><label>Search<input type="search" data-rfiq="1" placeholder="RFI number, bill item, chainage, description, name..." value="' + esc(rfiQ) + '"></label>' +
+    '<label>Show<select data-rfifilter="1">' + [["", "All RFIs"], ["mine", "Waiting for me"], ["review", "With a reviewer"], ["docs", "Waiting for documents"], ["prov", "Approved, tests pending"], ["approved", "Approved"], ["returned", "Returned"]].map(function(o){return '<option value="' + o[0] + '"' + (rfiFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
     '<p class="mute" style="margin:0 0 6px">' + (list.length ? 'Showing ' + ((rfiPage - 1) * PAGE + 1) + ' to ' + Math.min(rfiPage * PAGE, list.length) + ' of ' + list.length + ' RFIs' + (list.length < rfis.length ? ' (filtered from ' + rfis.length + ')' : '') : '0 RFIs') + '</p>' +
     '<div class="scroll"><table><thead><tr><th>No.</th><th>Date</th><th>Location</th><th>Works</th><th>Approvals</th></tr></thead><tbody>' +
     (rows || '<tr><td colspan="5" class="mute">' + (rfis.length ? "No RFIs match your search." : "No RFIs yet.") + '</td></tr>') + '</tbody></table></div>' +
@@ -614,7 +734,39 @@ function parseHist(rows){
     if (st === "approved" && o.approved_qty == null) warn.push("approved but no quantity, so it adds nothing to BoQ progress");
     o.errs = errs; o.warn = warn; out.push(o);
   });
-  return {rows:out, missingCols:must};
+  return {rows:groupHist(out), missingCols:must, fileRows:out.length};
+}
+// Rows that repeat an RFI number (same status and road) are one RFI with several chainages and/or bill items
+function groupHist(out){
+  var map = {}, res = [];
+  out.forEach(function(o){
+    var key = o.ref_no ? o.ref_no + "|" + o.status_in + "|" + o.road : null, g = key ? map[key] : null;
+    if (!g){g = o; g.lines = [o.line]; g.locs = []; g.itms = []; if (key) map[key] = g; res.push(g)}
+    else {
+      g.lines.push(o.line); g.errs = g.errs.concat(o.errs);
+      o.warn.forEach(function(w){if (g.warn.indexOf(w) < 0) g.warn.push(w)});
+    }
+    if (o.chainage_from){
+      var lk = o.chainage_from + "|" + (o.chainage_to || "");
+      if (!g.locs.some(function(l){return l.from + "|" + (l.to || "") === lk})) g.locs.push(o.chainage_to ? {from:o.chainage_from, to:o.chainage_to} : {from:o.chainage_from});
+    }
+    if (o.bill_item){
+      var it = g.itms.filter(function(x){return nk(x.bill_item) === nk(o.bill_item)})[0];
+      if (!it){it = {bill_item:o.bill_item, qty:null, unit:"", nq:0}; g.itms.push(it)}
+      if (o.approved_qty != null){it.qty = (it.qty || 0) + o.approved_qty; it.nq++; if (!it.unit) it.unit = o.approved_unit || ""}
+      else if (!it.unit && o.approved_unit) it.unit = o.approved_unit;
+    }
+  });
+  res.forEach(function(g){
+    if (g.lines.length > 1){
+      g.warn.unshift("grouped from " + g.lines.length + " file rows: " + g.locs.length + " chainage" + (g.locs.length === 1 ? "" : "s") + ", " + g.itms.length + " bill item" + (g.itms.length === 1 ? "" : "s"));
+      g.itms.forEach(function(it){if (it.nq > 1) g.warn.push("quantity for " + it.bill_item + " was on " + it.nq + " rows and has been added together")});
+    }
+    g.itms.forEach(function(it){delete it.nq});
+    if (g.status_in === "approved" && g.itms.length && g.itms.every(function(it){return it.qty == null})){if (g.warn.indexOf("approved but no quantity, so it adds nothing to BoQ progress") < 0) g.warn.push("approved but no quantity, so it adds nothing to BoQ progress")}
+    else g.warn = g.warn.filter(function(w){return w !== "approved but no quantity, so it adds nothing to BoQ progress"});
+  });
+  return res;
 }
 function readHist(f){
   var rd = new FileReader();
@@ -625,25 +777,44 @@ function readHist(f){
   };
   rd.readAsText(f);
 }
+function histExport(){
+  var list = rfis.filter(function(r){return r.imported}).sort(function(a, b){return (a.rfi_no || 0) - (b.rfi_no || 0)}), out = [HCOLS];
+  function dt(h){return h && h.at ? String(h.at).slice(0, 10) : ""}
+  list.forEach(function(r){
+    var lv = [1, 2, 3, 4].map(function(n){var e = (r.history || []).filter(function(h){return h.level === n && h.decision === "approve"})[0]; return [dt(e), e ? (e.by_name || (e.by ? nm(e.by) : "")) : ""]});
+    var rj = (r.history || []).filter(function(h){return h.decision === "reject"})[0] || null;
+    var locs = rfiLocs(r), its = rfiItems(r), n = Math.max(1, locs.length, its.length);
+    for (var i = 0; i < n; i++){
+      var l = locs[Math.min(i, locs.length - 1)] || {}, it = its[i] || {};
+      out.push([r.ref_no || "", r.date_submitted || "", r.raised_by_name || "", r.road || "", r.road_side || "", l.from || "", l.to || "", it.bill_item || "", r.work_description || "",
+        lv[0][0], lv[0][1], lv[1][0], lv[1][1], lv[2][0], lv[2][1], lv[3][0], lv[3][1],
+        r.status === "approved" ? "Approved" : r.status === "returned" ? "Returned" : "Pending", rj && rj.level ? LEVEL_NAME[rj.level - 1] : "", rj ? dt(rj) : "", rj ? (rj.by_name || "") : "", rj ? rj.comment || "" : "",
+        it.qty == null ? "" : it.qty, it.unit || "", r.remarks || ""]);
+    }
+  });
+  dl("past-rfis-export.csv", out);
+}
 function histTemplate(){
   var ex = [["EF101", "2026-10-05", "J. Okello", ROADS[0], "LHS", "1200", "1450", "21.01(a)(i)", "Excavation for open drains", "2026-10-06", "A. Inspector", "2026-10-08", "B. Surveyor", "2026-10-09", "C. Materials", "", "", "", "", "", "", "", "505", "m³", ""],
             ["EF102", "2026-10-07", "J. Okello", ROADS[1], "F/W", "950", "", "22.03(a)(ii)", "Pipe culvert 900mm", "2026-10-08", "A. Inspector", "", "", "", "", "", "", "Returned", "Surveyor", "2026-10-10", "B. Surveyor", "Bedding not as specified", "", "", ""]];
   var csv = [HCOLS].concat(ex).map(function(r){return r.map(function(x){return '"' + String(x).replace(/"/g, '""') + '"'}).join(",")}).join("\r\n");
   var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], {type:"text/csv"})); a.download = "past-rfis-template.csv"; document.body.appendChild(a); a.click(); a.remove();
 }
-function noQty(){return rfis.filter(function(r){return r.status === "approved" && r.approved_qty == null})}
+function qtyRows(){var out = []; rfis.forEach(function(r){if (r.status !== "approved") return; rfiItems(r).forEach(function(it, i){if (itemCounts(r.road, it)) out.push({r:r, it:it, i:i})})}); return out}
+function noQty(){return qtyRows().filter(function(x){return x.it.qty == null || x.it.qty === ""})}
 function dl(name, rows){
   var csv = rows.map(function(r){return r.map(function(x){return '"' + String(x == null ? "" : x).replace(/"/g, '""') + '"'}).join(",")}).join("\r\n");
   var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], {type:"text/csv"})); a.download = name; document.body.appendChild(a); a.click(); a.remove();
 }
 function qtyList(all){
-  var list = all ? rfis.filter(function(r){return r.status === "approved"}) : noQty();
-  dl(all ? "approved-rfis-quantities.csv" : "rfis-awaiting-quantity.csv", [["RFI No", "Date submitted", "Road", "Road side", "Chainage", "Bill item", "Description of works", "Current quantity", "Current unit", "Quantity", "Unit"]].concat(list.map(function(r){
-    return [r.ref_no || "RFI-" + pad(r.rfi_no), r.date_submitted || "", r.road || "", r.road_side || "", (r.chainage_from || "") + (r.chainage_to ? " to " + r.chainage_to : ""), r.bill_item || "", r.work_description || "", r.approved_qty == null ? "" : r.approved_qty, r.approved_unit || "", "", ""]})));
+  var list = all ? qtyRows() : noQty();
+  dl(all ? "approved-rfis-quantities.csv" : "rfis-awaiting-quantity.csv", [["RFI No", "Date submitted", "Road", "Road side", "Chainage", "Bill item", "Step or layer", "Description of works", "Current quantity", "Current unit", "Quantity", "Unit"]].concat(list.map(function(x){
+    var r = x.r, it = x.it;
+    return [r.ref_no || "RFI-" + pad(r.rfi_no), r.date_submitted || "", r.road || "", r.road_side || "", rfiLocs(r).map(function(l){return l.from + (l.to ? " to " + l.to : "")}).join("; "), it.bill_item || "", it.stage || (it.layer ? "Layer " + it.layer : ""), r.work_description || "", it.qty == null ? "" : it.qty, it.unit || "", "", ""]})));
 }
 function qtyView(){
   var n = noQty().length;
-  var h = '<section><h2>Add or correct measured quantities</h2><p class="mute">' + n + ' approved RFI' + (n === 1 ? " has" : "s have") + ' no quantity yet, so ' + (n === 1 ? "it adds" : "they add") + ' nothing to BoQ progress. When the surveyor finishes measuring: download the list, type the <b>Quantity</b> (and <b>Unit</b> if different from the bill item) in the last two columns, save as <b>CSV UTF-8</b> and upload it here. Only rows where you type a quantity are changed. This works for any approved RFI, so a wrong quantity can be corrected too: the old quantity is kept in the remarks of the RFI.</p>' +
+  var h = '<section><h2>Add or correct measured quantities</h2><p class="mute">' + n + ' bill item line' + (n === 1 ? " has" : "s have") + ' no quantity yet on approved RFIs, so ' + (n === 1 ? "it adds" : "they add") + ' nothing to BoQ progress. An RFI with several bill items has one line per item (give the bill item in the file; the Bill item column is already filled in the downloaded list). When the surveyor finishes measuring: download the list, type the <b>Quantity</b> (and <b>Unit</b> if different from the bill item) in the last two columns, save as <b>CSV UTF-8</b> and upload it here. Only rows where you type a quantity are changed. This works for any approved RFI, so a wrong quantity can be corrected too: the old quantity is kept in the remarks of the RFI.</p>' +
     '<p><button class="ghost" data-qtylist="1"' + (n ? "" : " disabled") + '>Download RFIs awaiting quantities</button> <button class="ghost" data-qtylist="all">Download all approved RFIs (to correct quantities)</button></p><input type="file" id="qtyfile" accept=".csv,text/csv">';
   if (!qimp) return h + '</section>';
   h += '<h2 style="margin-top:16px">Preview: ' + esc(qimp.file) + '</h2>';
@@ -656,12 +827,12 @@ function readQty(f){
   var rd = new FileReader();
   rd.onload = async function(){
     var rows = parseCsv(String(rd.result)), hd = (rows[0] || []).map(function(x){return String(x).trim().toLowerCase()});
-    var ci = hd.indexOf("rfi no"), qi = hd.indexOf("quantity"), ui = hd.indexOf("unit");
+    var ci = hd.indexOf("rfi no"), qi = hd.indexOf("quantity"), ui = hd.indexOf("unit"), bi_ = hd.indexOf("bill item");
     if (ci < 0 || qi < 0){qimp = {file:f.name, err:'The file needs the columns "RFI No" and "Quantity". Use the downloaded list.'}; draw(); return}
     var items = [];
     rows.slice(1).forEach(function(r){
       var q = String(r[qi] || "").trim(); if (q === "" || !String(r[ci] || "").trim()) return;
-      var v = pn(q); items.push({ref_no:String(r[ci]).trim(), qty:v == null ? "" : String(v), unit:ui < 0 ? "" : String(r[ui] || "").trim()});
+      var v = pn(q); items.push({ref_no:String(r[ci]).trim(), bill_item:bi_ < 0 ? "" : String(r[bi_] || "").trim(), qty:v == null ? "" : String(v), unit:ui < 0 ? "" : String(r[ui] || "").trim()});
     });
     var res = await sb.rpc("set_rfi_quantities", {p:items, p_apply:false});
     if (res.error){qimp = {file:f.name, err:res.error.message}; draw(); return}
@@ -676,34 +847,34 @@ async function applyQty(){
 }
 function histView(){
   var h = '<section><h2>Import past RFIs (admin only)</h2><p class="mute">Load RFIs that were handled before this system, keeping their original numbers and approval and rejection dates. Use the template columns, save as <b>CSV UTF-8</b>, and choose the file. You will see a preview before anything is saved. Records without a Material Engineer date, a rejection or a Status are loaded as still in approval.</p>' +
-    '<p><button class="ghost" data-histtpl="1">Download the CSV template</button></p><input type="file" id="histfile" accept=".csv,text/csv">';
+    '<p><button class="ghost" data-histtpl="1">Download the CSV template</button> <button class="ghost" data-histexport="1">Export the past RFIs already imported</button></p><input type="file" id="histfile" accept=".csv,text/csv">';
   if (!himp) return h + '</section>';
   var errN = 0, warnN = 0, c = {};
   himp.rows.forEach(function(r){errN += r.errs.length; warnN += r.warn.length; c[r.status] = (c[r.status] || 0) + 1});
   h += '<h2 style="margin-top:16px">Preview: ' + esc(himp.file) + '</h2>';
   if (himp.missingCols.length) return h + '<p class="err">The file is missing these columns: ' + himp.missingCols.map(esc).join(", ") + '. Use the template headings exactly.</p><p><button class="ghost" data-histcancel="1">Cancel</button></p></section>';
-  h += '<div class="stats"><div class="stat"><b>' + himp.rows.length + '</b><small>RFI rows in the file</small></div><div class="stat good"><b>' + (c.Approved || 0) + '</b><small>approved</small></div><div class="stat"><b>' + (c.Returned || 0) + '</b><small>returned (rejected)</small></div>' +
+  h += '<div class="stats"><div class="stat"><b>' + himp.rows.length + '</b><small>RFIs in the file (' + himp.fileRows + ' rows)</small></div><div class="stat good"><b>' + (c.Approved || 0) + '</b><small>approved</small></div><div class="stat"><b>' + (c.Returned || 0) + '</b><small>returned (rejected)</small></div>' +
     '<div class="stat"><b>' + (himp.rows.length - (c.Approved || 0) - (c.Returned || 0)) + '</b><small>still in approval</small></div><div class="stat ' + (errN ? "bad" : "good") + '"><b>' + errN + '</b><small>problems to fix</small></div><div class="stat"><b>' + warnN + '</b><small>warnings</small></div></div>';
   h += '<div class="scroll" style="max-height:380px;overflow-y:auto;margin-top:12px"><table style="min-width:640px"><thead><tr><th>File row</th><th>RFI</th><th>Submitted</th><th>Location</th><th>Status after import</th><th>Issues</th></tr></thead><tbody>' +
-    himp.rows.map(function(r){return '<tr><td>' + r.line + '</td><td>' + (r.ref_no ? esc(r.ref_no) : "none") + '</td><td>' + (r.date_submitted ? esc(r.date_submitted) : "not recorded") + '</td><td>' + esc(r.road) + ' ' + esc(r.road_side) + ' ' + esc(r.chainage_from) + (r.chainage_to ? " to " + esc(r.chainage_to) : "") + '</td><td>' + esc(r.status) + '</td><td>' +
+    himp.rows.map(function(r){return '<tr><td>' + (r.lines && r.lines.length > 1 ? r.lines.join(", ") : r.line) + '</td><td>' + (r.ref_no ? esc(r.ref_no) : "none") + '</td><td>' + (r.date_submitted ? esc(r.date_submitted) : "not recorded") + '</td><td>' + esc(r.road) + ' ' + esc(r.road_side) + '<br>' + (r.locs || []).map(function(l){return esc(l.from) + (l.to ? " to " + esc(l.to) : "")}).join("; ") + (r.itms && r.itms.length ? '<br><span class="mute">' + r.itms.map(function(i){return esc(i.bill_item) + (i.qty != null ? " (" + num(i.qty) + " " + esc(i.unit) + ")" : "")}).join(", ") + '</span>' : '') + '</td><td>' + esc(r.status) + '</td><td>' +
       r.errs.map(function(x){return '<span class="tag t-over">' + esc(x) + '</span> '}).join("") + r.warn.map(function(x){return '<span class="tag t-wait">' + esc(x) + '</span> '}).join("") + '</td></tr>'}).join("") + '</tbody></table></div>';
-  return h + '<p style="margin-top:12px"><button data-histapply="1"' + (errN || !himp.rows.length ? " disabled" : "") + '>Import ' + himp.rows.length + ' RFI rows</button> <button class="ghost" data-histcancel="1">Cancel</button></p>' + (errN ? '<p class="mute">Fix the problems in your file and choose it again. Nothing is imported until there are none.</p>' : '') + '</section>';
+  return h + '<p style="margin-top:12px"><button data-histapply="1"' + (errN || !himp.rows.length ? " disabled" : "") + '>Import ' + himp.rows.length + ' RFIs</button> <button class="ghost" data-histcancel="1">Cancel</button></p>' + (errN ? '<p class="mute">Fix the problems in your file and choose it again. Nothing is imported until there are none.</p>' : '') + '</section>';
 }
 async function applyHist(){
   var payload = himp.rows.map(function(r){return {ref_no:r.ref_no, date_submitted:r.date_submitted, raised_by_name:r.raised_by_name, road:r.road, road_side:r.road_side, chainage_from:r.chainage_from,
-    chainage_to:r.chainage_to, bill_item:r.bill_item, work_description:r.work_description, levels:r.levels, status:r.status_in, rej:r.rej, approved_qty:r.approved_qty, approved_unit:r.approved_unit, remarks:r.remarks}});
+    chainage_to:r.chainage_to, bill_item:r.bill_item, work_description:r.work_description, levels:r.levels, status:r.status_in, rej:r.rej, approved_qty:r.approved_qty, approved_unit:r.approved_unit, remarks:r.remarks, items:(r.itms || []).map(function(i){return {bill_item:i.bill_item, qty:i.qty, unit:i.unit || null}}), locations:r.locs || []}});
   var r = await sb.rpc("import_historic_rfis", {p:payload});
   if (r.error){msg = r.error.message; draw(); return}
-  var n = r.data; himp = null; msg = ""; await loadAll(); draw(); alert(n + " past RFI rows imported.");
+  var n = r.data; himp = null; msg = ""; await loadAll(); draw(); alert(n + " past RFIs imported.");
 }
 function apprView(){
   var ok = rfis.filter(function(r){return r.status === "approved"}).sort(function(a, b){return (b.date_submitted ? ms(b.date_submitted) : 0) - (a.date_submitted ? ms(a.date_submitted) : 0)});
   var tot = {};
-  ok.forEach(function(r){if (r.approved_qty != null){var k = (r.bill_item || "No bill item") + "|" + (r.approved_unit || ""); tot[k] = (tot[k] || 0) + Number(r.approved_qty)}});
+  ok.forEach(function(r){if (r.provisional) return; rfiItems(r).forEach(function(it){if (it.qty != null && it.qty !== ""){var k = (it.bill_item || "No bill item") + "|" + (it.unit || ""); tot[k] = (tot[k] || 0) + Number(it.qty)}})});
   return '<section><h2>Totals by bill item</h2><div class="scroll"><table style="min-width:400px"><thead><tr><th>Bill item</th><th>Total approved</th></tr></thead><tbody>' +
     (Object.keys(tot).map(function(k){var p = k.split("|"); return '<tr><td>' + esc(p[0]) + '</td><td>' + num(tot[k]) + ' ' + esc(p[1]) + '</td></tr>'}).join("") || '<tr><td colspan="2" class="mute">Nothing approved yet.</td></tr>') + '</tbody></table></div></section>' +
     '<section><h2>Approved works</h2><div class="scroll"><table><thead><tr><th>Date</th><th>RFI</th><th>Location</th><th>Bill item and description</th><th>Approved quantity</th></tr></thead><tbody>' +
-    (ok.map(function(r){return '<tr><td>' + fd(r.date_submitted) + '</td><td>' + rno(r) + '</td><td>' + loc(r) + '<br>' + chain(r) + '</td><td>' + esc(r.bill_item) + '<br>' + esc(r.work_description) + '</td><td>' + (r.approved_qty == null ? "Not recorded" : num(r.approved_qty) + ' ' + esc(r.approved_unit)) + '</td></tr>'}).join("") || '<tr><td colspan="5" class="mute">No approved works yet.</td></tr>') + '</tbody></table></div></section>';
+    (ok.map(function(r){return '<tr><td>' + fd(r.date_submitted) + '</td><td>' + rno(r) + '</td><td>' + loc(r) + '<br>' + chain(r) + '</td><td>' + rfiItems(r).map(itemText).join("<br>") + '<br>' + esc(r.work_description) + '</td><td>' + (r.provisional ? "Tests pending" : rfiItems(r).map(function(it){return it.qty == null || it.qty === "" ? "Not recorded" : num(it.qty) + ' ' + esc(it.unit)}).join("<br>")) + '</td></tr>'}).join("") || '<tr><td colspan="5" class="mute">No approved works yet.</td></tr>') + '</tbody></table></div></section>';
 }
 
 function parseCsv(t){
@@ -951,16 +1122,17 @@ function boqView(){
     var o2 = sm[sel], sec = null;
     var rows = list.filter(function(b){return seriesOf(b) === sel}).map(function(b){
       var done = dm[road + "|" + b.item_no] || 0, r = rates[b.id], out = "", sn = String(b.section || "").replace(/^series[^\/]*\/\s*/i, "");
-      if (b.section !== sec){sec = b.section; out += '<tr><td colspan="' + (fin ? 10 : 8) + '"><b>' + esc(sn) + '</b></td></tr>'}
+      if (b.section !== sec){sec = b.section; out += '<tr><td colspan="' + (fin ? 11 : 9) + '"><b>' + esc(sn) + '</b></td></tr>'}
       return out + '<tr><td>' + esc(b.item_no) + (b.in_latest ? "" : '<br><span class="tag t-wait">Not in latest BoQ</span>') + '</td><td>' + (b.group_desc ? '<span class="rfi-meta">' + esc(b.group_desc) + '</span><br>' : '') + esc(b.description) + '</td><td>' + esc(b.unit) + '</td><td>' +
         (fin ? '<input type="number" min="0" step="any" value="' + (b.qty == null ? "" : b.qty) + '" placeholder="None" data-bq="' + b.id + '" aria-label="Quantity for ' + esc(b.item_no) + '">' : (b.qty == null ? "None" : num(b.qty))) + '</td><td>' + num(done) + '</td><td>' + (b.qty ? Math.round(done / b.qty * 100) + "%" : "") + '</td>' +
-        '<td>' + (isManager() ? '<input type="checkbox" style="width:auto" data-need="meas" data-id="' + b.id + '"' + (b.needs_measurement ? " checked" : "") + ' aria-label="Needs measurement sheet for ' + esc(b.item_no) + '">' : (b.needs_measurement ? "Yes" : "No")) + '</td><td>' + (isManager() ? '<input type="checkbox" style="width:auto" data-need="tests" data-id="' + b.id + '"' + (b.needs_tests ? " checked" : "") + ' aria-label="Needs test results for ' + esc(b.item_no) + '">' : (b.needs_tests ? "Yes" : "No")) + '</td>' +
+        '<td>' + (isManager() ? '<input type="checkbox" style="width:auto" data-need="meas" data-id="' + b.id + '"' + (b.needs_measurement ? " checked" : "") + ' aria-label="Needs measurement sheet for ' + esc(b.item_no) + '">' : (b.needs_measurement ? "Yes" : "No")) + '</td><td>' + (isManager() ? '<input type="checkbox" style="width:auto" data-need="tests" data-id="' + b.id + '"' + (b.needs_tests ? " checked" : "") + ' aria-label="Needs test results for ' + esc(b.item_no) + '">' : (b.needs_tests ? "Yes" : "No")) + '</td><td>' +
+        (isManager() ? '<input style="min-width:200px" value="' + esc(stagesOf(b).join("; ")) + '" placeholder="Steps, separated by ;" data-steps="' + b.id + '" aria-label="Steps for ' + esc(b.item_no) + '"> <input type="number" min="2" max="20" style="width:70px" value="' + (b.layers || "") + '" placeholder="Layers" data-layers="' + b.id + '" aria-label="Number of layers for ' + esc(b.item_no) + '">' : (stagesOf(b).length ? esc(stagesOf(b).join(" > ")) : b.layers ? b.layers + " layers" : "")) + '</td>' +
         (fin ? '<td><input type="number" step="any" value="' + (r == null ? "" : r) + '" placeholder="None" data-br="' + b.id + '" aria-label="Rate for ' + esc(b.item_no) + '"></td><td>' + (r == null || b.qty == null ? "" : num(b.qty * r)) + '</td>' : '') + '</tr>';
     }).join("");
     h += '<h2 style="margin-top:14px">' + esc(sel) + '</h2>' +
       (fin ? '<div class="stats"><div class="stat"><b>' + num(o2.c) + '</b><small>total value of this series</small></div><div class="stat good"><b>' + num(o2.e) + '</b><small>earned to date</small></div><div class="stat"><b>' + (o2.c ? (o2.e / o2.c * 100).toFixed(1) : "0") + '%</b><small>progress by value</small></div><div class="stat' + (o2.noq ? " bad" : "") + '"><b>' + o2.noq + '</b><small>items without quantity</small></div></div>' : '') +
-      (isManager() ? '<p style="margin:10px 0 4px"><b>Documents for every item in this series:</b> measurement sheet <select id="bulkMeas" style="width:auto"><option value="">no change</option><option value="1">needed</option><option value="0">not needed</option></select> test results <select id="bulkTests" style="width:auto"><option value="">no change</option><option value="1">needed</option><option value="0">not needed</option></select> <button class="ghost" data-bulkdocs="1">Apply to this series</button></p><p class="mute" style="margin:0">Or tick and untick single items in the table. These tick boxes decide which RFI steps are skipped.</p>' : '') +
-      '<p class="mute">' + (fin ? 'Quantities and rates can be edited here: type a new value and click away. ' : '') + 'Approved to date is the sum of measured quantities on fully approved RFIs for this road and bill item.</p><div class="scroll"><table><thead><tr><th>Item</th><th>Description</th><th>Unit</th><th>BoQ quantity</th><th>Approved to date</th><th>%</th><th>Needs measurement sheet</th><th>Needs test results</th>' + (fin ? '<th>Rate</th><th>Value</th>' : '') + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+      (isManager() ? '<p style="margin:10px 0 4px"><b>Documents for every item in this series:</b> measurement sheet <select id="bulkMeas" style="width:auto"><option value="">no change</option><option value="1">needed</option><option value="0">not needed</option></select> test results <select id="bulkTests" style="width:auto"><option value="">no change</option><option value="1">needed</option><option value="0">not needed</option></select> <button class="ghost" data-bulkdocs="1">Apply to this series</button></p><p class="mute" style="margin:0">Or tick and untick single items in the table. These tick boxes decide which RFI steps are skipped.</p><p class="mute" style="margin:4px 0 0"><b>Steps or layers:</b> for an item approved in stages (for example a manhole), type the steps in order separated by semicolons. For an item built in layers (compaction), type the number of layers. Its quantity then counts only when the last step or layer is approved at a chainage. Do not rename steps once RFIs use them.</p>' : '') +
+      '<p class="mute">' + (fin ? 'Quantities and rates can be edited here: type a new value and click away. ' : '') + 'Approved to date is the sum of measured quantities on fully approved RFIs for this road and bill item.</p><div class="scroll"><table><thead><tr><th>Item</th><th>Description</th><th>Unit</th><th>BoQ quantity</th><th>Approved to date</th><th>%</th><th>Needs measurement sheet</th><th>Needs test results</th><th>Steps or layers</th>' + (fin ? '<th>Rate</th><th>Value</th>' : '') + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
   }
   return h + (fin && imports.length ? '<h2 style="margin-top:18px">Import history</h2><ul class="hist">' + imports.map(function(x){var m = x.summary || {}; return '<li>' + fmt(ms(x.at)) + ' by ' + esc(nm(x.by)) + ': ' + esc(x.file_name) + ' (' + (m.added || 0) + ' added, ' + (m.changed || 0) + ' changed, ' + (m.missing || 0) + ' missing)</li>'}).join("") + '</ul>' : '') + '</section>';
 }
@@ -987,17 +1159,12 @@ function usersView(){
       ROLES.map(function(r){return '<option value="' + r + '"' + (p.role === r ? " selected" : "") + '>' + label(r) + '</option>'}).join("") + '</select></td></tr>'}).join("") + '</tbody></table></div></section>';
 }
 
-function vizView(){
-  return '<section><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><h2 style="margin:0">3D view</h2>' +
-    '<a href="visualiser.html" target="_blank" rel="noopener">Open full screen</a></div>' +
-    '<iframe src="visualiser.html?embed=1" title="3D view of the road" style="display:block;width:100%;height:calc(100vh - 120px);min-height:560px;border:0;background:transparent"></iframe></section>';
-}
-
 function draw(){
   var app = document.getElementById("app");
   if (!me){app.innerHTML = authView(); return}
   if (!member()){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
-  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, task:taskView, boq:boqView, viz:vizView, users:usersView}[tab] || dash)();
+  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, task:taskView, boq:boqView, users:usersView}[tab] || dash)();
+  var rf = app.querySelector('form[data-form="rfi"]'); if (rf) formHints(rf);
 }
 
 var app = document.getElementById("app");
@@ -1017,8 +1184,12 @@ app.addEventListener("click", function(e){
   else if (b.dataset.out){sb.auth.signOut()}
   else if (b.dataset.edit){editing = rfis.filter(function(x){return x.id === b.dataset.edit})[0]; draw(); window.scrollTo(0, 0)}
   else if (b.dataset.cancel){editing = null; draw()}
+  else if (b.dataset.addloc){var lf = b.form; document.getElementById("locs").insertAdjacentHTML("beforeend", locRow({}, false))}
+  else if (b.dataset.additm){var bf = b.form; document.getElementById("itms").insertAdjacentHTML("beforeend", itemRow(bf.elements.road.value, {}, false))}
+  else if (b.dataset.rmrow){var rw = b.closest(".locrow, .itmrow"), fm = b.form; if (rw) rw.remove(); if (fm) formHints(fm)}
   else if (b.dataset.del){if (confirm("Delete this task? This cannot be undone.")) run(sb.from("tasks").delete().eq("id", b.dataset.del))}
   else if (b.dataset.histtpl){histTemplate()}
+  else if (b.dataset.histexport){histExport()}
   else if (b.dataset.attach || b.dataset.attachsend){
     var rid = b.dataset.attach || b.dataset.attachsend, fin_ = app.querySelector('input[data-filesfor="' + rid + '"]'), kn = app.querySelector('select[data-kindfor="' + rid + '"]');
     if (!fin_ || !fin_.files.length){msg = "Choose a file to attach first."; draw(); return}
@@ -1069,9 +1240,15 @@ app.addEventListener("change", function(e){
     if (t.value === "") run(sb.from("bill_rates").delete().eq("bill_item_id", t.dataset.br));
     else run(sb.from("bill_rates").upsert({bill_item_id:t.dataset.br, rate:+t.value}, {onConflict:"bill_item_id"}));
   }
+  if (t.dataset.steps){var nm_ = t.value.split(/[;\n]/).map(function(x){return x.trim()}).filter(Boolean); run(sb.rpc("set_bill_stages", {p_item:t.dataset.steps, p_names:nm_}))}
+  if (t.dataset.layers){
+    (async function(){
+      if (t.value !== ""){var c = await sb.rpc("set_bill_stages", {p_item:t.dataset.layers, p_names:[]}); if (c.error){msg = c.error.message; draw(); return}}
+      await run(sb.from("bill_items").update({layers:t.value === "" ? null : Math.round(+t.value)}).eq("id", t.dataset.layers));
+    })();
+  }
   if (t.dataset.rfifilter !== undefined){rfiFilter = t.value; rfiPage = 1; draw()}
   if (t.dataset.ws && t.form){[].forEach.call(t.form.querySelectorAll("button[data-needdone]"), function(x){x.disabled = t.value !== "completed"})}
-  if (t.name === "bill_item" && t.form && t.form.dataset.form === "rfi"){var hint = document.getElementById("reqhint"); if (hint) hint.textContent = needsText(t.form.elements.road.value, t.value)}
   if (t.dataset.need){var upd = {}; upd[t.dataset.need === "meas" ? "needs_measurement" : "needs_tests"] = t.checked; run(sb.from("bill_items").update(upd).eq("id", t.dataset.id))}
   if (t.dataset.it){
     if (t.dataset.it === "road"){itRoad = t.value; itSeries = ""; itItem = ""; itLimit = 24}
@@ -1082,11 +1259,13 @@ app.addEventListener("change", function(e){
   }
   if (t.dataset.boqroad){boqRoad = t.value; boqSeries = ""; draw()}
   if (t.dataset.boqseries !== undefined){boqSeries = t.value; draw()}
-  if (t.name === "road" && t.form && t.form.dataset.form === "rfi"){var dl = document.getElementById("bi"); if (dl) dl.innerHTML = billOptions(t.value)}
+  if (t.name === "road" && t.form && t.form.dataset.form === "rfi"){var dl = document.getElementById("bi"); if (dl) dl.innerHTML = billOptions(t.value); [].forEach.call(t.form.querySelectorAll(".itmrow"), function(rw){var sc = rw.querySelector(".stepctl"); if (sc) sc.innerHTML = stepCtl(t.value, rw.querySelector("[name=bill_item]").value, {})})}
   if (t.name === "bill_item"){
     var b = bills.filter(function(x){return (x.road === t.form.elements.road.value || x.road === BOTH) && x.item_no === nk(t.value)})[0], d = t.form.elements.work_description;
     if (b){t.value = b.item_no; if (d && !d.value) d.value = b.description}
+    var irow = t.closest(".itmrow"); if (irow){var sc2 = irow.querySelector(".stepctl"); if (sc2) sc2.innerHTML = stepCtl(t.form.elements.road.value, t.value, {})}
   }
+  if (t.form && t.form.dataset.form === "rfi") formHints(t.form);
 });
 var rfiTimer = null;
 app.addEventListener("input", function(e){
@@ -1108,8 +1287,12 @@ app.addEventListener("submit", async function(e){
     if (!r.data.session){msg = "Account created. Check your email to confirm it, then sign in."; mode = "in"; draw(); return}
     msg = ""; await boot(r.data.session);
   } else if (k === "rfi"){
-    var row = {date_submitted:v.date_submitted, road:v.road, road_side:v.road_side, chainage_from:fmtCh(v.chainage_from), chainage_to:fmtCh(v.chainage_to || "") || null,
-      bill_item:(v.bill_item || "").trim() || null, work_description:(v.work_description || "").trim() || null, task_id:v.task_id || null};
+    var locs = readLocs(f), its = readItems(f);
+    if (!locs.length){msg = "Enter at least one chainage."; draw(); return}
+    var dd = dupMatches(v.road, its, locs, editing, ["approved"]);
+    if (dd.length && !confirm("The same bill item at an overlapping chainage is already approved as " + dd.map(rno).join(", ") + ". Submit anyway? It will be marked as a repeat.")) return;
+    var row = {date_submitted:v.date_submitted, road:v.road, road_side:v.road_side, chainage_from:locs[0].from, chainage_to:locs[0].to || null, locations:locs, items:its,
+      bill_item:its.length ? its[0].bill_item : null, work_description:(v.work_description || "").trim() || null, task_id:v.task_id || null};
     if (editing) row.resubmission_of = editing.id;
     var sbtn = f.querySelector('button[type=submit]'); if (sbtn) sbtn.disabled = true;
     var ins = await sb.from("rfis").insert(row).select().single();
@@ -1119,7 +1302,8 @@ app.addEventListener("submit", async function(e){
     editing = null; msg = fe ? "The RFI " + (ins.data.ref_no || "") + " was submitted, but an attachment failed: " + fe + " You can attach it again from the RFI register." : "";
     await loadAll(); draw();
   } else if (k === "decide"){
-    run(sb.rpc("decide_rfi", {p_id:f.dataset.id, p_decision:e.submitter.value, p_comment:v.comment || null, p_qty:(v.qty === undefined || v.qty === "") ? null : +v.qty, p_unit:v.unit || null, p_work_status:v.work_status || null}));
+    var qs = []; Object.keys(v).forEach(function(kk){var mm = /^qty_(\d+)$/.exec(kk); if (mm && v[kk] !== "") qs.push({i:+mm[1], qty:+v[kk], unit:v["unit_" + mm[1]] || null})});
+    run(sb.rpc("decide_rfi", {p_id:f.dataset.id, p_decision:e.submitter.value, p_comment:v.comment || null, p_qtys:qs.length ? qs : null, p_work_status:v.work_status || null}));
   } else if (k === "bill"){
     if (await run(sb.from("bill_items").insert({item_no:v.item_no.trim(), description:v.description.trim(), unit:(v.unit || "").trim() || null}))) f.reset();
   } else if (k === "task"){
