@@ -40,6 +40,8 @@ td input[type=number]{width:95px}
 .stat{border-left:4px solid var(--steel);padding:2px 10px}.stat b{display:block;font:700 26px/1.1 "Barlow Condensed",Impact,sans-serif}
 .stat small{color:var(--mute)}.stat.bad{border-color:var(--red)}.stat.good{border-color:var(--green)}
 .phase{display:grid;grid-template-columns:140px 1fr 48px;gap:10px;align-items:center;margin:6px 0}
+#tip{position:fixed;z-index:60;background:var(--ink);color:var(--bg);padding:7px 10px;border-radius:4px;font-size:12px;pointer-events:none;max-width:270px;line-height:1.45;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.hit{fill:transparent;cursor:crosshair}.hit:hover{fill:rgba(47,93,124,.16)}
 .mute{color:var(--mute)}.err{background:var(--red);color:#fff;padding:10px 12px;border-radius:4px;margin-bottom:12px}
 .auth{max-width:380px;margin:40px auto}.auth form{display:grid;gap:12px}
 .decide{display:grid;gap:8px;margin-top:6px;min-width:240px}.decide .row{display:flex;gap:6px;flex-wrap:wrap}
@@ -401,31 +403,64 @@ function curIdx(months){
   return {ci:ci, frac:ci >= 0 ? (dd.getDate() - 1) / dim : 0};
 }
 function planNow(cp, ci, frac){if (ci < 0) return 0; var pr = ci > 0 ? cp[ci - 1] : 0; return pr + (cp[ci] - pr) * frac}
+function mlabel(k){return MON[+k.slice(5, 7) - 1] + " " + k.slice(0, 4)}
+function lastDone(months){var cx = curIdx(months); if (cx.ci < 0) return -1; return months[cx.ci] === mkey(iso(T)) ? cx.ci - 1 : cx.ci}
+function niceMax(mx, maxTicks){
+  if (!(mx > 0)) return {max:1, step:0.2};
+  var p = Math.pow(10, Math.floor(Math.log10(mx / maxTicks))), c = [1, 2, 2.5, 5, 10], st = p;
+  for (var i = 0; i < c.length; i++){st = c[i] * p; if (Math.ceil(mx / st - 1e-9) <= maxTicks) break}
+  return {max:st * Math.ceil(mx / st - 1e-9), step:st};
+}
+function q4(v){return num(+Number(v).toPrecision(4))}
+function pctTxt(v){return (Math.round(v * 10) / 10) + "%"}
 function lineSvg(months, cp, ca, cx, hasPlan, o){
-  var W = o.w, H = o.h, L = o.small ? 30 : 46, R = 8, Tp = 8, B = o.small ? 22 : 40, n = months.length, iw = W - L - R, ih = H - Tp - B, mx = o.ymax;
+  var small = !!o.small, W = o.w, H = o.h, L = small ? 32 : 52, R = small ? 8 : 12, Tp = small ? 10 : 16, B = small ? 34 : 44, n = months.length, iw = W - L - R, ih = H - Tp - B;
+  var nmx = niceMax(o.ymax, small ? 4 : 8), mx = nmx.max, base = o.base || 0, li = lastDone(months), curK = mkey(iso(T)), g = "", hit = "", v, j;
   function X(j){return L + j / n * iw} function Y(v){return Tp + ih - Math.min(v, mx) / mx * ih}
-  var g = "", i, step = o.small ? 6 : (n > 14 ? 3 : 2);
-  for (i = 0; i <= 2; i++){var v = mx / 2 * i; g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" style="stroke:var(--line)"/><text x="' + (L - 4) + '" y="' + (Y(v) + 3) + '" text-anchor="end" style="fill:var(--mute);font-size:' + (o.small ? 9 : 11) + 'px">' + o.fmt(v) + '</text>'}
-  months.forEach(function(k, j){if (j % step === 0) g += '<text x="' + X(j + 0.5) + '" y="' + (H - (o.small ? 8 : 20)) + '" text-anchor="middle" style="fill:var(--mute);font-size:' + (o.small ? 9 : 11) + 'px">' + MON[+k.slice(5, 7) - 1] + ' ' + k.slice(2, 4) + '</text>'});
+  function qty(v){return o.isPct ? v / 100 * base : v} function pc(v){return o.isPct ? v : (base ? v / base * 100 : null)}
+  for (v = 0; v <= mx + nmx.step / 1000; v += nmx.step) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" style="stroke:var(--line)"/><text x="' + (L - 4) + '" y="' + (Y(v) + 3) + '" text-anchor="end" style="fill:var(--mute);font-size:' + (small ? 9 : 11) + 'px">' + o.fmt(+v.toPrecision(6)) + '</text>';
+  months.forEach(function(k, j){
+    var lab = MON[+k.slice(5, 7) - 1], yy = k.slice(2, 4), cxm = X(j + 0.5);
+    if (small) g += '<text transform="rotate(-90 ' + (cxm + 3) + ' ' + (Tp + ih + 4) + ')" x="' + (cxm + 3) + '" y="' + (Tp + ih + 4) + '" text-anchor="end" style="fill:var(--mute);font-size:8px">' + lab + ' ' + yy + '</text>';
+    else g += '<text x="' + cxm + '" y="' + (H - 25) + '" text-anchor="middle" style="fill:var(--mute);font-size:11px">' + lab + '</text><text x="' + cxm + '" y="' + (H - 12) + '" text-anchor="middle" style="fill:var(--mute);font-size:10px">' + yy + '</text>';
+    var tip = [mlabel(k)];
+    if (hasPlan){var pc_ = pc(cp[j]); tip.push("Planned to date: " + q4(qty(cp[j])) + " " + (o.unit || "") + (pc_ != null ? " (" + pctTxt(pc_) + ")" : "")); var dpm = cp[j] - (j ? cp[j - 1] : 0); tip.push("Planned in month: " + q4(qty(dpm)) + " " + (o.unit || ""))}
+    if (j <= cx.ci){var ac = pc(ca[j]); tip.push("Actual to date: " + q4(qty(ca[j])) + " " + (o.unit || "") + (ac != null ? " (" + pctTxt(ac) + ")" : "") + (k === curK ? " (month in progress)" : "")); var dam = ca[j] - (j ? ca[j - 1] : 0); tip.push("Actual in month: " + q4(qty(dam)) + " " + (o.unit || ""))}
+    else tip.push("Actual: not yet");
+    hit += '<rect class="hit" x="' + X(j) + '" y="' + Tp + '" width="' + (iw / n) + '" height="' + ih + '" data-tip="' + esc(tip.join("|")) + '"/>';
+  });
   function pts(a, upto){var q = [X(0) + "," + Y(0)]; for (var j = 0; j <= upto && j < a.length; j++) q.push(X(j + 1) + "," + Y(a[j])); return q.join(" ")}
-  var tx = X(Math.max(0, cx.ci) + cx.frac);
+  var tx = X(Math.max(0, cx.ci) + cx.frac), mk = "";
+  if (li >= 0){
+    var mxp = X(li + 1), right = mxp > W * 0.55;
+    function lab(v, y, col, t){return '<text x="' + (mxp + (right ? -7 : 7)) + '" y="' + y + '" text-anchor="' + (right ? "end" : "start") + '" style="fill:' + col + ';font-size:11px;font-weight:bold;paint-order:stroke;stroke:var(--surface);stroke-width:4px">' + t + '</text>'}
+    mk += '<circle cx="' + mxp + '" cy="' + Y(ca[li]) + '" r="' + (small ? 3 : 4.5) + '" style="fill:var(--green);stroke:var(--surface);stroke-width:1.5"/>';
+    if (hasPlan) mk += '<circle cx="' + mxp + '" cy="' + Y(cp[li]) + '" r="' + (small ? 3 : 4.5) + '" style="fill:var(--steel);stroke:var(--surface);stroke-width:1.5"/>';
+    if (!small){
+      var pa = pc(ca[li]), pp = pc(cp[li]), planUp = hasPlan && cp[li] >= ca[li];
+      mk += lab(0, Y(ca[li]) + (planUp ? 15 : -8), "var(--green)", "Actual " + q4(qty(ca[li])) + " " + (o.unit || "") + (pa != null ? " (" + pctTxt(pa) + ")" : ""));
+      if (hasPlan) mk += lab(0, Y(cp[li]) + (planUp ? -8 : 15), "var(--steel)", "Plan " + q4(qty(cp[li])) + " " + (o.unit || "") + (pp != null ? " (" + pctTxt(pp) + ")" : ""));
+    }
+  }
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" style="width:100%;height:auto;display:block" aria-label="' + esc(o.label || "Cumulative progress") + '">' + g +
     (hasPlan ? '<polyline fill="none" points="' + pts(cp, cp.length - 1) + '" style="stroke:var(--steel);stroke-width:2;stroke-dasharray:5 3"/>' : '') +
     '<polyline fill="none" points="' + pts(ca, cx.ci) + '" style="stroke:var(--green);stroke-width:2.5"/>' +
-    (cx.ci >= 0 ? '<line x1="' + tx + '" x2="' + tx + '" y1="' + Tp + '" y2="' + (Tp + ih) + '" style="stroke:var(--ink);stroke-dasharray:2 3"/>' : '') + '</svg>';
+    (cx.ci >= 0 ? '<line x1="' + tx + '" x2="' + tx + '" y1="' + Tp + '" y2="' + (Tp + ih) + '" style="stroke:var(--ink);stroke-dasharray:2 3"/>' : '') + mk + hit + '</svg>';
 }
 function barSvg(months, pm, am, unit){
-  var W = 640, H = 260, L = 50, R = 10, Tp = 10, B = 40, n = months.length, iw = W - L - R, ih = H - Tp - B, mx = 0;
-  months.forEach(function(k){mx = Math.max(mx, pm[k] || 0, am[k] || 0)}); if (!mx) mx = 1;
-  function Y(v){return Tp + ih - v / mx * ih} var bw = iw / n, g = "", i;
-  for (i = 0; i <= 2; i++){var v = mx / 2 * i; g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" style="stroke:var(--line)"/><text x="' + (L - 4) + '" y="' + (Y(v) + 4) + '" text-anchor="end" style="fill:var(--mute);font-size:11px">' + num(+v.toPrecision(3)) + '</text>'}
+  var W = 640, H = 270, L = 54, R = 10, Tp = 12, B = 44, n = months.length, iw = W - L - R, ih = H - Tp - B, mx0 = 0, cx = curIdx(months), curK = mkey(iso(T));
+  months.forEach(function(k){mx0 = Math.max(mx0, pm[k] || 0, am[k] || 0)}); if (!mx0) mx0 = 1;
+  var nmx = niceMax(mx0, 8), mx = nmx.max;
+  function Y(v){return Tp + ih - v / mx * ih} var bw = iw / n, g = "", hit = "", v;
+  for (v = 0; v <= mx + nmx.step / 1000; v += nmx.step) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" style="stroke:var(--line)"/><text x="' + (L - 4) + '" y="' + (Y(v) + 4) + '" text-anchor="end" style="fill:var(--mute);font-size:11px">' + num(+v.toPrecision(6)) + '</text>';
   months.forEach(function(k, j){
     var x0 = L + j * bw, p = pm[k] || 0, a = am[k] || 0, w = Math.max(2, bw * 0.34);
     if (p) g += '<rect x="' + (x0 + bw / 2 - w - 1) + '" y="' + Y(p) + '" width="' + w + '" height="' + (Tp + ih - Y(p)) + '" style="fill:var(--steel)"/>';
     if (a) g += '<rect x="' + (x0 + bw / 2 + 1) + '" y="' + Y(a) + '" width="' + w + '" height="' + (Tp + ih - Y(a)) + '" style="fill:var(--green)"/>';
-    if (j % (n > 14 ? 2 : 1) === 0) g += '<text x="' + (x0 + bw / 2) + '" y="' + (H - 22) + '" text-anchor="middle" style="fill:var(--mute);font-size:11px">' + MON[+k.slice(5, 7) - 1] + '</text><text x="' + (x0 + bw / 2) + '" y="' + (H - 9) + '" text-anchor="middle" style="fill:var(--mute);font-size:10px">' + k.slice(2, 4) + '</text>';
+    g += '<text x="' + (x0 + bw / 2) + '" y="' + (H - 25) + '" text-anchor="middle" style="fill:var(--mute);font-size:11px">' + MON[+k.slice(5, 7) - 1] + '</text><text x="' + (x0 + bw / 2) + '" y="' + (H - 12) + '" text-anchor="middle" style="fill:var(--mute);font-size:10px">' + k.slice(2, 4) + '</text>';
+    hit += '<rect class="hit" x="' + x0 + '" y="' + Tp + '" width="' + bw + '" height="' + ih + '" data-tip="' + esc([mlabel(k), "Planned: " + q4(p) + " " + (unit || ""), j <= cx.ci ? "Actual: " + q4(a) + " " + (unit || "") + (k === curK ? " (month in progress)" : "") : "Actual: not yet"].join("|")) + '"/>';
   });
-  return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" style="width:100%;height:auto;display:block" aria-label="Monthly planned and actual quantity in ' + esc(unit || "units") + '">' + g + '</svg>';
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" style="width:100%;height:auto;display:block" aria-label="Monthly planned and actual quantity in ' + esc(unit || "units") + '">' + g + hit + '</svg>';
 }
 function stepsMatrix(){
   var sl = bills.filter(function(b){return (stagesOf(b).length || b.layers) && (!itRoad || b.road === itRoad)});
@@ -464,18 +499,18 @@ function itemsView(){
   var legend = '<p class="mute" style="margin:6px 0 0"><span style="color:var(--green)">&#9632;</span> Actual &nbsp; <span style="color:var(--steel)">&#9632;</span> Planned</p>';
   if (itMode === "cum"){
     var rows = list.map(function(b){
-      var o = D.d[b.id], c = itCum(o, months), base = b.qty > 0 ? b.qty : o.pt;
+      var o = D.d[b.id], c = itCum(o, months), base = b.qty > 0 ? b.qty : o.pt, li = lastDone(months);
       if (!base) return null;
-      var cpp = c.cp.map(function(v){return v / base * 100}), cap = c.ca.map(function(v){return v / base * 100}), ap = cx.ci >= 0 ? cap[cx.ci] : 0, pp = planNow(cpp, cx.ci, cx.frac);
-      return {b:b, o:o, cpp:cpp, cap:cap, ap:ap, pp:pp, gap:ap - pp, plan:o.pt > 0};
+      var cpp = c.cp.map(function(v){return v / base * 100}), cap = c.ca.map(function(v){return v / base * 100}), ap = li >= 0 ? cap[li] : 0, pp = li >= 0 ? cpp[li] : 0;
+      return {b:b, o:o, cpp:cpp, cap:cap, ap:ap, pp:pp, gap:ap - pp, plan:o.pt > 0, base:base};
     }).filter(Boolean).sort(function(a, c){return (a.plan ? 0 : 1) - (c.plan ? 0 : 1) || a.gap - c.gap});
     var shown = rows.slice(0, itLimit);
-    h += '<section><h2>Cumulative progress, % of each item\'s BoQ quantity</h2><p class="mute">Sorted with the items furthest behind plan first. The vertical dotted line is today.</p>' + legend +
+    h += '<section><h2>Cumulative progress, % of each item\'s BoQ quantity</h2><p class="mute">Sorted with the items furthest behind plan first. The dotted line is today. The dots and the figures under each chart are for the last completed month (' + (lastDone(months) >= 0 ? mlabel(months[lastDone(months)]) : "none yet") + '). Hover over or tap a month for its figures, or click an item name to open it in detail.</p>' + legend +
       '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;margin-top:10px">' + shown.map(function(r){
         var ymax = Math.max(100, Math.ceil(Math.max.apply(null, r.cap.concat(r.cpp)) / 50) * 50);
-        return '<div style="border:1px solid var(--line);border-radius:4px;padding:8px"><b>' + esc(r.b.item_no) + '</b> <span class="mute">' + esc(r.b.road === BOTH ? "Both roads" : r.b.road.replace(/^Road (\d).*/, "Road $1")) + '</span><div class="mute" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + esc(r.b.description) + '">' + esc(r.b.description) + '</div>' +
-          lineSvg(months, r.cpp, r.cap, cx, r.plan, {w:270, h:130, ymax:ymax, small:true, fmt:function(v){return Math.round(v) + "%"}, label:"Cumulative progress for item " + r.b.item_no}) +
-          '<div style="font-size:13px">Actual <b>' + r.ap.toFixed(0) + '%</b>' + (r.plan ? ' &nbsp; Plan today <b>' + r.pp.toFixed(0) + '%</b> &nbsp; <span style="color:' + (r.gap < -5 ? "var(--red)" : "var(--green)") + '">' + (r.gap >= 0 ? "+" : "") + r.gap.toFixed(0) + ' pts</span>' : ' &nbsp; <span class="mute">no plan</span>') + '</div></div>'}).join("") + '</div>' +
+        return '<div style="border:1px solid var(--line);border-radius:4px;padding:8px"><a href="#" data-itopen="' + r.b.id + '"><b>' + esc(r.b.item_no) + '</b></a> <span class="mute">' + esc(r.b.road === BOTH ? "Both roads" : r.b.road.replace(/^Road (\d).*/, "Road $1")) + '</span><div class="mute" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + esc(r.b.description) + '">' + esc(r.b.description) + '</div>' +
+          lineSvg(months, r.cpp, r.cap, cx, r.plan, {w:270, h:170, ymax:ymax, small:true, isPct:true, base:r.base, unit:r.b.unit, fmt:function(v){return Math.round(v) + "%"}, label:"Cumulative progress for item " + r.b.item_no}) +
+          '<div style="font-size:13px">' + (lastDone(months) >= 0 ? 'End of ' + MON[+months[lastDone(months)].slice(5, 7) - 1] + ': ' : '') + 'Actual <b>' + r.ap.toFixed(0) + '%</b>' + (r.plan ? ' &nbsp; Plan <b>' + r.pp.toFixed(0) + '%</b> &nbsp; <span style="color:' + (r.gap < -5 ? "var(--red)" : "var(--green)") + '">' + (r.gap >= 0 ? "+" : "") + r.gap.toFixed(0) + ' pts</span>' : ' &nbsp; <span class="mute">no plan</span>') + '</div></div>'}).join("") + '</div>' +
       '<p class="mute">Showing ' + shown.length + ' of ' + rows.length + ' items.</p>' + (rows.length > shown.length ? '<p><button class="ghost" data-itmore="1">Show 24 more</button></p>' : '') + '</section>';
   } else if (itMode === "month"){
     var mo = itMonth && months.indexOf(itMonth) >= 0 ? itMonth : (cx.ci >= 0 ? months[cx.ci] : months[0]);
@@ -493,7 +528,9 @@ function itemsView(){
     var ymax = Math.max(base, c.cp[c.cp.length - 1], c.ca[c.ca.length - 1], 1);
     h += '<section><h2>One item in detail</h2><label>Bill item<select data-it="item">' + list.map(function(b){return '<option value="' + b.id + '"' + (b.id === cur.id ? " selected" : "") + '>' + esc(b.item_no) + ' (' + esc(b.road === BOTH ? "Both roads" : b.road.replace(/^Road (\d).*/, "Road $1")) + ') ' + esc(b.description.slice(0, 50)) + '</option>'}).join("") + '</select></label>' +
       '<p><b>' + esc(cur.description) + '</b><br><span class="mute">BoQ quantity ' + (cur.qty ? num(cur.qty) : "none") + ' ' + esc(cur.unit) + '. Planned in total ' + num(o.pt) + '. Approved to date ' + num(o.at) + '.</span></p>' + legend +
-      '<h2 style="font-size:18px;margin-top:12px">Cumulative quantity (' + esc(cur.unit) + ')</h2>' + lineSvg(months, c.cp, c.ca, cx, o.pt > 0, {w:640, h:270, ymax:ymax, fmt:function(v){return num(+v.toPrecision(3))}, label:"Cumulative quantity for item " + cur.item_no}) +
+      (function(){var li = lastDone(months); if (li < 0) return ""; var a_ = c.ca[li], p_ = c.cp[li]; return '<p style="margin:8px 0"><b>End of ' + mlabel(months[li]) + ':</b> actual ' + q4(a_) + ' ' + esc(cur.unit) + (base ? ' (' + pctTxt(a_ / base * 100) + ')' : '') + (o.pt > 0 ? ', planned ' + q4(p_) + ' ' + esc(cur.unit) + (base ? ' (' + pctTxt(p_ / base * 100) + ')' : '') + ', ' + (a_ >= p_ ? 'ahead by ' : 'behind by ') + q4(Math.abs(a_ - p_)) + ' ' + esc(cur.unit) : '') + '.</p>'})() +
+      '<p class="mute" style="margin:0">Hover over or tap any month on the charts for its figures.</p>' +
+      '<h2 style="font-size:18px;margin-top:12px">Cumulative quantity (' + esc(cur.unit) + ')</h2>' + lineSvg(months, c.cp, c.ca, cx, o.pt > 0, {w:700, h:300, base:base, unit:cur.unit, ymax:ymax, fmt:function(v){return num(+v.toPrecision(3))}, label:"Cumulative quantity for item " + cur.item_no}) +
       '<h2 style="font-size:18px;margin-top:12px">Quantity in each month (' + esc(cur.unit) + ')</h2>' + barSvg(months, o.pm, o.am, cur.unit) +
       '<details style="margin-top:8px"><summary>Month by month table</summary><div class="scroll"><table style="min-width:480px"><thead><tr><th>Month</th><th>Planned</th><th>Actual</th><th>Planned cumulative</th><th>Actual cumulative</th></tr></thead><tbody>' +
       months.map(function(k, j){var fu = cx.ci >= 0 && j > cx.ci; return '<tr><td>' + MON[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4) + '</td><td>' + num(o.pm[k] || 0) + '</td><td>' + (fu ? '-' : num(o.am[k] || 0)) + '</td><td>' + num(c.cp[j]) + '</td><td>' + (fu ? '-' : num(c.ca[j])) + '</td></tr>'}).join("") + '</tbody></table></div></details></section>';
@@ -1423,6 +1460,7 @@ app.addEventListener("click", function(e){
     });
     return;
   }
+  var io = e.target.closest("[data-itopen]"); if (io){e.preventDefault(); itMode = "item"; itItem = io.dataset.itopen; draw(); window.scrollTo(0, 0); return}
   var b = e.target.closest("button"); if (!b) return;
   if (b.dataset.tab){tab = b.dataset.tab; msg = ""; editing = null; draw()}
   else if (b.dataset.mode){mode = b.dataset.mode; msg = ""; draw()}
@@ -1529,6 +1567,17 @@ app.addEventListener("change", function(e){
   }
   if (t.form && t.form.dataset.form === "rfi") formHints(t.form);
 });
+var tipEl = null;
+function showTip(t, x, y){
+  if (!tipEl){tipEl = document.createElement("div"); tipEl.id = "tip"; tipEl.setAttribute("role", "status"); document.body.appendChild(tipEl)}
+  var p = t.split("|"); tipEl.innerHTML = "<b>" + esc(p[0]) + "</b>" + p.slice(1).map(function(l){return "<br>" + esc(l)}).join(""); tipEl.style.display = "block";
+  var w = tipEl.offsetWidth || 220, h = tipEl.offsetHeight || 80, lx = Math.min(x + 14, window.innerWidth - w - 8), ty = y + 16 + h > window.innerHeight ? y - h - 12 : y + 16;
+  tipEl.style.left = Math.max(4, lx) + "px"; tipEl.style.top = Math.max(4, ty) + "px";
+}
+function hideTip(){if (tipEl) tipEl.style.display = "none"}
+app.addEventListener("mousemove", function(e){var h = e.target.closest && e.target.closest(".hit"); if (h) showTip(h.dataset.tip, e.clientX, e.clientY); else hideTip()});
+app.addEventListener("mouseleave", hideTip);
+app.addEventListener("click", function(e){var h = e.target.closest && e.target.closest(".hit"); if (h) showTip(h.dataset.tip, e.clientX, e.clientY); else hideTip()});
 var rfiTimer = null;
 app.addEventListener("input", function(e){
   var t = e.target, key = t.dataset.rfiq !== undefined ? "rfiq" : t.dataset.docq !== undefined ? "docq" : t.dataset.lq !== undefined ? "lq" : t.dataset.drq !== undefined ? "drq" : "";
