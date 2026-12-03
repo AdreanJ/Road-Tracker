@@ -64,7 +64,7 @@ var LEVEL_ROLE = ["inspector", "surveyor", "material_engineer", "resident_engine
 var LEVEL_NAME = ["Inspector of Works", "Surveyor", "Material Engineer", "Resident Engineer"];
 var ROLES = ["pending", "viewer", "contributor", "inspector", "surveyor", "material_engineer", "resident_engineer", "editor", "admin"];
 var DAY = 864e5;
-var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null;
+var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null;
 var T = (function(){var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()})();
 
 function isRole(){var a = [].slice.call(arguments); return !!me && a.indexOf(me.role) > -1}
@@ -241,7 +241,7 @@ function rfiView(){
   var rows = rfis.map(function(r){
     var st = r.status === "pending" ? "With " + LEVEL_NAME[r.level - 1] : r.status === "approved" ? "Approved" : "Returned";
     var hist = (r.history || []).length ? '<ul class="hist">' + r.history.map(function(h){
-      return '<li><b>' + LEVEL_NAME[h.level - 1] + ':</b> ' + (h.decision === "approve" ? "approved" : "rejected") + ' by ' + esc(nm(h.by)) + ' on ' + fmt(ms(h.at)) + (h.comment ? '<br><span class="mute">' + esc(h.comment) + '</span>' : '') + '</li>'}).join("") + '</ul>' : '';
+      return '<li><b>' + LEVEL_NAME[h.level - 1] + ':</b> ' + (h.decision === "approve" ? "approved" : "rejected") + ' by ' + esc(h.by_name || nm(h.by)) + ' on ' + fmt(ms(h.at)) + (h.comment ? '<br><span class="mute">' + esc(h.comment) + '</span>' : '') + '</li>'}).join("") + '</ul>' : '';
     var act = "";
     if (myTurn(r)){
       var bi = bills.filter(function(b){return (b.road === r.road || b.road === BOTH) && b.item_no === nk(r.bill_item)})[0];
@@ -251,15 +251,136 @@ function rfiView(){
     }
     if (r.status === "returned" && r.raised_by === me.id) act += '<button class="ghost" data-edit="' + r.id + '">Edit and resubmit</button>';
     if (r.approved_qty != null) act += '<div class="rfi-meta">Measured: ' + num(r.approved_qty) + ' ' + esc(r.approved_unit) + '</div>';
-    return '<tr><td>RFI-' + pad(r.rfi_no) + '<br><span class="tag t-' + (r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + st + '</span></td>' +
-      '<td>' + fmt(ms(r.date_submitted)) + '<br><span class="rfi-meta">by ' + esc(nm(r.raised_by)) + '</span></td>' +
+    return '<tr><td>RFI-' + pad(r.rfi_no) + '<br><span class="tag t-' + (r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + st + '</span>' + (r.imported ? '<br><span class="rfi-meta">Imported record</span>' : '') + '</td>' +
+      '<td>' + fmt(ms(r.date_submitted)) + '<br><span class="rfi-meta">by ' + esc(r.raised_by_name || nm(r.raised_by)) + '</span></td>' +
       '<td><b>' + esc(r.road) + ', ' + esc(r.road_side) + '</b><br>' + chain(r) + '</td>' +
       '<td>' + (r.bill_item ? '<b>' + esc(r.bill_item) + '</b><br>' : '') + esc(r.work_description) + '</td><td>' + hist + act + '</td></tr>';
   }).join("");
   return (canRaise() ? rfiForm() : '') + '<section><h2>RFI register</h2><p class="mute">Approval order: ' + LEVEL_NAME.join(" then ") + '. A rejection returns the RFI to the person who raised it.</p><div class="scroll"><table><thead><tr><th>No.</th><th>Date</th><th>Location</th><th>Works</th><th>Approvals</th></tr></thead><tbody>' +
-    (rows || '<tr><td colspan="5" class="mute">No RFIs yet.</td></tr>') + '</tbody></table></div></section>';
+    (rows || '<tr><td colspan="5" class="mute">No RFIs yet.</td></tr>') + '</tbody></table></div></section>' + (isRole("admin") ? histView() : '');
 }
 
+var HCOLS = ["RFI No", "Date submitted", "Raised by", "Road", "Road side", "Chainage from", "Chainage to", "Bill item", "Description of works",
+  "Inspector date", "Inspector name", "Surveyor date", "Surveyor name", "Material Engineer date", "Material Engineer name", "Resident Engineer date", "Resident Engineer name",
+  "Rejected at", "Rejection date", "Rejected by", "Rejection comment", "Approved quantity", "Unit"];
+var MONTHS = {jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12};
+function pdate(s){
+  var t = String(s || "").trim(); if (!t) return "";
+  var m, y, mo, d;
+  if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t))){y = +m[1]; mo = +m[2]; d = +m[3]}
+  else if ((m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/.exec(t))){d = +m[1]; mo = +m[2]; y = +m[3]; if (y < 100) y += 2000}
+  else if ((m = /^(\d{1,2})[\s\-]([A-Za-z]{3})[A-Za-z]*[\s\-,]*(\d{2,4})$/.exec(t))){d = +m[1]; mo = MONTHS[m[2].toLowerCase()]; y = +m[3]; if (y < 100) y += 2000; if (!mo) return null}
+  else return null;
+  var dt = new Date(y, mo - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+  return y + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+}
+function mapRoadName(x){
+  var l = String(x || "").toLowerCase().trim(); if (!l) return "";
+  if (/bweyo|^road\s*1\b/.test(l)) return ROADS[0];
+  if (/konko|^road\s*2\b/.test(l)) return ROADS[1];
+  return ROADS.filter(function(r){return r.toLowerCase() === l})[0] || "";
+}
+function mapSide(x){
+  var l = String(x || "").toLowerCase().replace(/[\s.\/\-]/g, "");
+  if (/^(lhs|left|l)$/.test(l)) return "LHS";
+  if (/^(rhs|right|r)$/.test(l)) return "RHS";
+  if (/^(fw|full|fullroadwidth|fullwidth|fullroad)$/.test(l)) return "F/W";
+  return "";
+}
+function mapLevel(x){
+  var l = String(x || "").toLowerCase().trim(); if (!l) return 0;
+  if (/insp|^1$/.test(l)) return 1; if (/surv|^2$/.test(l)) return 2; if (/mat|^3$/.test(l)) return 3; if (/res|^4$/.test(l)) return 4;
+  return -1;
+}
+function parseHist(rows){
+  var hd = rows[0].map(function(x){return String(x).replace(/^﻿/, "").trim().toLowerCase()}), ix = {};
+  HCOLS.forEach(function(c){ix[c] = hd.indexOf(c.toLowerCase())});
+  var must = ["Date submitted", "Road", "Road side", "Chainage from"].filter(function(c){return ix[c] < 0});
+  var exist = {}; rfis.forEach(function(r){exist[r.rfi_no] = 1});
+  var out = [], seen = {}, names = ["Inspector", "Surveyor", "Material Engineer", "Resident Engineer"];
+  rows.slice(1).forEach(function(r, n){
+    if (!r.some(function(x){return String(x).trim() !== ""})) return;
+    function g(c){return ix[c] < 0 ? "" : String(r[ix[c]] == null ? "" : r[ix[c]]).replace(/ /g, " ").trim()}
+    var errs = [], warn = [], o = {line:n + 2};
+    var rn = g("RFI No"), mm = /(\d+)/.exec(rn);
+    o.rfi_no = mm ? parseInt(mm[1], 10) : null;
+    if (o.rfi_no == null) warn.push("no RFI number, so it gets the next free number");
+    else if (seen[o.rfi_no]) errs.push("RFI number " + o.rfi_no + " appears twice in the file");
+    else if (exist[o.rfi_no]) errs.push("RFI number " + o.rfi_no + " already exists in the register");
+    if (o.rfi_no != null) seen[o.rfi_no] = 1;
+    var ds = pdate(g("Date submitted")); if (!ds) errs.push("date submitted is missing or not readable"); o.date_submitted = ds || "";
+    o.raised_by_name = g("Raised by");
+    o.road = mapRoadName(g("Road")); if (!o.road) errs.push("road not recognised (" + g("Road") + ")");
+    o.road_side = mapSide(g("Road side")); if (!o.road_side) errs.push("road side not recognised (" + g("Road side") + ")");
+    o.chainage_from = fmtCh(g("Chainage from")); if (!o.chainage_from) errs.push("chainage is missing");
+    o.chainage_to = fmtCh(g("Chainage to"));
+    o.bill_item = g("Bill item"); o.work_description = g("Description of works");
+    if (o.bill_item && bills.length && o.road && !bills.some(function(b){return (b.road === o.road || b.road === BOTH) && b.item_no === nk(o.bill_item)})) warn.push("bill item " + o.bill_item + " is not in the BoQ for this road");
+    o.levels = []; var apr = 0, gap = false, last = ds || "";
+    ["Inspector", "Surveyor", "Material Engineer", "Resident Engineer"].forEach(function(nme, i){
+      var d = pdate(g(nme + " date")); if (d === null){errs.push(nme + " date is not readable"); d = ""}
+      if (d){if (apr !== i) gap = true; apr++; if (ds && d < ds) warn.push(nme + " date is before the submitted date")}
+      o.levels.push({date:d, name:g(nme + " name")});
+    });
+    if (gap) errs.push("a later level has a date but an earlier level has none");
+    var rl = mapLevel(g("Rejected at")), rd = pdate(g("Rejection date"));
+    if (rl < 0) errs.push("'Rejected at' not recognised (" + g("Rejected at") + ")");
+    if (rd === null){errs.push("rejection date is not readable"); rd = ""}
+    o.rej = null;
+    if (rl > 0){
+      if (!rd) errs.push("a rejection needs a date");
+      else if (!gap && rl !== apr + 1) errs.push("rejected at " + names[rl - 1] + ", but " + apr + " earlier level(s) are recorded as approved");
+      o.rej = {level:rl, date:rd, by:g("Rejected by"), comment:g("Rejection comment")};
+      if (!g("Rejection comment")) warn.push("no rejection comment");
+    }
+    o.status = rl > 0 ? "Returned" : apr === 4 ? "Approved" : "With " + names[Math.min(apr, 3)];
+    var qty = g("Approved quantity"); o.approved_qty = qty === "" ? null : pn(qty);
+    if (qty !== "" && o.approved_qty == null) errs.push("approved quantity is not a number");
+    o.approved_unit = normUnit(g("Unit"));
+    if (o.approved_qty != null && !o.approved_unit){var bi = bills.filter(function(b){return (b.road === o.road || b.road === BOTH) && b.item_no === nk(o.bill_item)})[0]; o.approved_unit = bi ? bi.unit || "" : ""}
+    if (o.status === "Approved" && o.approved_qty == null) warn.push("approved but no quantity, so it will not count toward BoQ progress");
+    o.errs = errs; o.warn = warn; out.push(o);
+  });
+  return {rows:out, missingCols:must};
+}
+function readHist(f){
+  var rd = new FileReader();
+  rd.onload = function(){
+    var rows = parseCsv(String(rd.result)); 
+    himp = rows.length > 1 ? Object.assign({file:f.name}, parseHist(rows)) : {file:f.name, rows:[], missingCols:[]};
+    draw();
+  };
+  rd.readAsText(f);
+}
+function histTemplate(){
+  var ex = [["101", "2026-10-05", "J. Okello", ROADS[0], "LHS", "1200", "1450", "21.01(a)(i)", "Excavation for open drains", "2026-10-06", "A. Inspector", "2026-10-08", "B. Surveyor", "2026-10-09", "C. Materials", "2026-10-12", "D. Resident", "", "", "", "", "505", "m³"],
+            ["102", "2026-10-07", "J. Okello", ROADS[1], "F/W", "950", "", "22.03(a)(ii)", "Pipe culvert 900mm", "2026-10-08", "A. Inspector", "", "", "", "", "", "", "Surveyor", "2026-10-10", "B. Surveyor", "Bedding not as specified", "", ""]];
+  var csv = [HCOLS].concat(ex).map(function(r){return r.map(function(x){return '"' + String(x).replace(/"/g, '""') + '"'}).join(",")}).join("\r\n");
+  var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], {type:"text/csv"})); a.download = "past-rfis-template.csv"; document.body.appendChild(a); a.click(); a.remove();
+}
+function histView(){
+  var h = '<section><h2>Import past RFIs (admin only)</h2><p class="mute">Load RFIs that were handled before this system, keeping their original numbers and approval and rejection dates. Use the template columns, save as <b>CSV UTF-8</b>, and choose the file. You will see a preview before anything is saved. Delete any test RFIs first, because an RFI number that already exists is refused.</p>' +
+    '<p><button class="ghost" data-histtpl="1">Download the CSV template</button></p><input type="file" id="histfile" accept=".csv,text/csv">';
+  if (!himp) return h + '</section>';
+  var errN = 0, warnN = 0, c = {};
+  himp.rows.forEach(function(r){errN += r.errs.length; warnN += r.warn.length; c[r.status] = (c[r.status] || 0) + 1});
+  h += '<h2 style="margin-top:16px">Preview: ' + esc(himp.file) + '</h2>';
+  if (himp.missingCols.length) return h + '<p class="err">The file is missing these columns: ' + himp.missingCols.map(esc).join(", ") + '. Use the template headings exactly.</p><p><button class="ghost" data-histcancel="1">Cancel</button></p></section>';
+  h += '<div class="stats"><div class="stat"><b>' + himp.rows.length + '</b><small>RFIs in the file</small></div><div class="stat good"><b>' + (c.Approved || 0) + '</b><small>approved</small></div><div class="stat"><b>' + (c.Returned || 0) + '</b><small>returned (rejected)</small></div>' +
+    '<div class="stat"><b>' + (himp.rows.length - (c.Approved || 0) - (c.Returned || 0)) + '</b><small>still in approval</small></div><div class="stat ' + (errN ? "bad" : "good") + '"><b>' + errN + '</b><small>problems to fix</small></div><div class="stat"><b>' + warnN + '</b><small>warnings</small></div></div>';
+  h += '<div class="scroll" style="max-height:380px;overflow-y:auto;margin-top:12px"><table style="min-width:640px"><thead><tr><th>File row</th><th>RFI</th><th>Submitted</th><th>Location</th><th>Status after import</th><th>Issues</th></tr></thead><tbody>' +
+    himp.rows.map(function(r){return '<tr><td>' + r.line + '</td><td>' + (r.rfi_no == null ? "auto" : "RFI-" + pad(r.rfi_no)) + '</td><td>' + esc(r.date_submitted) + '</td><td>' + esc(r.road) + ' ' + esc(r.road_side) + ' ' + esc(r.chainage_from) + (r.chainage_to ? " to " + esc(r.chainage_to) : "") + '</td><td>' + esc(r.status) + '</td><td>' +
+      r.errs.map(function(x){return '<span class="tag t-over">' + esc(x) + '</span> '}).join("") + r.warn.map(function(x){return '<span class="tag t-wait">' + esc(x) + '</span> '}).join("") + '</td></tr>'}).join("") + '</tbody></table></div>';
+  return h + '<p style="margin-top:12px"><button data-histapply="1"' + (errN || !himp.rows.length ? " disabled" : "") + '>Import ' + himp.rows.length + ' RFIs</button> <button class="ghost" data-histcancel="1">Cancel</button></p>' + (errN ? '<p class="mute">Fix the problems in your file and choose it again. Nothing is imported until there are none.</p>' : '') + '</section>';
+}
+async function applyHist(){
+  var payload = himp.rows.map(function(r){return {rfi_no:r.rfi_no, date_submitted:r.date_submitted, raised_by_name:r.raised_by_name, road:r.road, road_side:r.road_side, chainage_from:r.chainage_from,
+    chainage_to:r.chainage_to, bill_item:r.bill_item, work_description:r.work_description, levels:r.levels, rej:r.rej, approved_qty:r.approved_qty, approved_unit:r.approved_unit}});
+  var r = await sb.rpc("import_historic_rfis", {p:payload});
+  if (r.error){msg = r.error.message; draw(); return}
+  var n = r.data; himp = null; msg = ""; await loadAll(); draw(); alert(n + " past RFIs imported.");
+}
 function apprView(){
   var ok = rfis.filter(function(r){return r.status === "approved"}).sort(function(a, b){return ms(b.date_submitted) - ms(a.date_submitted)});
   var tot = {};
@@ -487,6 +608,9 @@ app.addEventListener("click", function(e){
   else if (b.dataset.edit){editing = rfis.filter(function(x){return x.id === b.dataset.edit})[0]; draw(); window.scrollTo(0, 0)}
   else if (b.dataset.cancel){editing = null; draw()}
   else if (b.dataset.del){if (confirm("Delete this task? This cannot be undone.")) run(sb.from("tasks").delete().eq("id", b.dataset.del))}
+  else if (b.dataset.histtpl){histTemplate()}
+  else if (b.dataset.histapply){b.disabled = true; applyHist()}
+  else if (b.dataset.histcancel){himp = null; draw()}
   else if (b.dataset.applyimp){b.disabled = true; applyImport()}
   else if (b.dataset.cancelimp){imp = null; draw()}
   else if (b.dataset.openseries){boqSeries = b.dataset.openseries; draw(); window.scrollTo(0, 0)}
@@ -497,6 +621,7 @@ app.addEventListener("change", function(e){
   if (t.dataset.q) run(sb.from("tasks").update({qty_done: Math.max(0, +t.value || 0)}).eq("id", t.dataset.q));
   if (t.dataset.role) run(sb.from("profiles").update({role: t.value}).eq("id", t.dataset.role));
   if (t.id === "boqfile" && t.files[0]) readBoq(t.files[0]);
+  if (t.id === "histfile" && t.files[0]) readHist(t.files[0]);
   if (t.dataset.map !== undefined){imp.map[t.dataset.map] = t.value; draw()}
   if (t.dataset.dup){imp.dup = t.value; draw()}
   if (t.name === "chainage_from" || t.name === "chainage_to") t.value = fmtCh(t.value);
