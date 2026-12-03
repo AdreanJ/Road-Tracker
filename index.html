@@ -55,7 +55,7 @@ var SUPABASE_KEY = "sb_publishable_WR8HfTgEtHSrLR4Zrp0Lrg_sQCF3rQw";
 
 // ---- Edit these lists to match your project ----
 var ROADS = ["Road 1: Bweyogere-Butto-Namanve", "Road 2: Kikonko-Namanve"];
-var SIDES = ["Left", "Right", "Full road width"];
+var SIDES = ["LHS", "RHS", "F/W"];
 var PHASES = ["Earthworks", "Drainage works", "Pavement layers", "Ancillary works"];
 // -------------------------------------------------
 
@@ -108,6 +108,17 @@ async function fetchAll(table, order){
     from += 1000;
   }
   return {data:out, error:null};
+}
+function fmtCh(v){
+  var t = String(v == null ? "" : v).replace(/\s+/g, "");
+  if (!t) return "";
+  if (/^\d+(\.\d+)?$/.test(t)){
+    var n = parseFloat(t), km = Math.floor(n / 1000), m = Math.round((n - km * 1000) * 100) / 100, p = String(m).split(".");
+    p[0] = p[0].padStart(3, "0"); return km + "+" + p.join(".");
+  }
+  var x = /^(\d+)\+(\d{3})(\.\d+)?$/.exec(t);
+  if (x) return parseInt(x[1], 10) + "+" + x[2] + (x[3] || "");
+  return String(v).trim();
 }
 function chain(r){return esc(r.chainage_from) + (r.chainage_to ? " to " + esc(r.chainage_to) : " (point)")}
 
@@ -217,9 +228,9 @@ function rfiForm(){
   return '<section><h2>' + (editing ? "Edit and resubmit RFI-" + pad(e.rfi_no) : "Raise an RFI") + '</h2><form class="grid" data-form="rfi">' +
     '<label>Date submitted<input type="date" name="date_submitted" required value="' + esc(e.date_submitted || iso(T)) + '"></label>' +
     '<label>Road<select name="road" required>' + opts(ROADS, e.road) + '</select></label>' +
-    '<label>Road side<select name="road_side" required>' + opts(SIDES, e.road_side) + '</select></label>' +
-    '<label>Chainage (start, or the point)<input name="chainage_from" required placeholder="e.g. 1+200" value="' + esc(e.chainage_from) + '"></label>' +
-    '<label>Chainage to (leave blank for a point activity)<input name="chainage_to" placeholder="e.g. 1+450" value="' + esc(e.chainage_to) + '"></label>' +
+    '<label>Road side (LHS, RHS or F/W)<select name="road_side" required>' + opts(SIDES, e.road_side) + '</select></label>' +
+    '<label>Chainage (start, or the point)<input name="chainage_from" required placeholder="Type 1200 to get 1+200" value="' + esc(e.chainage_from) + '"></label>' +
+    '<label>Chainage to (leave blank for a point activity)<input name="chainage_to" placeholder="Type 1450 to get 1+450" value="' + esc(e.chainage_to) + '"></label>' +
     '<label>Bill item (pick or type)<input name="bill_item" list="bi" autocomplete="off" value="' + esc(e.bill_item) + '"></label><datalist id="bi">' + billOptions(e.road) + '</datalist>' +
     '<label>Description of works (pick or type)<input name="work_description" list="wd" autocomplete="off" value="' + esc(e.work_description) + '"></label><datalist id="wd">' + descs.map(function(d){return '<option value="' + esc(d) + '">'}).join("") + '</datalist>' +
     '<label>Counts toward task (optional)<select name="task_id"><option value="">None</option>' + tasks.map(function(t){return '<option value="' + t.id + '"' + (e.task_id === t.id ? " selected" : "") + '>' + esc(t.name) + (t.chainage ? " (" + esc(t.chainage) + ")" : "") + '</option>'}).join("") + '</select></label>' +
@@ -488,6 +499,7 @@ app.addEventListener("change", function(e){
   if (t.id === "boqfile" && t.files[0]) readBoq(t.files[0]);
   if (t.dataset.map !== undefined){imp.map[t.dataset.map] = t.value; draw()}
   if (t.dataset.dup){imp.dup = t.value; draw()}
+  if (t.name === "chainage_from" || t.name === "chainage_to") t.value = fmtCh(t.value);
   if (t.dataset.inc){inc[t.dataset.inc] = t.checked; try{localStorage.setItem("incExtra", JSON.stringify(inc))}catch(x){} draw()}
   if (t.dataset.bq) run(sb.from("bill_items").update({qty: t.value === "" ? null : Math.max(0, +t.value)}).eq("id", t.dataset.bq));
   if (t.dataset.br){
@@ -513,7 +525,7 @@ app.addEventListener("submit", async function(e){
     if (!r.data.session){msg = "Account created. Check your email to confirm it, then sign in."; mode = "in"; draw(); return}
     msg = ""; await boot(r.data.session);
   } else if (k === "rfi"){
-    var row = {date_submitted:v.date_submitted, road:v.road, road_side:v.road_side, chainage_from:v.chainage_from.trim(), chainage_to:(v.chainage_to || "").trim() || null,
+    var row = {date_submitted:v.date_submitted, road:v.road, road_side:v.road_side, chainage_from:fmtCh(v.chainage_from), chainage_to:fmtCh(v.chainage_to || "") || null,
       bill_item:(v.bill_item || "").trim() || null, work_description:(v.work_description || "").trim() || null, task_id:v.task_id || null};
     var q = editing ? sb.from("rfis").update(Object.assign(row, {status:"pending"})).eq("id", editing.id) : sb.from("rfis").insert(row);
     if (await run(q)) editing = null, draw();
