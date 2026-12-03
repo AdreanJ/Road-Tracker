@@ -272,7 +272,7 @@ function parseCsv(t){
   if (f !== "" || row.length){row.push(f); rows.push(row)}
   return rows;
 }
-function pn(s){var t = String(s || "").replace(/\s/g, ""); if (t === "" || t === "-") return null; var v = parseFloat(t.replace(/,/g, "")); return isNaN(v) ? null : v}
+function pn(s){var t = String(s || "").replace(/\s/g, ""); if (t === "" || t === "-") return null; var neg = /^\(.*\)$/.test(t); var v = parseFloat(t.replace(/[(),]/g, "")); if (isNaN(v)) return null; return neg ? -Math.abs(v) : v}
 function pq(s){return String(s || "").trim() === "-" ? 0 : pn(s)}
 function normUnit(u){
   var x = u.trim(), l = x.toLowerCase().replace(/[\s.]/g, "");
@@ -287,7 +287,25 @@ function normUnit(u){
   if (/^(%|percent|percent\(%\))$/.test(l)) return "%";
   return x;
 }
+function parseFlat(rows){
+  var hd = rows[0].map(function(x){return x.replace(/^﻿/, "").trim().toLowerCase()}), col = {};
+  ["road", "series", "section", "item", "description", "unit", "rate", "qty"].forEach(function(n){col[n] = hd.indexOf(n)});
+  var heads = [], items = [], skipped = [], fixed = [], noQty = 0;
+  function g(r, n){return col[n] < 0 ? "" : String(r[col[n]] == null ? "" : r[col[n]]).replace(/ /g, " ").trim()}
+  rows.slice(1).forEach(function(r, idx){
+    if (!r.some(function(x){return String(x).trim() !== ""})) return;
+    var road = g(r, "road"), item = g(r, "item"), series = g(r, "series").replace(/\s+/g, " "), sec = g(r, "section").replace(/\s+/g, " "), unit = g(r, "unit");
+    if (!road || !item){skipped.push("row " + (idx + 2) + " (" + g(r, "description").slice(0, 40) + ")"); return}
+    var h = heads.indexOf(road); if (h < 0){heads.push(road); h = heads.length - 1}
+    var key = nk(item), fx = /^(\d+)\.(\d)$/.exec(key); if (fx){key = fx[1] + "." + fx[2] + "0"; fixed.push(item + " to " + key + " (" + road + ")")}
+    var qty = pq(g(r, "qty")); if (qty == null || qty === 0) noQty++;
+    items.push({h:h, key:key, desc:g(r, "description"), unit:normUnit(unit), qty:qty, rate:/%/.test(unit) ? null : pn(g(r, "rate")),
+      section:[series, sec].filter(Boolean).join(" / "), group:"", sort:items.length, row:idx + 2});
+  });
+  return {headings:heads, items:items, noQty:noQty, skipped:skipped, fixed:fixed};
+}
 function parseBoq(rows){
+  if (rows.length && /^﻿?\s*road\s*$/i.test(rows[0][0] || "") && rows[0].some(function(x){return /^\s*item\s*$/i.test(x)})) return parseFlat(rows);
   var heads = [], items = [], h = -1, section = "", series = "", ctx = [], isNo = /^[a-z]?\d+(\.\d+)*[a-z]?(\([a-z]+\))*([ivx]+)?$/i, ok = 0, noQty = 0, skipped = [];
   rows.forEach(function(r, idx){
     r = r.concat(["", "", "", "", ""]); var c0 = r[0].trim(), d = r[1].trim(), u = r[2].trim(), rt = r[3], q = r[4];
@@ -372,6 +390,7 @@ function importView(){
     '<p style="margin-top:12px"><label style="max-width:360px">If an item appears twice for the same road, keep the<select data-dup="1"><option value="last"' + (imp.dup === "last" ? " selected" : "") + '>later entry</option><option value="first"' + (imp.dup === "first" ? " selected" : "") + '>earlier entry</option></select></label></p>' +
     '<div class="stats"><div class="stat good"><b>' + pv.neu.length + '</b><small>new items</small></div><div class="stat"><b>' + pv.chg.length + '</b><small>changed items</small></div><div class="stat"><b>' + pv.same + '</b><small>unchanged</small></div><div class="stat ' + (pv.missing.length ? "bad" : "good") + '"><b>' + pv.missing.length + '</b><small>missing from this file (kept, flagged)</small></div></div>';
   if (imp.parsed.noQty) h += '<p class="mute">' + imp.parsed.noQty + ' items have no quantity in the file. They are imported with no quantity and carry no value weight until you add one.</p>';
+  if (imp.parsed.fixed && imp.parsed.fixed.length) h += '<p class="mute">Item numbers corrected, because Excel had dropped a trailing zero: ' + imp.parsed.fixed.map(esc).join('; ') + '.</p>';
   if (imp.parsed.skipped.length) h += '<p class="err">Not imported, because they have a unit but no item number: ' + imp.parsed.skipped.map(esc).join('; ') + '. Add the item numbers in Excel and import again.</p>';
   if (pv.dups.length) h += '<p class="err">Duplicate items found, one entry kept for each: ' + pv.dups.map(esc).join("; ") + '</p>';
   if (pv.chg.length) h += '<details><summary>Show changes</summary><ul class="hist">' + pv.chg.slice(0, 200).map(function(c){return '<li><b>' + esc(c.i.road) + ' ' + esc(c.i.key) + '</b>: ' + esc(c.d.join("; ")) + '</li>'}).join("") + '</ul></details>';
@@ -410,7 +429,7 @@ function boqView(){
       if (b.section !== sec){sec = b.section; out += '<tr><td colspan="' + (fin ? 8 : 6) + '"><b>' + esc(sn) + '</b></td></tr>'}
       return out + '<tr><td>' + esc(b.item_no) + (b.in_latest ? "" : '<br><span class="tag t-wait">Not in latest BoQ</span>') + '</td><td>' + (b.group_desc ? '<span class="rfi-meta">' + esc(b.group_desc) + '</span><br>' : '') + esc(b.description) + '</td><td>' + esc(b.unit) + '</td><td>' +
         (fin ? '<input type="number" min="0" step="any" value="' + (b.qty == null ? "" : b.qty) + '" placeholder="None" data-bq="' + b.id + '" aria-label="Quantity for ' + esc(b.item_no) + '">' : (b.qty == null ? "None" : num(b.qty))) + '</td><td>' + num(done) + '</td><td>' + (b.qty ? Math.round(done / b.qty * 100) + "%" : "") + '</td>' +
-        (fin ? '<td><input type="number" min="0" step="any" value="' + (r == null ? "" : r) + '" placeholder="None" data-br="' + b.id + '" aria-label="Rate for ' + esc(b.item_no) + '"></td><td>' + (r == null || b.qty == null ? "" : num(b.qty * r)) + '</td>' : '') + '</tr>';
+        (fin ? '<td><input type="number" step="any" value="' + (r == null ? "" : r) + '" placeholder="None" data-br="' + b.id + '" aria-label="Rate for ' + esc(b.item_no) + '"></td><td>' + (r == null || b.qty == null ? "" : num(b.qty * r)) + '</td>' : '') + '</tr>';
     }).join("");
     h += '<h2 style="margin-top:14px">' + esc(sel) + '</h2>' +
       (fin ? '<div class="stats"><div class="stat"><b>' + num(o2.c) + '</b><small>total value of this series</small></div><div class="stat good"><b>' + num(o2.e) + '</b><small>earned to date</small></div><div class="stat"><b>' + (o2.c ? (o2.e / o2.c * 100).toFixed(1) : "0") + '%</b><small>progress by value</small></div><div class="stat' + (o2.noq ? " bad" : "") + '"><b>' + o2.noq + '</b><small>items without quantity</small></div></div>' : '') +
@@ -473,7 +492,7 @@ app.addEventListener("change", function(e){
   if (t.dataset.bq) run(sb.from("bill_items").update({qty: t.value === "" ? null : Math.max(0, +t.value)}).eq("id", t.dataset.bq));
   if (t.dataset.br){
     if (t.value === "") run(sb.from("bill_rates").delete().eq("bill_item_id", t.dataset.br));
-    else run(sb.from("bill_rates").upsert({bill_item_id:t.dataset.br, rate:Math.max(0, +t.value)}, {onConflict:"bill_item_id"}));
+    else run(sb.from("bill_rates").upsert({bill_item_id:t.dataset.br, rate:+t.value}, {onConflict:"bill_item_id"}));
   }
   if (t.dataset.boqroad){boqRoad = t.value; boqSeries = ""; draw()}
   if (t.dataset.boqseries !== undefined){boqSeries = t.value; draw()}
