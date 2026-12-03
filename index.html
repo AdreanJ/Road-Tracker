@@ -860,9 +860,12 @@ function attachPages(r, got){
 var PROJECT = {name:"", client:"", funder:"", consultant:"", eshe:"", contractor:"", logos:{}};
 var PARTIES = [["client", "Client"], ["funder", "Funder"], ["consultant", "Supervising consultant"], ["eshe", "ESHE consultant"], ["contractor", "Contractor"]];
 function projBlock(){
-  function c(v){return v ? esc(v) : "&nbsp;"}
-  var lg = PARTIES.filter(function(k){return PROJECT.logos && PROJECT.logos[k[0]]}).map(function(k){return '<img src="' + PROJECT.logos[k[0]] + '" style="height:34px;margin-right:14px;vertical-align:middle" alt="">'}).join("");
-  return (lg ? '<div style="margin-bottom:4px">' + lg + '</div>' : '') + '<table class="kv pj"><tr><th>Project</th><td colspan="3">' + c(PROJECT.name) + '</td></tr><tr><th>Client</th><td>' + c(PROJECT.client) + '</td><th>Funder</th><td>' + c(PROJECT.funder) + '</td></tr><tr><th>Supervising consultant</th><td>' + c(PROJECT.consultant) + '</td><th>ESHE consultant</th><td>' + c(PROJECT.eshe) + '</td></tr><tr><th>Contractor</th><td colspan="3">' + c(PROJECT.contractor) + '</td></tr></table><div style="height:8px"></div>';
+  var L = PROJECT.logos || {}, list = PARTIES.filter(function(k){return PROJECT[k[0]] || L[k[0]]}); if (!list.length) list = PARTIES;
+  return '<div style="text-align:center;margin-bottom:10px;padding-bottom:8px;border-bottom:2px solid #000">' +
+    (PROJECT.name ? '<div style="font-size:15px;font-weight:bold;margin-bottom:8px">' + esc(PROJECT.name) + '</div>' : '') +
+    '<div style="display:flex;justify-content:center;align-items:flex-start;gap:18px;flex-wrap:wrap">' + list.map(function(k){
+      return '<div style="width:' + Math.floor(100 / Math.min(list.length, 5) - 3) + '%;min-width:90px;text-align:center"><div style="height:68px;display:flex;align-items:center;justify-content:center">' + (L[k[0]] ? '<img src="' + L[k[0]] + '" style="max-height:66px;max-width:100%" alt="">' : '') + '</div>' +
+        '<div style="font-size:10px;font-weight:bold;margin-top:3px">' + k[1] + '</div><div style="font-size:10px">' + (PROJECT[k[0]] ? esc(PROJECT[k[0]]) : "&nbsp;") + '</div></div>'}).join("") + '</div></div>';
 }
 var pdfLib = null;
 async function loadPdf(){
