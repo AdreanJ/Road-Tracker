@@ -64,7 +64,7 @@ var LEVEL_ROLE = ["inspector", "surveyor", "material_engineer", "resident_engine
 var LEVEL_NAME = ["Inspector of Works", "Surveyor", "Material Engineer", "Resident Engineer"];
 var ROLES = ["pending", "viewer", "contributor", "inspector", "surveyor", "material_engineer", "resident_engineer", "editor", "admin"];
 var DAY = 864e5;
-var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null;
+var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null;
 var T = (function(){var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()})();
 
 function isRole(){var a = [].slice.call(arguments); return !!me && a.indexOf(me.role) > -1}
@@ -271,7 +271,7 @@ function rfiView(){
       '<td>' + (r.bill_item ? '<b>' + esc(r.bill_item) + '</b><br>' : '') + esc(r.work_description) + (r.remarks ? '<br><span class="rfi-meta">Remarks: ' + esc(r.remarks) + '</span>' : '') + '</td><td>' + hist + act + '</td></tr>';
   }).join("");
   return (canRaise() ? rfiForm() : '') + '<section><h2>RFI register</h2><p class="mute">Approval order: ' + LEVEL_NAME.join(" then ") + '. A rejection returns the RFI to the person who raised it.</p><div class="scroll"><table><thead><tr><th>No.</th><th>Date</th><th>Location</th><th>Works</th><th>Approvals</th></tr></thead><tbody>' +
-    (rows || '<tr><td colspan="5" class="mute">No RFIs yet.</td></tr>') + '</tbody></table></div></section>' + (isRole("admin") ? histView() : '');
+    (rows || '<tr><td colspan="5" class="mute">No RFIs yet.</td></tr>') + '</tbody></table></div></section>' + (isRole("surveyor", "resident_engineer", "editor", "admin") ? qtyView() : '') + (isRole("admin") ? histView() : '');
 }
 
 var HCOLS = ["RFI No", "Date submitted", "Raised by", "Road", "Road side", "Chainage from", "Chainage to", "Bill item", "Description of works",
@@ -372,6 +372,49 @@ function histTemplate(){
             ["EF102", "2026-10-07", "J. Okello", ROADS[1], "F/W", "950", "", "22.03(a)(ii)", "Pipe culvert 900mm", "2026-10-08", "A. Inspector", "", "", "", "", "", "", "Returned", "Surveyor", "2026-10-10", "B. Surveyor", "Bedding not as specified", "", "", ""]];
   var csv = [HCOLS].concat(ex).map(function(r){return r.map(function(x){return '"' + String(x).replace(/"/g, '""') + '"'}).join(",")}).join("\r\n");
   var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], {type:"text/csv"})); a.download = "past-rfis-template.csv"; document.body.appendChild(a); a.click(); a.remove();
+}
+function noQty(){return rfis.filter(function(r){return r.status === "approved" && r.approved_qty == null})}
+function dl(name, rows){
+  var csv = rows.map(function(r){return r.map(function(x){return '"' + String(x == null ? "" : x).replace(/"/g, '""') + '"'}).join(",")}).join("\r\n");
+  var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], {type:"text/csv"})); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+function qtyList(all){
+  var list = all ? rfis.filter(function(r){return r.status === "approved"}) : noQty();
+  dl(all ? "approved-rfis-quantities.csv" : "rfis-awaiting-quantity.csv", [["RFI No", "Date submitted", "Road", "Road side", "Chainage", "Bill item", "Description of works", "Current quantity", "Current unit", "Quantity", "Unit"]].concat(list.map(function(r){
+    return [r.ref_no || "RFI-" + pad(r.rfi_no), r.date_submitted || "", r.road || "", r.road_side || "", (r.chainage_from || "") + (r.chainage_to ? " to " + r.chainage_to : ""), r.bill_item || "", r.work_description || "", r.approved_qty == null ? "" : r.approved_qty, r.approved_unit || "", "", ""]})));
+}
+function qtyView(){
+  var n = noQty().length;
+  var h = '<section><h2>Add or correct measured quantities</h2><p class="mute">' + n + ' approved RFI' + (n === 1 ? " has" : "s have") + ' no quantity yet, so ' + (n === 1 ? "it adds" : "they add") + ' nothing to BoQ progress. When the surveyor finishes measuring: download the list, type the <b>Quantity</b> (and <b>Unit</b> if different from the bill item) in the last two columns, save as <b>CSV UTF-8</b> and upload it here. Only rows where you type a quantity are changed. This works for any approved RFI, so a wrong quantity can be corrected too: the old quantity is kept in the remarks of the RFI.</p>' +
+    '<p><button class="ghost" data-qtylist="1"' + (n ? "" : " disabled") + '>Download RFIs awaiting quantities</button> <button class="ghost" data-qtylist="all">Download all approved RFIs (to correct quantities)</button></p><input type="file" id="qtyfile" accept=".csv,text/csv">';
+  if (!qimp) return h + '</section>';
+  h += '<h2 style="margin-top:16px">Preview: ' + esc(qimp.file) + '</h2>';
+  if (qimp.err) return h + '<p class="err">' + esc(qimp.err) + '</p><p><button class="ghost" data-qtycancel="1">Cancel</button></p></section>';
+  h += '<div class="stats"><div class="stat"><b>' + qimp.rows.length + '</b><small>rows with a quantity</small></div><div class="stat good"><b>' + qimp.res.matched + '</b><small>will be updated</small></div><div class="stat"><b>' + (qimp.res.overwrites || 0) + '</b><small>replace an existing quantity</small></div><div class="stat ' + (qimp.res.problems.length ? "bad" : "good") + '"><b>' + qimp.res.problems.length + '</b><small>will be skipped</small></div></div>';
+  if (qimp.res.problems.length) h += '<div class="scroll" style="max-height:260px;overflow-y:auto;margin-top:12px"><table style="min-width:520px"><thead><tr><th>RFI</th><th>Why it is skipped</th></tr></thead><tbody>' + qimp.res.problems.map(function(x){return '<tr><td>' + esc(x.ref_no) + '</td><td>' + esc(x.reason) + '</td></tr>'}).join("") + '</tbody></table></div>';
+  return h + '<p style="margin-top:12px"><button data-qtyapply="1"' + (qimp.res.matched ? "" : " disabled") + '>Save ' + qimp.res.matched + ' quantities</button> <button class="ghost" data-qtycancel="1">Cancel</button></p></section>';
+}
+function readQty(f){
+  var rd = new FileReader();
+  rd.onload = async function(){
+    var rows = parseCsv(String(rd.result)), hd = (rows[0] || []).map(function(x){return String(x).trim().toLowerCase()});
+    var ci = hd.indexOf("rfi no"), qi = hd.indexOf("quantity"), ui = hd.indexOf("unit");
+    if (ci < 0 || qi < 0){qimp = {file:f.name, err:'The file needs the columns "RFI No" and "Quantity". Use the downloaded list.'}; draw(); return}
+    var items = [];
+    rows.slice(1).forEach(function(r){
+      var q = String(r[qi] || "").trim(); if (q === "" || !String(r[ci] || "").trim()) return;
+      var v = pn(q); items.push({ref_no:String(r[ci]).trim(), qty:v == null ? "" : String(v), unit:ui < 0 ? "" : String(r[ui] || "").trim()});
+    });
+    var res = await sb.rpc("set_rfi_quantities", {p:items, p_apply:false});
+    if (res.error){qimp = {file:f.name, err:res.error.message}; draw(); return}
+    qimp = {file:f.name, rows:items, res:res.data}; draw();
+  };
+  rd.readAsText(f, "utf-8");
+}
+async function applyQty(){
+  var r = await sb.rpc("set_rfi_quantities", {p:qimp.rows, p_apply:true});
+  if (r.error){qimp.err = r.error.message; draw(); return}
+  var n = r.data.matched; qimp = null; await loadAll(); draw(); alert(n + " quantities saved.");
 }
 function histView(){
   var h = '<section><h2>Import past RFIs (admin only)</h2><p class="mute">Load RFIs that were handled before this system, keeping their original numbers and approval and rejection dates. Use the template columns, save as <b>CSV UTF-8</b>, and choose the file. You will see a preview before anything is saved. Records without a Material Engineer date, a rejection or a Status are loaded as still in approval.</p>' +
@@ -623,6 +666,9 @@ app.addEventListener("click", function(e){
   else if (b.dataset.cancel){editing = null; draw()}
   else if (b.dataset.del){if (confirm("Delete this task? This cannot be undone.")) run(sb.from("tasks").delete().eq("id", b.dataset.del))}
   else if (b.dataset.histtpl){histTemplate()}
+  else if (b.dataset.qtylist){qtyList(b.dataset.qtylist === "all")}
+  else if (b.dataset.qtyapply){b.disabled = true; applyQty()}
+  else if (b.dataset.qtycancel){qimp = null; draw()}
   else if (b.dataset.histapply){b.disabled = true; applyHist()}
   else if (b.dataset.histcancel){himp = null; draw()}
   else if (b.dataset.applyimp){b.disabled = true; applyImport()}
@@ -636,6 +682,7 @@ app.addEventListener("change", function(e){
   if (t.dataset.role) run(sb.from("profiles").update({role: t.value}).eq("id", t.dataset.role));
   if (t.id === "boqfile" && t.files[0]) readBoq(t.files[0]);
   if (t.id === "histfile" && t.files[0]) readHist(t.files[0]);
+  if (t.id === "qtyfile" && t.files[0]) readQty(t.files[0]);
   if (t.dataset.map !== undefined){imp.map[t.dataset.map] = t.value; draw()}
   if (t.dataset.dup){imp.dup = t.value; draw()}
   if (t.name === "chainage_from" || t.name === "chainage_to") t.value = fmtCh(t.value);
