@@ -737,7 +737,7 @@ function readPlan(f){
       var line = n + 2, item = String(r[ii] || "").trim(); if (!item) return;
       var rd_ = road(ri < 0 ? "" : r[ri], item, line); if (!rd_) return;
       if (mcols.length){
-        mcols.forEach(function(c){var t = String(r[c.i] || "").trim(); if (t === "") return; var q = pn(t); if (q == null || q < 0) errs.push("Row " + line + ": " + hd[c.i] + " is not a valid quantity (" + t + ")"); else add(line, rd_, item, c.k, q)});
+        mcols.forEach(function(c){var t = String(r[c.i] || "").trim(); if (t === "" || /^[-–—]+$/.test(t)) return; var q = pn(t); if (q == null || q < 0) errs.push("Row " + line + ": " + hd[c.i] + " is not a valid quantity (" + t + ")"); else add(line, rd_, item, c.k, q)});
       } else {
         var k = parseMonth(r[mi]), q2 = pn(r[qi]); if (!k){errs.push("Row " + line + ": month not recognised (" + r[mi] + ")"); return}
         if (q2 == null || q2 < 0) errs.push("Row " + line + ": quantity is not valid (" + r[qi] + ")"); else add(line, rd_, item, k, q2);
