@@ -231,6 +231,12 @@ function earnedRows(phys){
     if (phys ? extraKind(b) : !counted(b)) return;
     out.push({b:b, v:Number(r.approved_qty) * rates[b.id], d:finalDate(r)});
   });
+  if (phys){
+    // physical progress: each item counts at most 100% of its BoQ quantity (weight x % complete), in date order
+    out.sort(function(a, c){return (a.d || "9999") < (c.d || "9999") ? -1 : (a.d || "9999") > (c.d || "9999") ? 1 : 0});
+    var used = {};
+    out.forEach(function(x){var cap = (x.b.qty || 0) * rates[x.b.id], u = used[x.b.id] || 0, cr = Math.max(0, Math.min(x.v, cap - u)); used[x.b.id] = u + cr; x.v = cr});
+  }
   return out;
 }
 function contractValue(phys){var t = 0; bills.forEach(function(b){if (b.qty != null && rates[b.id] != null && (phys ? !extraKind(b) : counted(b))) t += b.qty * rates[b.id]}); return t}
@@ -301,8 +307,8 @@ function timeCard(){
 }
 function dash(){
   var h = timeCard();
-  if (isFinance()) h += progCard("Physical progress", true, "of the physical works (BoQ value-weighted, general items and dayworks excluded)") +
-    progCard("Financial progress", false, "of the contract value earned (approved quantity times rate)") + '<section><h2 style="font-size:18px">Include in financial progress</h2>' + switches() + '</section>' + valueCard();
+  if (isFinance()) h += progCard("Physical progress", true, "of the physical works: each item weighted by its share of contract value times its % complete (capped at 100% per item, general items and dayworks excluded)") +
+    progCard("Financial progress", false, "of the contract value earned: approved quantity times rate divided by the contract value (overruns and the switched-on general items and dayworks included)") + '<section><h2 style="font-size:18px">Include in financial progress</h2>' + switches() + '</section>' + valueCard();
   else h += '<section><p class="mute">Physical and financial progress are shown to finance roles (admin, editor, resident engineer).</p></section>';
   return h + dashBase();
 }
