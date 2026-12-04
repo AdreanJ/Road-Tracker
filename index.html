@@ -257,7 +257,7 @@ function authView(){
 }
 
 function head(){
-  var tabs = [["dash", "Dashboard"], ["items", "Items"], ["rfi", "RFIs"], ["appr", "Approved works"], ["meas", "Measurement sheets"], ["tests", "Test results"], ["comm", "Communications"], ["draw", "Drawings"], ["task", "Tasks"], ["boq", "BoQ"]];
+  var tabs = [["dash", "Dashboard"], ["items", "Items"], ["rfi", "RFIs"], ["appr", "Approved works"], ["meas", "Measurement sheets"], ["tests", "Test results"], ["comm", "Communications"], ["draw", "Drawings"], ["rpt", "Reports"], ["task", "Tasks"], ["boq", "BoQ"]];
   if (isRole("admin")) tabs.push(["users", "Users"]);
   var waiting = member() ? rfis.filter(function(r){return myTurn(r) || needsDocs(r)}).length : 0;
   return '<header><h1>Road project tracker</h1><div><span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
@@ -1062,12 +1062,12 @@ function docsView(kind){
   }).sort(function(a, b){return (b.f.uploaded_at || "") < (a.f.uploaded_at || "") ? -1 : 1});
   var pages = Math.max(1, Math.ceil(list.length / PAGE)); if (docPage > pages) docPage = pages;
   var rows = list.slice((docPage - 1) * PAGE, docPage * PAGE).map(function(x){var r = x.r;
-    return '<tr><td><a href="#" data-file="' + esc(x.f.path) + '">' + esc(x.f.file_name) + '</a><br><span class="rfi-meta">Uploaded ' + (x.f.uploaded_at ? fmt(ms(x.f.uploaded_at)) : "") + ' by ' + esc(nm(x.f.uploaded_by)) + '</span></td><td>' + (r ? rno(r) + '<br><span class="tag t-' + (r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + esc(rfiStatusText(r)) + '</span>' : "RFI removed") + '</td>' +
+    return '<tr><td><a href="#" data-file="' + esc(x.f.path) + '">' + esc(x.f.file_name) + '</a><br><span class="rfi-meta">Uploaded ' + (x.f.uploaded_at ? fmt(ms(x.f.uploaded_at)) : "") + ' by ' + esc(nm(x.f.uploaded_by)) + '</span></td><td><button class="ghost" data-printfile="' + x.f.id + '">Print</button></td><td>' + (r ? rno(r) + '<br><span class="tag t-' + (r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + esc(rfiStatusText(r)) + '</span>' : "RFI removed") + '</td>' +
       '<td>' + (r ? esc(r.road) + (r.road_side ? ", " + esc(r.road_side) : "") + '<br>' + chain(r) : "") + '</td><td>' + (r ? rfiItems(r).map(itemText).join("<br>") : "") + '</td></tr>'}).join("");
-  return '<section><h2>' + title + '</h2><p class="mute">Every ' + (kind === "measurement" ? "measurement sheet" : "set of test results") + ' attached to an RFI, newest first. Click a file name to open it. New files are attached from the RFI register.</p>' +
+  return '<section><h2>' + title + '</h2><p class="mute">Every ' + (kind === "measurement" ? "measurement sheet" : "set of test results") + ' attached to an RFI, newest first. Click a file name to open it. New files are attached from the RFI register. Each file has a Print button; lists and combined documents are in the Reports tab.</p>' +
     '<label style="max-width:420px">Search<input type="search" data-docq="1" placeholder="File name, RFI number, bill item, chainage..." value="' + esc(docQ) + '"></label>' +
     '<p class="mute" style="margin:8px 0">' + (list.length ? 'Showing ' + ((docPage - 1) * PAGE + 1) + ' to ' + Math.min(docPage * PAGE, list.length) + ' of ' + list.length + ' files' : '0 files') + '</p>' +
-    '<div class="scroll"><table><thead><tr><th>File</th><th>RFI</th><th>Location</th><th>Bill items</th></tr></thead><tbody>' + (rows || '<tr><td colspan="4" class="mute">' + (docQ ? "No files match your search." : "Nothing attached yet.") + '</td></tr>') + '</tbody></table></div>' + pager(docPage, list.length, PAGE, "docpage") + '</section>';
+    '<div class="scroll"><table><thead><tr><th>File</th><th></th><th>RFI</th><th>Location</th><th>Bill items</th></tr></thead><tbody>' + (rows || '<tr><td colspan="5" class="mute">' + (docQ ? "No files match your search." : "Nothing attached yet.") + '</td></tr>') + '</tbody></table></div>' + pager(docPage, list.length, PAGE, "docpage") + '</section>';
 }
 // ===== Communications =====
 function mineLetter(l){return !!me && !!me.party && (l.to_parties || []).indexOf(me.party) > -1}
@@ -1148,6 +1148,159 @@ function drawView(){
       (canAdd ? '<form class="grid" data-form="revision" data-id="' + d.id + '" style="margin-top:8px"><label>New revision<input name="rev" required placeholder="e.g. B"></label><label>Date<input type="date" name="rev_date" required value="' + iso(T) + '"></label><label>Amendment note<input name="description"></label><label>File<input type="file" name="file"></label><div><button type="submit">Add revision</button></div></form>' : '') + '</details></div>'}).join("") || '<p class="mute">No drawings yet.</p>') +
     (list.length > shown.length ? '<p><button class="ghost" data-drmore="1">Show 30 more</button></p>' : '') + '</section>';
   return h;
+}
+
+// ===== Reports and printouts =====
+var rpt = {};
+var PRINT_CSS = ":root{--green:#2e7d4f;--steel:#2f5d7c;--red:#c8412b;--ink:#000;--mute:#555;--line:#ccc;--surface:#fff}body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#000;margin:0}.pg{page-break-after:always;padding:6px}.pg:last-child{page-break-after:auto}h1{font-size:18px;margin:0 0 8px}h2{font-size:14px;margin:12px 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #444;padding:3px 5px;text-align:left;vertical-align:top}th{background:#eee}.sm{font-size:10.5px}.m{color:#555}.ap img{max-width:100%;max-height:230mm;border:1px solid #888}.hit{display:none}svg{max-width:100%;height:auto}.it{page-break-after:always}.it:last-child{page-break-after:auto}@page{size:A4;margin:12mm}";
+async function openPrint(title, landscape, build){
+  var w = window.open("", "_blank"); if (!w){msg = "Your browser blocked the print window. Allow pop-ups for this site and try again."; draw(); return}
+  w.document.write("<p style='font-family:Arial'>Preparing " + esc(title) + ". Please wait...</p>");
+  var body = "";
+  try{body = await build()}catch(x){w.document.open(); w.document.write("<p style='font-family:Arial'>Could not prepare this printout: " + esc(x.message || x) + "</p>"); w.document.close(); return}
+  w.document.open();
+  w.document.write("<!doctype html><html><head><meta charset='utf-8'><title>" + esc(title) + "</title><style>" + PRINT_CSS + (landscape ? "@page{size:A4 landscape;margin:10mm}" : "") + "</style></head><body>" + body + "<script>window.onload=function(){setTimeout(function(){window.print()},400)}<\/script></body></html>");
+  w.document.close();
+}
+async function loadGot(files, bucket){
+  var got = {}, isImg = /\.(png|jpe?g|gif|webp)$/i, isPdf = /\.pdf$/i;
+  await Promise.all(files.map(async function(f){
+    if (!isImg.test(f.file_name || f.path)) return;
+    var x = await sb.storage.from(bucket).createSignedUrl(f.path, 3600); if (x.data) got[f.path] = [x.data.signedUrl];
+  }));
+  for (var i = 0; i < files.length; i++){
+    var f = files[i]; if (!isPdf.test(f.file_name || f.path)) continue;
+    try{var u = await sb.storage.from(bucket).createSignedUrl(f.path, 3600); if (u.data){var pg = await pdfPages(u.data.signedUrl); if (pg.length) got[f.path] = pg}}catch(x){}
+  }
+  return got;
+}
+function filePagesHtml(f, head, got){
+  var pgs = got[f.path];
+  if (!pgs || !pgs.length) return '<div class="pg ap">' + projBlock() + head + '<p class="m">The file ' + esc(f.file_name) + ' could not be printed here (it is not an image or PDF, or it could not be loaded). Open it from the website.</p></div>';
+  return pgs.map(function(src, i, a){return '<div class="pg ap">' + projBlock() + head + '<p class="m">' + esc(f.file_name) + (a.length > 1 ? ' (page ' + (i + 1) + ' of ' + a.length + ')' : '') + '</p><img src="' + src + '"></div>'}).join("");
+}
+function rfiMonthKey(r){return mkey(finalDate(r) || r.date_submitted || iso(T))}
+function billsOfRfi(r){return rfiItems(r).map(function(it){return esc(it.bill_item) + (it.stage ? " (" + esc(it.stage) + ")" : "") + (it.layer ? " (layer " + esc(it.layer) + ")" : "")}).join(", ")}
+function selFiles(kind){
+  var pre = kind === "measurement" ? "m" : "t", bi = rpt[pre + "Bill"] || "", mo = rpt[pre + "Month"] || "", byId = {}; rfis.forEach(function(r){byId[r.id] = r});
+  return rfiFiles.filter(function(f){return f.kind === kind}).map(function(f){return {f:f, r:byId[f.rfi_id]}}).filter(function(x){
+    if (!x.r) return false;
+    if (bi && !rfiItems(x.r).some(function(i){return nk(i.bill_item) === nk(bi)})) return false;
+    if (mo && rfiMonthKey(x.r) !== mo) return false; return true;
+  }).sort(function(a, b){return (a.r.rfi_no - b.r.rfi_no) || ((a.f.uploaded_at || "") < (b.f.uploaded_at || "") ? -1 : 1)});
+}
+function filterText(kind){var pre = kind === "measurement" ? "m" : "t", t = []; if (rpt[pre + "Bill"]) t.push("Bill item " + rpt[pre + "Bill"]); if (rpt[pre + "Month"]) t.push("Month " + mlabel(rpt[pre + "Month"])); return t.length ? t.join(", ") : "All"}
+function fileListBody(kind){
+  var list = selFiles(kind), nmk = kind === "measurement" ? "Measurement sheets" : "Test results";
+  return '<div class="pg">' + projBlock() + '<h1>List of ' + nmk.toLowerCase() + '</h1><p class="m">Selection: ' + esc(filterText(kind)) + '. ' + list.length + ' file' + (list.length === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '.</p>' +
+    '<table class="sm"><thead><tr><th>No.</th><th>File</th><th>RFI</th><th>Date submitted</th><th>Road, side and chainage</th><th>Bill items</th><th>RFI status</th><th>Uploaded</th></tr></thead><tbody>' +
+    (list.map(function(x, i){return '<tr><td>' + (i + 1) + '</td><td>' + esc(x.f.file_name) + '</td><td>' + rno(x.r) + '</td><td>' + fd(x.r.date_submitted) + '</td><td>' + esc(x.r.road) + ', ' + esc(x.r.road_side) + '<br>' + chain(x.r) + '</td><td>' + billsOfRfi(x.r) + '</td><td>' + esc(rfiStatusText(x.r)) + '</td><td>' + (x.f.uploaded_at ? pdt(x.f.uploaded_at, true) : "") + '</td></tr>'}).join("") || '<tr><td colspan="8" class="m">No files match.</td></tr>') + '</tbody></table></div>';
+}
+function fileHead(x){return '<p style="margin:4px 0"><b>' + rno(x.r) + ' - ' + esc(KINDS[x.f.kind]) + '</b><br>' + esc(x.r.road) + ', ' + esc(x.r.road_side) + ' | ' + chain(x.r).replace(/<br>/g, "; ") + ' | Bill items: ' + billsOfRfi(x.r) + ' | Date submitted ' + fd(x.r.date_submitted) + '</p>'}
+async function filesBody(list, kind, cover){
+  var got = await loadGot(list.map(function(x){return x.f}), "rfi-files"), h = "";
+  if (cover){h += fileListBody(kind).replace('<h1>List of ', '<h1>Contents: ')}
+  return h + list.map(function(x){return filePagesHtml(x.f, fileHead(x), got)}).join("");
+}
+function rfiRegBody(){
+  var st = rpt.rStatus || "", rd = rpt.rRoad || "", d0 = rpt.rFrom || "", d1 = rpt.rTo || "", toks = (rpt.rText || "").toLowerCase().split(/\s+/).filter(Boolean);
+  var list = rfis.filter(function(r){
+    if (rd && r.road !== rd) return false;
+    if (st === "approved" && r.status !== "approved") return false; if (st === "returned" && r.status !== "returned") return false;
+    if (st === "pending" && r.status !== "pending") return false; if (st === "prov" && !(r.provisional && r.status !== "returned")) return false;
+    if (d0 && (r.date_submitted || "") < d0) return false; if (d1 && (r.date_submitted || "") > d1) return false;
+    if (toks.length){var hay = [r.ref_no, r.road, r.road_side, r.work_description, rfiItems(r).map(function(i){return i.bill_item}).join(" "), rfiLocs(r).map(function(l){return l.from + " " + (l.to || "")}).join(" ")].join(" ").toLowerCase(); if (!toks.every(function(t){return hay.indexOf(t) > -1})) return false}
+    return true;
+  }).sort(function(a, b){return a.rfi_no - b.rfi_no});
+  var sel = [rpt.rStatus ? {approved:"Approved", returned:"Rejected", pending:"In approval", prov:"Approved, tests pending"}[rpt.rStatus] : "", rd, d0 ? "from " + fd(d0) : "", d1 ? "to " + fd(d1) : "", rpt.rText ? 'containing "' + rpt.rText + '"' : ""].filter(Boolean).join(", ") || "All RFIs";
+  function ap(r, n){var e = (r.history || []).filter(function(h){return h.level === n && (h.decision === "approve" || h.decision === "reject")}).pop(); return e ? (e.decision === "reject" ? "Rejected " : "") + pdt(e.at, true) : ""}
+  return '<div class="pg">' + projBlock() + '<h1>RFI register</h1><p class="m">Selection: ' + esc(sel) + '. ' + list.length + ' RFI' + (list.length === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '.</p>' +
+    '<table class="sm"><thead><tr><th>RFI No.</th><th>Date submitted</th><th>Submitted by</th><th>Road and side</th><th>Chainages</th><th>Bill items and quantities</th><th>Status</th><th>Inspector</th><th>Surveyor</th><th>Material Eng.</th><th>Resident Eng.</th></tr></thead><tbody>' +
+    (list.map(function(r){
+      var rj = (r.history || []).filter(function(h){return h.decision === "reject"})[0];
+      return '<tr><td>' + rno(r) + '</td><td>' + fd(r.date_submitted) + '</td><td>' + esc(r.raised_by_name || nm(r.raised_by)) + '</td><td>' + esc(r.road) + '<br>' + esc(r.road_side) + '</td><td>' + chain(r) + '</td><td>' + rfiItems(r).map(function(it){return esc(lineName(it)) + (it.qty != null && it.qty !== "" ? ' - ' + num(it.qty) + ' ' + esc(it.unit) : '')}).join("<br>") + '<br><span class="m">' + esc(r.work_description) + '</span></td><td>' + esc(rfiStatusText(r)) + (rj && rj.comment ? '<br><span class="m">' + esc(rj.comment) + '</span>' : '') + '</td><td>' + ap(r, 1) + '</td><td>' + ap(r, 2) + '</td><td>' + ap(r, 3) + '</td><td>' + ap(r, 4) + '</td></tr>'}).join("") || '<tr><td colspan="11" class="m">No RFIs match.</td></tr>') + '</tbody></table></div>';
+}
+function selLetters(){
+  var sj = (rpt.cSubject || "").toLowerCase().trim(), pa = rpt.cParty || "", mo = rpt.cMonth || "";
+  return letters.filter(function(l){
+    if (sj && (String(l.subject) + " " + String(l.notes || "")).toLowerCase().indexOf(sj) < 0) return false;
+    if (pa && l.from_party !== pa && (l.to_parties || []).indexOf(pa) < 0) return false;
+    if (mo && mkey(l.letter_date) !== mo) return false; return true;
+  }).sort(function(a, b){return (a.letter_date < b.letter_date ? -1 : a.letter_date > b.letter_date ? 1 : 0) || (a.created_at < b.created_at ? -1 : 1)});
+}
+function lettersRegister(list){
+  var byId = {}; letters.forEach(function(l){byId[l.id] = l});
+  var sel = [rpt.cSubject ? 'subject containing "' + rpt.cSubject + '"' : "", rpt.cParty ? "party " + rpt.cParty : "", rpt.cMonth ? mlabel(rpt.cMonth) : ""].filter(Boolean).join(", ") || "All communications";
+  return '<div class="pg">' + projBlock() + '<h1>Communications register</h1><p class="m">Selection: ' + esc(sel) + '. ' + list.length + ' letter' + (list.length === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '.</p>' +
+    '<table class="sm"><thead><tr><th>No.</th><th>Date</th><th>From</th><th>Reference</th><th>To</th><th>Subject</th><th>In reply to</th></tr></thead><tbody>' +
+    (list.map(function(l, i){var p = l.in_reply_to ? byId[l.in_reply_to] : null; return '<tr><td>' + (i + 1) + '</td><td>' + fd(l.letter_date) + '</td><td>' + esc(l.from_party) + '</td><td>' + esc(l.ref_no) + '</td><td>' + esc((l.to_parties || []).join(", ")) + '</td><td>' + esc(l.subject) + '</td><td>' + (p ? esc(p.ref_no) : "") + '</td></tr>'}).join("") || '<tr><td colspan="7" class="m">No letters match.</td></tr>') + '</tbody></table></div>';
+}
+async function lettersBody(withFiles){
+  var list = selLetters(), h = lettersRegister(list); if (!withFiles) return h;
+  var byId = {}; letters.forEach(function(l){byId[l.id] = l});
+  var got = await loadGot(list.filter(function(l){return l.path}).map(function(l){return {path:l.path, file_name:l.file_name}}), "project-docs");
+  return h + list.map(function(l){
+    var p = l.in_reply_to ? byId[l.in_reply_to] : null;
+    var head = '<p style="margin:4px 0"><b>' + esc(l.from_party) + ': ' + esc(l.ref_no) + '</b> | ' + fd(l.letter_date) + '<br>To: ' + esc((l.to_parties || []).join(", ")) + '<br>Subject: ' + esc(l.subject) + (p ? '<br>In reply to ' + esc(p.from_party) + ': ' + esc(p.ref_no) : '') + (l.notes ? '<br>' + esc(l.notes) : '') + '</p>';
+    return l.path ? filePagesHtml({path:l.path, file_name:l.file_name}, head, got) : '<div class="pg">' + projBlock() + head + '<p class="m">No letter file was uploaded for this record.</p></div>';
+  }).join("");
+}
+function progressBody(){
+  var D = itemData(), months = D.months, cx = curIdx(months), li = lastDone(months), road = rpt.pRoad || "", all = rpt.pAll === "1";
+  var list = bills.filter(function(b){var o = D.d[b.id]; return (all || o.pt > 0 || o.at > 0) && (!road || b.road === road)});
+  var asAt = li >= 0 ? "end of " + mlabel(months[li]) : "date (no month completed yet)";
+  var rows = list.map(function(b){
+    var o = D.d[b.id], c = itCum(o, months), base = b.qty > 0 ? b.qty : o.pt, a = li >= 0 ? c.ca[li] : 0, p = li >= 0 ? c.cp[li] : 0;
+    return {b:b, o:o, c:c, base:base, a:a, p:p};
+  });
+  var h = '<div class="pg">' + projBlock() + '<h1>Bill items progress report</h1><p class="m">Progress as at the ' + esc(asAt) + '. ' + (road ? esc(road) + '. ' : 'All roads. ') + rows.length + ' bill item' + (rows.length === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '. Quantities are approved quantities, counted in the month of final approval.</p>' +
+    '<table class="sm"><thead><tr><th>Bill item</th><th>Road</th><th>Description</th><th>Unit</th><th>BoQ quantity</th><th>Planned to date</th><th>Actual to date</th><th>Planned %</th><th>Actual %</th><th>Difference (qty)</th></tr></thead><tbody>' +
+    rows.map(function(r){return '<tr><td>' + esc(r.b.item_no) + '</td><td>' + esc(r.b.road === BOTH ? "Both" : r.b.road.replace(/^Road (\d).*/, "Road $1")) + '</td><td>' + esc(r.b.description) + '</td><td>' + esc(r.b.unit) + '</td><td>' + q4(r.base) + '</td><td>' + (r.o.pt > 0 ? q4(r.p) : "-") + '</td><td>' + q4(r.a) + '</td><td>' + (r.o.pt > 0 && r.base ? pctTxt(r.p / r.base * 100) : "-") + '</td><td>' + (r.base ? pctTxt(r.a / r.base * 100) : "-") + '</td><td>' + (r.o.pt > 0 ? q4(r.a - r.p) : "-") + '</td></tr>'}).join("") + '</tbody></table></div>';
+  rows.forEach(function(r){
+    var first = -1, last = -1; months.forEach(function(k, j){if ((r.o.pm[k] || 0) || (r.o.am[k] || 0)){if (first < 0) first = j; last = j}});
+    var ymax = Math.max(r.base, Math.max.apply(null, r.c.ca.concat(r.c.cp)), 1);
+    h += '<div class="pg it">' + projBlock() + '<h1 style="font-size:16px">' + esc(r.b.item_no) + ' - ' + esc(r.b.description) + '</h1><p class="m">' + esc(r.b.road === BOTH ? "Both roads" : r.b.road) + ' | Unit: ' + esc(r.b.unit) + ' | BoQ quantity: ' + q4(r.base) + ' | Planned in total: ' + q4(r.o.pt) + ' | Approved to date: ' + q4(r.o.at) + '</p>' +
+      lineSvg(months, r.c.cp, r.c.ca, cx, r.o.pt > 0, {w:720, h:290, base:r.base, unit:r.b.unit, ref:r.base, ytitle:"Cumulative quantity (" + r.b.unit + ")", ymax:ymax, fmt:function(v){return num(+Number(v).toPrecision(4))}, label:"Cumulative quantity of " + r.b.item_no}) +
+      '<p class="m" style="margin:2px 0">Green solid: actual cumulative. Blue dashed: planned cumulative. Red dotted: BoQ quantity. The dots mark the last completed month.</p>' +
+      '<table class="sm"><thead><tr><th>Month</th><th>Planned in month</th><th>Actual in month</th><th>Planned cumulative</th><th>Actual cumulative</th><th>Actual % of BoQ</th></tr></thead><tbody>' +
+      (first < 0 ? '<tr><td colspan="6" class="m">No plan or approved quantity yet.</td></tr>' : months.slice(first, Math.max(last, cx.ci) + 1).map(function(k, jj){var j = first + jj, fu = cx.ci >= 0 && j > cx.ci;
+        return '<tr><td>' + mlabel(k) + '</td><td>' + (r.o.pm[k] ? q4(r.o.pm[k]) : "-") + '</td><td>' + (fu ? "-" : r.o.am[k] ? q4(r.o.am[k]) : "-") + '</td><td>' + (r.o.pt > 0 ? q4(r.c.cp[j]) : "-") + '</td><td>' + (fu ? "-" : q4(r.c.ca[j])) + '</td><td>' + (fu || !r.base ? "-" : pctTxt(r.c.ca[j] / r.base * 100)) + '</td></tr>'}).join("")) + '</tbody></table></div>';
+  });
+  return h;
+}
+function runReport(id){
+  var T_ = {rfireg:["RFI register", true, rfiRegBody], mlist:["List of measurement sheets", false, function(){return fileListBody("measurement")}], tlist:["List of test results", false, function(){return fileListBody("tests")}],
+    mall:["All measurement sheets", false, function(){return filesBody(selFiles("measurement"), "measurement", true)}], tall:["All test results", false, function(){return filesBody(selFiles("tests"), "tests", true)}],
+    commreg:["Communications register", false, function(){return lettersBody(false)}], comm:["Communications", false, function(){return lettersBody(true)}], prog:["Bill items progress report", false, progressBody]}[id];
+  if (T_) openPrint(T_[0], T_[1], T_[2]);
+}
+function printFile(fid){
+  var f = rfiFiles.filter(function(x){return x.id === fid})[0], r = f && rfis.filter(function(x){return x.id === f.rfi_id})[0]; if (!f || !r) return;
+  openPrint(f.file_name, false, function(){return filesBody([{f:f, r:r}], f.kind, false)});
+}
+function rptSel(key, label, opts_, val){return '<label>' + label + '<select data-rpt="' + key + '">' + opts_.map(function(o){return '<option value="' + esc(o[0]) + '"' + ((rpt[key] || "") === o[0] ? " selected" : "") + '>' + esc(o[1]) + '</option>'}).join("") + '</select></label>'}
+function rptView(){
+  var byId = {}; rfis.forEach(function(r){byId[r.id] = r});
+  function kindOpts(kind){
+    var bi = {}, mo = {}; rfiFiles.filter(function(f){return f.kind === kind}).forEach(function(f){var r = byId[f.rfi_id]; if (!r) return; rfiItems(r).forEach(function(i){if (i.bill_item) bi[nk(i.bill_item)] = 1}); mo[rfiMonthKey(r)] = 1});
+    return {bi:[["", "All bill items"]].concat(Object.keys(bi).sort().map(function(k){return [k, k]})), mo:[["", "All months"]].concat(Object.keys(mo).sort().map(function(k){return [k, mlabel(k)]}))};
+  }
+  var cm = {}; letters.forEach(function(l){cm[mkey(l.letter_date)] = 1});
+  function fileBlock(kind, pre, title, listBtn, allBtn){var o = kindOpts(kind);
+    return '<section><h2>' + title + '</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">' + rptSel(pre + "Bill", "Bill item", o.bi) + rptSel(pre + "Month", "Month (of the RFI\'s approval, or submission if not yet approved)", o.mo) + '</div>' +
+      '<p style="margin:10px 0 0"><button data-rptgo="' + listBtn + '">Print the list</button> <button data-rptgo="' + allBtn + '">Print all as one document (with a contents page)</button></p><p class="mute">To print one file, use its Print button in the ' + (kind === "measurement" ? "Measurement sheets" : "Test results") + ' tab. PDF and image files are printed in full; other file types are listed only.</p></section>'}
+  return '<section><h2>Reports and printouts</h2><p class="mute">Each printout opens in a new window and starts the print dialog; choose "Save as PDF" there to keep a copy. The project details and logos are on every page. If nothing opens, allow pop-ups for this site.</p></section>' +
+    '<section><h2>RFI register</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">' +
+    rptSel("rStatus", "Status", [["", "All"], ["approved", "Approved"], ["returned", "Rejected"], ["pending", "In approval"], ["prov", "Approved, tests pending"]]) + rptSel("rRoad", "Road", [["", "All roads"]].concat(ROADS.map(function(r){return [r, r]}))) +
+    '<label>Submitted from<input type="date" data-rpt="rFrom" value="' + esc(rpt.rFrom || "") + '"></label><label>Submitted to<input type="date" data-rpt="rTo" value="' + esc(rpt.rTo || "") + '"></label><label>Contains<input data-rpt="rText" placeholder="bill item, chainage..." value="' + esc(rpt.rText || "") + '"></label></div>' +
+    '<p style="margin:10px 0 0"><button data-rptgo="rfireg">Print the RFI register</button></p></section>' +
+    fileBlock("measurement", "m", "Measurement sheets", "mlist", "mall") + fileBlock("tests", "t", "Test results", "tlist", "tall") +
+    '<section><h2>Communications</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px"><label>Subject contains<input data-rpt="cSubject" placeholder="word in the subject" value="' + esc(rpt.cSubject || "") + '"></label>' +
+    rptSel("cParty", "Party (letters sent or received)", [["", "All parties"]].concat(PARTY_LIST.map(function(q){return [q, q]}))) + rptSel("cMonth", "Month of the letter", [["", "All months"]].concat(Object.keys(cm).sort().map(function(k){return [k, mlabel(k)]}))) + '</div>' +
+    '<p style="margin:10px 0 0"><button data-rptgo="commreg">Print the register only</button> <button data-rptgo="comm">Print register and the letters</button></p><p class="mute">Letters are printed oldest first, each with its reference, parties, subject and the letter itself.</p></section>' +
+    '<section><h2>Bill items progress report</h2><p class="mute">A summary table of every bill item, then one page per item with its cumulative plot (planned against actual, in the item\'s own unit) and the month-by-month quantities.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">' +
+    rptSel("pRoad", "Road", [["", "All roads"]].concat(ROADS.concat([BOTH]).map(function(r){return [r, r]}))) + rptSel("pAll", "Items", [["", "Only items with a plan or approved work"], ["1", "Every bill item"]]) + '</div>' +
+    '<p style="margin:10px 0 0"><button data-rptgo="prog">Print the progress report</button></p></section>';
 }
 function histExport(){
   var list = rfis.filter(function(r){return r.imported}).sort(function(a, b){return (a.rfi_no || 0) - (b.rfi_no || 0)}), out = [HCOLS];
@@ -1535,7 +1688,7 @@ function draw(){
   var app = document.getElementById("app");
   if (!me){app.innerHTML = authView(); return}
   if (!member()){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
-  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, task:taskView, boq:boqView, users:usersView}[tab] || dash)();
+  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, boq:boqView, users:usersView}[tab] || dash)();
   var rf = app.querySelector('form[data-form="rfi"]'); if (rf) formHints(rf);
 }
 
@@ -1564,6 +1717,8 @@ app.addEventListener("click", function(e){
   else if (b.dataset.del){if (confirm("Delete this task? This cannot be undone.")) run(sb.from("tasks").delete().eq("id", b.dataset.del))}
   else if (b.dataset.histtpl){histTemplate()}
   else if (b.dataset.histexport){histExport()}
+  else if (b.dataset.rptgo){runReport(b.dataset.rptgo)}
+  else if (b.dataset.printfile){printFile(b.dataset.printfile)}
   else if (b.dataset.docpage){docPage += +b.dataset.docpage; draw()}
   else if (b.dataset.lpage){lPage += +b.dataset.lpage; draw()}
   else if (b.dataset.drmore){drLimit += 30; draw()}
@@ -1637,6 +1792,7 @@ app.addEventListener("change", function(e){
       await run(sb.from("bill_items").update({layers:t.value === "" ? null : Math.round(+t.value)}).eq("id", t.dataset.layers));
     })();
   }
+  if (t.dataset.rpt !== undefined){rpt[t.dataset.rpt] = t.value}
   if (t.dataset.lfilter !== undefined){lFilter = t.value; lPage = 1; draw()}
   if (t.dataset.rfifilter !== undefined){rfiFilter = t.value; rfiPage = 1; draw()}
   if (t.dataset.ws && t.form){[].forEach.call(t.form.querySelectorAll("button[data-needdone]"), function(x){x.disabled = t.value !== "completed"})}
