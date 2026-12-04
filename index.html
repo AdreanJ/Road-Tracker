@@ -64,7 +64,7 @@ var PHASES = ["Earthworks", "Drainage works", "Pavement layers", "Ancillary work
 
 var BOTH = "Both roads";
 var LEVEL_ROLE = ["inspector", "surveyor", "material_engineer", "resident_engineer"];
-var LEVEL_NAME = ["Inspector of Works", "Surveyor", "Material Engineer", "Resident Engineer"];
+var LEVEL_NAME = ["Inspector of Works", "Surveyor", "Laboratory Technician", "Resident Engineer"];
 var ROLES = ["pending", "viewer", "contributor", "inspector", "surveyor", "material_engineer", "resident_engineer", "editor", "admin"];
 var DAY = 864e5;
 var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, hform = null, aed = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], stages = {}, letters = [], lreads = {}, drawings = [], revs = [], docQ = "", docPage = 1, lQ = "", lFilter = "", lPage = 1, replyTo = "", drQ = "", drLimit = 30, rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
@@ -87,7 +87,7 @@ function needsText(road, item){
   var k = nk(item), b = bills.filter(function(x){return x.item_no === k && x.road === road})[0] || bills.filter(function(x){return x.item_no === k && x.road === BOTH})[0];
   if (!b) return "Bill item not recognised, so a measurement sheet and test results will both be asked for.";
   var a = []; if (b.needs_measurement) a.push("a measurement sheet"); if (b.needs_tests) a.push("test results");
-  return a.length ? "This item needs " + a.join(" and ") + ". Attach what you have now, or you will be asked after the Inspector approves." : "This item needs no measurement sheet or test results. The Surveyor and Material Engineer still approve it.";
+  return a.length ? "This item needs " + a.join(" and ") + ". Attach what you have now, or you will be asked after the Inspector approves." : "This item needs no measurement sheet or test results. The Surveyor and Laboratory Technician still approve it.";
 }
 function safeName(n){return String(n).replace(/[^A-Za-z0-9._-]+/g, "_").slice(-90)}
 async function uploadFiles(rfiId, kind, files){
@@ -107,7 +107,7 @@ function iso(t){var x = new Date(t); return x.getFullYear() + "-" + String(x.get
 function fmt(t){return new Date(t).toLocaleDateString("en-GB", {day:"numeric", month:"short", year:"numeric"})}
 function num(n){return Number(n).toLocaleString("en-GB", {maximumFractionDigits:2})}
 function pad(n){return String(n).padStart(3, "0")}
-function label(r){return r.replace(/_/g, " ")}
+function label(r){return r === "material_engineer" ? "laboratory technician" : r.replace(/_/g, " ")}
 function nm(id){var p = people.filter(function(x){return x.id === id})[0]; return p && p.full_name ? p.full_name : "Unknown"}
 function opts(list, sel){return '<option value="">Select</option>' + list.map(function(x){return '<option' + (x === sel ? " selected" : "") + '>' + esc(x) + '</option>'}).join("")}
 function pct(t){return Math.min(100, Math.max(0, t.qty_done / t.qty * 100))}
@@ -194,6 +194,13 @@ function laterOf(r){var p = refParts(r); if (!p) return null; var l = family(r).
 function earlierOf(r){var p = refParts(r); if (!p || !p.suf) return null; var l = family(r).filter(function(x){return refParts(x).suf < p.suf}).sort(function(a, b){return refParts(a).suf < refParts(b).suf ? 1 : -1})[0]; return l || null}
 function nextRef(r){var p = refParts(r); if (!p) return ""; var mx = ""; family(r).forEach(function(x){var c = refParts(x).suf.charAt(0); if (c > mx) mx = c}); return p.base + (mx ? String.fromCharCode(mx.charCodeAt(0) + 1) : "A")}
 function canResubmit(r){return r.status === "returned" && !hasLater(r) && (r.raised_by === me.id || r.imported || me.role === "editor" || me.role === "admin")}
+function rfiKey(r){var m = /^([A-Za-z]*)\s*[-]?\s*(\d+)(.*)$/.exec(r.ref_no || ""); return m ? {p:m[1].toUpperCase(), n:+m[2], s:m[3]} : null}
+function rfiCmp(a, b){
+  var x = rfiKey(a), y = rfiKey(b);
+  if (x && y) return x.p < y.p ? -1 : x.p > y.p ? 1 : x.n - y.n || (x.s < y.s ? -1 : x.s > y.s ? 1 : 0) || (a.rfi_no || 0) - (b.rfi_no || 0);
+  if (x) return -1; if (y) return 1;
+  return (a.rfi_no || 0) - (b.rfi_no || 0);
+}
 function rno(r){return r.ref_no ? esc(r.ref_no) : "RFI-" + pad(r.rfi_no)}
 function fd(s){return s ? fmt(ms(s)) : "Date not recorded"}
 function loc(r){return esc(r.road) + (r.road_side ? ", " + esc(r.road_side) : "")}
@@ -232,7 +239,7 @@ async function loadAll(){
   letters = a[10].data || []; lreads = {}; ((a[11] && a[11].data) || []).forEach(function(x){lreads[x.letter_id] = 1}); drawings = a[12].data || []; revs = a[13].data || [];
   var pi = a[9] && a[9].data;
   if (pi){PARTIES.forEach(function(k){PROJECT[k[0]] = pi[k[0]] || ""}); PROJECT.name = pi.name || ""; PROJECT.logos = pi.logos || {}; if (pi.start_date) PROJECT_START = pi.start_date; if (pi.end_date) PROJECT_END = pi.end_date}
-  tasks = a[0].data || []; rfis = a[1].data || []; people = a[2].data || []; bills = a[3].data || [];
+  tasks = a[0].data || []; rfis = (a[1].data || []).sort(function(p, q){return rfiCmp(q, p)}); people = a[2].data || []; bills = a[3].data || [];
   rates = {}; (a[4].data || []).forEach(function(x){rates[x.bill_item_id] = Number(x.rate)});
   imports = a[5].data || []; planned = a[6].data || []; rfiFiles = a[7].data || [];
   stages = {}; (a[8].data || []).forEach(function(x){(stages[x.bill_item_id] = stages[x.bill_item_id] || []).push(x.name)});
@@ -804,7 +811,7 @@ function rfiView(){
       '<td><b>' + loc(r) + '</b><br>' + chain(r) + '</td>' +
       '<td>' + rfiItems(r).map(function(it){return '<b>' + itemText(it) + '</b>' + (it.qty != null && it.qty !== "" ? ' <span class="rfi-meta">' + (r.provisional ? "tests pending, " : "") + num(it.qty) + ' ' + esc(it.unit) + '</span>' : '')}).join("<br>") + (rfiItems(r).length ? '<br>' : '') + esc(r.work_description) + (r.remarks ? '<br><span class="rfi-meta">Remarks: ' + esc(r.remarks) + '</span>' : '') + '</td><td>' + hist + fhtml + act + '</td></tr>';
   }).join("");
-  return aeView() + (canRaise() ? rfiForm() : '') + '<section><h2>RFI register</h2><p class="mute">Approval order: ' + LEVEL_NAME.join(" then ") + '. The Inspector records the state of the works and approves once they are completed. The Surveyor confirms the measurement sheet, the Material Engineer the test results, and the Resident Engineer gives the final approval. Every reviewer still approves every RFI. For items that need no measurement sheet or test results, the RFI simply does not wait for those attachments. A rejection returns the RFI, which is then resubmitted as a new lettered RFI. The Material Engineer can give provisional approval while tests are still being made; the RFI moves on, is marked "tests pending", and its quantity only counts once the Material Engineer confirms it with the test results.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:10px 0"><label>Search<input type="search" data-rfiq="1" placeholder="RFI number, bill item, chainage, description, name..." value="' + esc(rfiQ) + '"></label>' +
+  return aeView() + (canRaise() ? rfiForm() : '') + '<section><h2>RFI register</h2><p class="mute">Approval order: ' + LEVEL_NAME.join(" then ") + '. The Inspector records the state of the works and approves once they are completed. The Surveyor confirms the measurement sheet, the Laboratory Technician the test results, and the Resident Engineer gives the final approval. Every reviewer still approves every RFI. For items that need no measurement sheet or test results, the RFI simply does not wait for those attachments. A rejection returns the RFI, which is then resubmitted as a new lettered RFI. The Laboratory Technician can give provisional approval while tests are still being made; the RFI moves on, is marked "tests pending", and its quantity only counts once the Laboratory Technician confirms it with the test results.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:10px 0"><label>Search<input type="search" data-rfiq="1" placeholder="RFI number, bill item, chainage, description, name..." value="' + esc(rfiQ) + '"></label>' +
     '<label>Show<select data-rfifilter="1">' + [["", "All RFIs"], ["mine", "Waiting for me"], ["review", "With a reviewer"], ["docs", "Waiting for documents"], ["prov", "Approved, tests pending"], ["approved", "Approved"], ["returned", "Returned"]].map(function(o){return '<option value="' + o[0] + '"' + (rfiFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
     '<p style="margin:0 0 8px"><button class="ghost" data-printlist="1">Print approved and rejected RFIs shown (' + list.filter(function(r){return r.status !== "pending"}).length + ')</button> <span class="mute">Uses the search and filter above. Each RFI prints on its own page.</span></p><p class="mute" style="margin:0 0 6px">' + (list.length ? 'Showing ' + ((rfiPage - 1) * PAGE + 1) + ' to ' + Math.min(rfiPage * PAGE, list.length) + ' of ' + list.length + ' RFIs' + (list.length < rfis.length ? ' (filtered from ' + rfis.length + ')' : '') : '0 RFIs') + '</p>' +
     '<div class="scroll"><table><thead><tr><th>No.</th><th>Date</th><th>Location</th><th>Works</th><th>Approvals</th></tr></thead><tbody>' +
@@ -813,7 +820,7 @@ function rfiView(){
 }
 
 var HCOLS = ["RFI No", "Date submitted", "Raised by", "Road", "Road side", "Chainage from", "Chainage to", "Bill item", "Description of works",
-  "Inspector date", "Inspector name", "Surveyor date", "Surveyor name", "Material Engineer date", "Material Engineer name", "Resident Engineer date", "Resident Engineer name",
+  "Inspector date", "Inspector name", "Surveyor date", "Surveyor name", "Laboratory Technician date", "Laboratory Technician name", "Resident Engineer date", "Resident Engineer name",
   "Status", "Rejected at", "Rejection date", "Rejected by", "Rejection comment", "Approved quantity", "Unit", "Remarks"];
 var MONTHS = {jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12};
 function pdate(s){
@@ -843,15 +850,15 @@ function mapSide(x){
 }
 function mapLevel(x){
   var l = String(x || "").toLowerCase().trim(); if (!l || /not\s*recorded|unknown/.test(l)) return 0;
-  if (/insp|^1$/.test(l)) return 1; if (/surv|^2$/.test(l)) return 2; if (/mat|^3$/.test(l)) return 3; if (/res|^4$/.test(l)) return 4;
+  if (/insp|^1$/.test(l)) return 1; if (/surv|^2$/.test(l)) return 2; if (/lab|mat|^3$/.test(l)) return 3; if (/res|^4$/.test(l)) return 4;
   return -1;
 }
 function parseHist(rows){
-  var hd = rows[0].map(function(x){return String(x).replace(/^﻿/, "").trim().toLowerCase()}), ix = {};
+  var hd = rows[0].map(function(x){return String(x).replace(/^﻿/, "").trim().toLowerCase().replace(/^material engineer/, "laboratory technician")}), ix = {};
   HCOLS.forEach(function(c){ix[c] = hd.indexOf(c.toLowerCase())});
   var must = ["Road", "Road side", "Chainage from"].filter(function(c){return ix[c] < 0});
   var done = {}; rfis.forEach(function(r){if (r.imported && r.ref_no) done[r.ref_no] = 1});
-  var out = [], names = ["Inspector", "Surveyor", "Material Engineer", "Resident Engineer"];
+  var out = [], names = ["Inspector", "Surveyor", "Laboratory Technician", "Resident Engineer"];
   rows.slice(1).forEach(function(r, n){
     if (!r.some(function(x){return String(x).trim() !== ""})) return;
     function g(c){return ix[c] < 0 ? "" : String(r[ix[c]] == null ? "" : r[ix[c]]).replace(/ /g, " ").trim()}
@@ -1188,7 +1195,7 @@ function selFiles(kind){
     if (!x.r) return false;
     if (bi && !rfiItems(x.r).some(function(i){return nk(i.bill_item) === nk(bi)})) return false;
     if (mo && rfiMonthKey(x.r) !== mo) return false; return true;
-  }).sort(function(a, b){return (a.r.rfi_no - b.r.rfi_no) || ((a.f.uploaded_at || "") < (b.f.uploaded_at || "") ? -1 : 1)});
+  }).sort(function(a, b){return rfiCmp(a.r, b.r) || ((a.f.uploaded_at || "") < (b.f.uploaded_at || "") ? -1 : 1)});
 }
 function filterText(kind){var pre = kind === "measurement" ? "m" : "t", t = []; if (rpt[pre + "Bill"]) t.push("Bill item " + rpt[pre + "Bill"]); if (rpt[pre + "Month"]) t.push("Month " + mlabel(rpt[pre + "Month"])); return t.length ? t.join(", ") : "All"}
 function fileListBody(kind){
@@ -1212,7 +1219,7 @@ function rfiRegBody(){
     if (d0 && (r.date_submitted || "") < d0) return false; if (d1 && (r.date_submitted || "") > d1) return false;
     if (toks.length){var hay = [r.ref_no, r.road, r.road_side, r.work_description, rfiItems(r).map(function(i){return i.bill_item}).join(" "), rfiLocs(r).map(function(l){return l.from + " " + (l.to || "")}).join(" ")].join(" ").toLowerCase(); if (!toks.every(function(t){return hay.indexOf(t) > -1})) return false}
     return true;
-  }).sort(function(a, b){return a.rfi_no - b.rfi_no});
+  }).sort(rfiCmp);
   var sel = [rpt.rStatus ? {approved:"Approved", returned:"Rejected", pending:"In approval", prov:"Approved, tests pending"}[rpt.rStatus] : "", rd, d0 ? "from " + fd(d0) : "", d1 ? "to " + fd(d1) : "", rpt.rText ? 'containing "' + rpt.rText + '"' : ""].filter(Boolean).join(", ") || "All RFIs";
   function ap(r, n){var e = (r.history || []).filter(function(h){return h.level === n && (h.decision === "approve" || h.decision === "reject")}).pop(); return e ? (e.decision === "reject" ? "Rejected " : "") + pdt(e.at, true) : ""}
   return '<div class="pg">' + projBlock() + '<h1>RFI register</h1><p class="m">Selection: ' + esc(sel) + '. ' + list.length + ' RFI' + (list.length === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '.</p>' +
@@ -1345,7 +1352,7 @@ function rptView(){
     '<p style="margin:10px 0 0"><button data-rptgo="prog">Print the progress report</button></p></section>' + bulkBlock();
 }
 function histExport(){
-  var list = rfis.filter(function(r){return r.imported}).sort(function(a, b){return (a.rfi_no || 0) - (b.rfi_no || 0)}), out = [HCOLS];
+  var list = rfis.filter(function(r){return r.imported}).sort(rfiCmp), out = [HCOLS];
   function dt(h){return h && h.at ? String(h.at).slice(0, 10) : ""}
   list.forEach(function(r){
     var lv = [1, 2, 3, 4].map(function(n){var e = (r.history || []).filter(function(h){return h.level === n && h.decision === "approve"})[0]; return [dt(e), e ? (e.by_name || (e.by ? nm(e.by) : "")) : ""]});
@@ -1412,6 +1419,18 @@ async function applyQty(){
   if (r.error){qimp.err = r.error.message; draw(); return}
   var n = r.data.matched; qimp = null; await loadAll(); draw(); alert(n + " quantities saved.");
 }
+var NAMES = {1:["Davis"], 2:["Duncan E"], 3:["Moses Ogwang"], 4:[], s:["Isaac Mwiru"]};
+function nameList(k){
+  var out = (NAMES[k] || []).slice();
+  function add(n){n = String(n || "").trim(); if (n && out.indexOf(n) < 0) out.push(n)}
+  rfis.forEach(function(r){
+    if (k === "s") add(r.raised_by_name);
+    (r.history || []).forEach(function(h){var w = h.by_name || (h.by ? nm(h.by) : ""); if (w === "Unknown") return; if (k === "r" ? h.decision === "reject" : (h.level === k && h.decision === "approve")) add(w)});
+  });
+  if (k === "r") [1, 2, 3, 4].forEach(function(i){nameList(i).forEach(add)});
+  return out;
+}
+function dlHtml(){return ["s", 1, 2, 3, 4, "r"].map(function(k){return '<datalist id="dl-n' + k + '">' + nameList(k).map(function(n){return '<option value="' + esc(n) + '">'}).join("") + '</datalist>'}).join("")}
 function hfBlank(){return {ref:"", date:"", by:"", road:ROADS[0], side:"", desc:"", status:"approved", lv:[["",""],["",""],["",""],["",""]], rl:"", rd:"", rb:"", rc:"", qty:"", rem:"", locs:[["",""]], items:[["","",""]]}}
 function hfRead(){
   if (!hform || !document.getElementById("hf-ref")) return;
@@ -1424,7 +1443,7 @@ function hfRead(){
   f.items = f.items.map(function(_, k){return [v("hf-bi" + k), v("hf-q" + k), v("hf-u" + k)]});
 }
 function hfBuild(){
-  var f = hform, rows = [HCOLS.slice()], names = ["Inspector", "Surveyor", "Material Engineer", "Resident Engineer"];
+  var f = hform, rows = [HCOLS.slice()], names = ["Inspector", "Surveyor", "Laboratory Technician", "Resident Engineer"];
   var locs = f.locs.filter(function(l){return l[0].trim()}), items = f.items.filter(function(i){return i[0].trim()});
   var n = Math.max(locs.length, items.length, 1);
   for (var k = 0; k < n; k++){
@@ -1438,16 +1457,16 @@ function hfBuild(){
 function hfOpt(list, cur, blank){return (blank ? '<option value="">' + blank + '</option>' : '') + list.map(function(x){return '<option' + (x[0] === cur ? " selected" : "") + ' value="' + esc(x[0]) + '">' + esc(x[1]) + '</option>'}).join("")}
 function hfView(){
   if (!hform) return '<p><button data-hfopen="1">Type in a past RFI</button></p>';
-  var f = hform, names = ["Inspector", "Surveyor", "Material Engineer", "Resident Engineer"], d = new Date().toISOString().slice(0, 10);
-  var h = '<div style="margin:10px 0;padding:12px;border:1px solid #cbd5e1;border-radius:8px"><h3 style="margin-top:0">Type in a past RFI</h3><p class="mute">Fill in what you know. Dates can be typed as 2026-03-15 or 15/03/2026. Only the RFI number, road and a date are really needed; the rest can be added later by deleting and re-entering. Nothing is saved until you press Check, review the preview, and press Import.</p>';
-  h += '<div class="grid"><label>RFI number<input id="hf-ref" value="' + esc(f.ref) + '" placeholder="e.g. RFI-045"></label><label>Date submitted<input id="hf-date" value="' + esc(f.date) + '" placeholder="2026-03-15"></label><label>Raised by (name)<input id="hf-by" value="' + esc(f.by) + '"></label></div>';
+  var f = hform, names = ["Inspector", "Surveyor", "Laboratory Technician", "Resident Engineer"], d = new Date().toISOString().slice(0, 10);
+  var h = dlHtml() + '<div style="margin:10px 0;padding:12px;border:1px solid #cbd5e1;border-radius:8px"><h3 style="margin-top:0">Type in a past RFI</h3><p class="mute">Fill in what you know. Dates can be typed as 2026-03-15 or 15/03/2026. Only the RFI number, road and a date are really needed; the rest can be added later by deleting and re-entering. Nothing is saved until you press Check, review the preview, and press Import.</p>';
+  h += '<div class="grid"><label>RFI number<input id="hf-ref" value="' + esc(f.ref) + '" placeholder="e.g. RFI-045"></label><label>Date submitted<input type="date" id="hf-date" value="' + esc(f.date) + '" placeholder="2026-03-15"></label><label>Raised by (name)<input list="dl-ns" id="hf-by" value="' + esc(f.by) + '"></label></div>';
   h += '<div class="grid"><label>Road<select id="hf-road">' + hfOpt(ROADS.map(function(x){return [x, x]}), f.road) + '</select></label><label>Road side<select id="hf-side">' + hfOpt(SIDES.map(function(x){return [x, x]}), f.side, "Not recorded") + '</select></label></div>';
   h += '<p><b>Chainages</b></p>' + f.locs.map(function(l, k){return '<div class="grid"><label>From<input id="hf-cf' + k + '" value="' + esc(l[0]) + '" placeholder="1+200"></label><label>To (blank for a point)<input id="hf-ct' + k + '" value="' + esc(l[1]) + '" placeholder="1+350"></label>' + (f.locs.length > 1 ? '<button class="ghost" data-hfdelloc="' + k + '">Remove</button>' : "") + '</div>'}).join("") + '<p><button class="ghost" data-hfaddloc="1">+ Add a chainage</button></p>';
   h += '<p><b>Bill items</b> <span class="mute">(quantity is the approved quantity for that item)</span></p>' + f.items.map(function(it, k){return '<div class="grid"><label>Bill item<input id="hf-bi' + k + '" value="' + esc(it[0]) + '" placeholder="e.g. 22.17(a)(i)"></label><label>Approved quantity<input id="hf-q' + k + '" value="' + esc(it[1]) + '"></label><label>Unit<input id="hf-u' + k + '" value="' + esc(it[2]) + '" placeholder="m3"></label>' + (f.items.length > 1 ? '<button class="ghost" data-hfdelitem="' + k + '">Remove</button>' : "") + '</div>'}).join("") + '<p><button class="ghost" data-hfadditem="1">+ Add a bill item</button></p>';
   h += '<label style="display:block">Description of works<textarea id="hf-desc" rows="2" style="width:100%">' + esc(f.desc) + '</textarea></label>';
-  h += '<p><b>Approvals</b> <span class="mute">(leave a level blank if it never approved)</span></p>' + names.map(function(n, i){return '<div class="grid"><label>' + n + ' date<input id="hf-ld' + i + '" value="' + esc(f.lv[i][0]) + '" placeholder="2026-03-16"></label><label>' + n + ' name<input id="hf-ln' + i + '" value="' + esc(f.lv[i][1]) + '"></label></div>'}).join("");
+  h += '<p><b>Approvals</b> <span class="mute">(leave a level blank if it never approved)</span></p>' + names.map(function(n, i){return '<div class="grid"><label>' + n + ' date<input type="date" id="hf-ld' + i + '" value="' + esc(f.lv[i][0]) + '" placeholder="2026-03-16"></label><label>' + n + ' name<input list="dl-n' + (i + 1) + '" id="hf-ln' + i + '" value="' + esc(f.lv[i][1]) + '"></label></div>'}).join("");
   h += '<div class="grid"><label>Status<select id="hf-status">' + hfOpt([["approved", "Approved"], ["returned", "Returned (rejected)"], ["pending", "Still in approval"]], f.status) + '</select></label></div>';
-  if (f.status === "returned") h += '<p><b>Rejection</b></p><div class="grid"><label>Rejected at<select id="hf-rl">' + hfOpt(names.map(function(n){return [n, n]}), f.rl, "Not recorded") + '</select></label><label>Rejection date<input id="hf-rd" value="' + esc(f.rd) + '"></label><label>Rejected by<input id="hf-rb" value="' + esc(f.rb) + '"></label></div><label style="display:block">Rejection comment<textarea id="hf-rc" rows="2" style="width:100%">' + esc(f.rc) + '</textarea></label>';
+  if (f.status === "returned") h += '<p><b>Rejection</b></p><div class="grid"><label>Rejected at<select id="hf-rl">' + hfOpt(names.map(function(n){return [n, n]}), f.rl, "Not recorded") + '</select></label><label>Rejection date<input type="date" id="hf-rd" value="' + esc(f.rd) + '"></label><label>Rejected by<input list="dl-nr" id="hf-rb" value="' + esc(f.rb) + '"></label></div><label style="display:block">Rejection comment<textarea id="hf-rc" rows="2" style="width:100%">' + esc(f.rc) + '</textarea></label>';
   h += '<label style="display:block">Remarks<textarea id="hf-rem" rows="2" style="width:100%">' + esc(f.rem) + '</textarea></label>';
   return h + '<p style="margin-top:10px"><button data-hfcheck="1">Check and preview</button> <button class="ghost" data-hfclose="1">Close form</button></p></div>';
 }
@@ -1496,8 +1515,8 @@ function aeRead(){
 function aeView(){
   if (!aed) return "";
   var f = aed, r = rfis.filter(function(x){return String(x.id) === String(f.id)})[0], inp = 'style="width:100%"';
-  var h = '<section style="border:2px solid #b45309"><h2>Edit RFI ' + esc(f.ref || "") + ' (administrator)</h2><p class="mute">Every change is recorded with your name, the date and the old values. If the RFI is approved, a changed approved quantity is applied to the BoQ progress straight away. Nothing is saved until you press Save changes.</p>';
-  h += '<div class="grid"><label>RFI number<input id="ae-ref" value="' + esc(f.ref) + '"></label><label>Date submitted<input id="ae-date" value="' + esc(f.date) + '" placeholder="2026-03-15"></label><label>Raised by<input id="ae-by" value="' + esc(f.by) + '"></label>' +
+  var h = dlHtml() + '<section style="border:2px solid #b45309"><h2>Edit RFI ' + esc(f.ref || "") + ' (administrator)</h2><p class="mute">Every change is recorded with your name, the date and the old values. If the RFI is approved, a changed approved quantity is applied to the BoQ progress straight away. Nothing is saved until you press Save changes.</p>';
+  h += '<div class="grid"><label>RFI number<input id="ae-ref" value="' + esc(f.ref) + '"></label><label>Date submitted<input type="date" id="ae-date" value="' + esc(f.date) + '" placeholder="2026-03-15"></label><label>Raised by<input list="dl-ns" id="ae-by" value="' + esc(f.by) + '"></label>' +
     '<label>Road<select id="ae-road">' + ROADS.map(function(x){return '<option' + (x === f.road ? " selected" : "") + '>' + esc(x) + '</option>'}).join("") + '</select></label>' +
     '<label>Road side<select id="ae-side"><option value="">Not recorded</option>' + SIDES.map(function(x){return '<option' + (x === f.side ? " selected" : "") + '>' + x + '</option>'}).join("") + '</select></label></div>';
   h += '<p><b>Chainages</b></p>' + f.locs.map(function(l, k){return '<div class="grid"><label>From<input id="ae-cf' + k + '" value="' + esc(l[0]) + '"></label><label>To<input id="ae-ct' + k + '" value="' + esc(l[1]) + '"></label>' + (f.locs.length > 1 ? '<button class="ghost" data-aedelloc="' + k + '">Remove</button>' : "") + '</div>'}).join("") + '<p><button class="ghost" data-aeaddloc="1">+ Add a chainage</button></p>';
@@ -1507,7 +1526,7 @@ function aeView(){
     '<label>With (if in approval) or rejected at<select id="ae-level">' + LEVEL_NAME.map(function(n, i){return '<option value="' + (i + 1) + '"' + (i + 1 === f.level ? " selected" : "") + '>' + n + '</option>'}).join("") + '</select></label>' +
     '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ae-prov"' + (f.prov ? " checked" : "") + '> Approved, test results still pending (provisional)</label></div>';
   h += '<p><b>Approvals and rejections</b> <span class="mute">(correct names, dates and comments; the order and type cannot be changed)</span></p>' + (f.hist.length ? f.hist.map(function(x, k){var h0 = x.orig, lab = (h0.decision === "approve" ? "Approved" : h0.decision === "reject" ? "Rejected" : h0.decision === "confirm" ? "Confirmed" : h0.decision) + (h0.level ? " at " + LEVEL_NAME[h0.level - 1] : "");
-    return '<div class="grid"><div><b>' + esc(lab) + '</b></div><label>Name<input id="ae-hw' + k + '" value="' + esc(x.who) + '"></label><label>Date and time<input type="datetime-local" id="ae-ha' + k + '" value="' + esc(x.at) + '"></label><label>Comment<input id="ae-hc' + k + '" value="' + esc(x.comment) + '"></label></div>'}).join("") : '<p class="mute">No approvals recorded.</p>');
+    return '<div class="grid"><div><b>' + esc(lab) + '</b></div><label>Name<input list="dl-n' + (x.orig.decision === "reject" ? "r" : (x.orig.level || "r")) + '" id="ae-hw' + k + '" value="' + esc(x.who) + '"></label><label>Date and time<input type="datetime-local" id="ae-ha' + k + '" value="' + esc(x.at) + '"></label><label>Comment<input id="ae-hc' + k + '" value="' + esc(x.comment) + '"></label></div>'}).join("") : '<p class="mute">No approvals recorded.</p>');
   h += '<label style="display:block;margin-top:8px">Reason for the edit (kept in the log)<input id="ae-reason" ' + inp + ' value="' + esc(f.reason) + '" placeholder="e.g. wrong chainage typed"></label>';
   return h + '<p style="margin-top:10px"><button data-aesave="1">Save changes</button> <button class="ghost" data-aecancel="1">Cancel</button></p></section>';
 }
@@ -1531,7 +1550,7 @@ async function aeSave(){
   aed = null; msg = ""; await loadAll(); draw(); alert("RFI updated.");
 }
 function histView(){
-  var h = '<section><h2>Import past RFIs (admin only)</h2>' + hfView() + hfDelList() + '<p class="mute">Load RFIs that were handled before this system, keeping their original numbers and approval and rejection dates. Use the template columns, save as <b>CSV UTF-8</b>, and choose the file. You will see a preview before anything is saved. Records without a Material Engineer date, a rejection or a Status are loaded as still in approval.</p>' +
+  var h = '<section><h2>Import past RFIs (admin only)</h2>' + hfView() + hfDelList() + '<p class="mute">Load RFIs that were handled before this system, keeping their original numbers and approval and rejection dates. Use the template columns, save as <b>CSV UTF-8</b>, and choose the file. You will see a preview before anything is saved. Records without a Laboratory Technician date, a rejection or a Status are loaded as still in approval.</p>' +
     '<p><button class="ghost" data-histtpl="1">Download the CSV template</button> <button class="ghost" data-histexport="1">Export the past RFIs already imported</button></p><input type="file" id="histfile" accept=".csv,text/csv">';
   if (!himp) return h + '</section>';
   var errN = 0, warnN = 0, c = {};
@@ -1839,7 +1858,7 @@ function taskView(){
 }
 
 function usersView(){
-  return '<section><h2>Users</h2><p class="mute">New sign-ups appear as pending. Give each person a role. Contributors raise RFIs. Inspector, surveyor, material engineer and resident engineer approve at their own level. Editors and the resident engineer manage tasks and bill items. Admin can do everything.</p><div class="scroll"><table style="min-width:420px"><thead><tr><th>Name</th><th>Role</th><th>Party (for letter notifications)</th></tr></thead><tbody>' +
+  return '<section><h2>Users</h2><p class="mute">New sign-ups appear as pending. Give each person a role. Contributors raise RFIs. Inspector, surveyor, laboratory technician and resident engineer approve at their own level. Editors and the resident engineer manage tasks and bill items. Admin can do everything.</p><div class="scroll"><table style="min-width:420px"><thead><tr><th>Name</th><th>Role</th><th>Party (for letter notifications)</th></tr></thead><tbody>' +
     people.map(function(p){return '<tr><td>' + esc(p.full_name || "(no name)") + '</td><td><select data-role="' + p.id + '"' + (p.id === me.id ? " disabled" : "") + '>' +
       ROLES.map(function(r){return '<option value="' + r + '"' + (p.role === r ? " selected" : "") + '>' + label(r) + '</option>'}).join("") + '</select></td><td><select data-party="' + p.id + '"><option value="">Not set</option>' + PARTY_LIST.map(function(q){return '<option' + (p.party === q ? " selected" : "") + '>' + q + '</option>'}).join("") + '</select></td></tr>'}).join("") + '</tbody></table></div></section>';
 }
