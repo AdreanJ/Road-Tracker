@@ -67,7 +67,7 @@ var LEVEL_ROLE = ["inspector", "surveyor", "material_engineer", "resident_engine
 var LEVEL_NAME = ["Inspector of Works", "Surveyor", "Material Engineer", "Resident Engineer"];
 var ROLES = ["pending", "viewer", "contributor", "inspector", "surveyor", "material_engineer", "resident_engineer", "editor", "admin"];
 var DAY = 864e5;
-var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, hform = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], stages = {}, letters = [], lreads = {}, drawings = [], revs = [], docQ = "", docPage = 1, lQ = "", lFilter = "", lPage = 1, replyTo = "", drQ = "", drLimit = 30, rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
+var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, hform = null, aed = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], stages = {}, letters = [], lreads = {}, drawings = [], revs = [], docQ = "", docPage = 1, lQ = "", lFilter = "", lPage = 1, replyTo = "", drQ = "", drLimit = 30, rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
 var T = (function(){var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()})();
 
 function isRole(){var a = [].slice.call(arguments); return !!me && a.indexOf(me.role) > -1}
@@ -793,17 +793,18 @@ function rfiView(){
         '<select data-kindfor="' + r.id + '">' + Object.keys(KINDS).map(function(k){return '<option value="' + k + '"' + (k === r.awaiting || (r.provisional && k === "tests") ? " selected" : "") + '>' + KINDS[k] + '</option>'}).join("") + '</select> <input type="file" multiple data-filesfor="' + r.id + '"> ' +
         '<button class="ghost" data-attach="' + r.id + '">Attach</button>' + (needsDocs(r) ? ' <button data-attachsend="' + r.id + '">Attach and send on</button>' : '') + '</div>';
     }
+    if (me.role === "admin") act += '<button class="ghost" data-aeopen="' + r.id + '">Edit (admin)</button> ';
     if (r.status !== "pending") act += '<button class="ghost" data-print="' + r.id + '">Print</button> ';
     if (canResubmit(r)) act += '<button class="ghost" data-edit="' + r.id + '">Resubmit as ' + nextRef(r) + '</button>';
     var lt = r.status === "returned" ? laterOf(r) : null, er = earlierOf(r);
     if (lt) act += '<div class="rfi-meta">Resubmitted as ' + rno(lt) + '</div>';
     if (er) act += '<div class="rfi-meta">Resubmission of ' + rno(er) + '</div>';
-    return '<tr><td>' + rno(r) + '<br><span class="tag t-' + (isProv ? "behind" : r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + st + '</span>' + (dp.length ? '<br><span class="tag t-behind">Repeat: already approved as ' + dp.slice(0, 3).map(rno).join(", ") + '</span>' : '') + (r.imported ? '<br><span class="rfi-meta">Imported record</span>' : '') + '</td>' +
+    return '<tr><td>' + rno(r) + '<br><span class="tag t-' + (isProv ? "behind" : r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + st + '</span>' + (dp.length ? '<br><span class="tag t-behind">Repeat: already approved as ' + dp.slice(0, 3).map(rno).join(", ") + '</span>' : '') + (r.imported ? '<br><span class="rfi-meta">Imported record</span>' : '') + (r.edited_at ? '<br><span class="rfi-meta">Edited by ' + esc(r.edited_by_name || "admin") + ', ' + fd(r.edited_at) + '</span>' : '') + '</td>' +
       '<td>' + fd(r.date_submitted) + '<br><span class="rfi-meta">by ' + esc(r.raised_by_name || nm(r.raised_by)) + '</span></td>' +
       '<td><b>' + loc(r) + '</b><br>' + chain(r) + '</td>' +
       '<td>' + rfiItems(r).map(function(it){return '<b>' + itemText(it) + '</b>' + (it.qty != null && it.qty !== "" ? ' <span class="rfi-meta">' + (r.provisional ? "tests pending, " : "") + num(it.qty) + ' ' + esc(it.unit) + '</span>' : '')}).join("<br>") + (rfiItems(r).length ? '<br>' : '') + esc(r.work_description) + (r.remarks ? '<br><span class="rfi-meta">Remarks: ' + esc(r.remarks) + '</span>' : '') + '</td><td>' + hist + fhtml + act + '</td></tr>';
   }).join("");
-  return (canRaise() ? rfiForm() : '') + '<section><h2>RFI register</h2><p class="mute">Approval order: ' + LEVEL_NAME.join(" then ") + '. The Inspector records the state of the works and approves once they are completed. The Surveyor confirms the measurement sheet, the Material Engineer the test results, and the Resident Engineer gives the final approval. Every reviewer still approves every RFI. For items that need no measurement sheet or test results, the RFI simply does not wait for those attachments. A rejection returns the RFI, which is then resubmitted as a new lettered RFI. The Material Engineer can give provisional approval while tests are still being made; the RFI moves on, is marked "tests pending", and its quantity only counts once the Material Engineer confirms it with the test results.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:10px 0"><label>Search<input type="search" data-rfiq="1" placeholder="RFI number, bill item, chainage, description, name..." value="' + esc(rfiQ) + '"></label>' +
+  return aeView() + (canRaise() ? rfiForm() : '') + '<section><h2>RFI register</h2><p class="mute">Approval order: ' + LEVEL_NAME.join(" then ") + '. The Inspector records the state of the works and approves once they are completed. The Surveyor confirms the measurement sheet, the Material Engineer the test results, and the Resident Engineer gives the final approval. Every reviewer still approves every RFI. For items that need no measurement sheet or test results, the RFI simply does not wait for those attachments. A rejection returns the RFI, which is then resubmitted as a new lettered RFI. The Material Engineer can give provisional approval while tests are still being made; the RFI moves on, is marked "tests pending", and its quantity only counts once the Material Engineer confirms it with the test results.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:10px 0"><label>Search<input type="search" data-rfiq="1" placeholder="RFI number, bill item, chainage, description, name..." value="' + esc(rfiQ) + '"></label>' +
     '<label>Show<select data-rfifilter="1">' + [["", "All RFIs"], ["mine", "Waiting for me"], ["review", "With a reviewer"], ["docs", "Waiting for documents"], ["prov", "Approved, tests pending"], ["approved", "Approved"], ["returned", "Returned"]].map(function(o){return '<option value="' + o[0] + '"' + (rfiFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
     '<p style="margin:0 0 8px"><button class="ghost" data-printlist="1">Print approved and rejected RFIs shown (' + list.filter(function(r){return r.status !== "pending"}).length + ')</button> <span class="mute">Uses the search and filter above. Each RFI prints on its own page.</span></p><p class="mute" style="margin:0 0 6px">' + (list.length ? 'Showing ' + ((rfiPage - 1) * PAGE + 1) + ' to ' + Math.min(rfiPage * PAGE, list.length) + ' of ' + list.length + ' RFIs' + (list.length < rfis.length ? ' (filtered from ' + rfis.length + ')' : '') : '0 RFIs') + '</p>' +
     '<div class="scroll"><table><thead><tr><th>No.</th><th>Date</th><th>Location</th><th>Works</th><th>Approvals</th></tr></thead><tbody>' +
@@ -961,7 +962,7 @@ function printSheet(r, got, prior){
     '<tr><th>Description of works</th><td colspan="3">' + esc(r.work_description) + '</td></tr>' +
     '<tr><th>Chainages</th><td colspan="3">' + chain(r).replace(/<br>/g, "; ") + '</td></tr>' +
     (er || ref ? '<tr><th>Related RFIs</th><td colspan="3">' + (er ? 'Resubmission of ' + rno(er) + '. ' : '') + (ref ? 'Resubmitted as ' + rno(ref) + '.' : '') + '</td></tr>' : '') +
-    (r.remarks ? '<tr><th>Remarks</th><td colspan="3">' + esc(r.remarks) + '</td></tr>' : '') + '</table>' +
+    (r.remarks ? '<tr><th>Remarks</th><td colspan="3">' + esc(r.remarks) + '</td></tr>' : '') + (r.edited_at ? '<tr><th>Record edited</th><td colspan="3">Corrected by ' + esc(r.edited_by_name || "the administrator") + ' on ' + fd(r.edited_at) + '</td></tr>' : '') + '</table>' +
     '<h2>Bill items</h2><table><thead><tr><th>Bill item</th><th>Step or layer</th><th>Measured quantity</th></tr></thead><tbody>' + items + '</tbody></table>' +
     '<h2>Approvals</h2><table><thead><tr><th>Title</th><th>Name</th><th>Decision, date and time</th><th>Comments</th><th style="width:130px">Signature</th></tr></thead><tbody>' + rows + '</tbody></table>' +
     '<h2>Attachments</h2>' + (fl.length ? '<ul>' + fl.map(function(f){return '<li>' + esc(KINDS[f.kind]) + ': ' + esc(f.file_name) + (got[f.path] ? ' (printed on the following page' + (got[f.path].length > 1 ? 's' : '') + ')' : ' (could not be printed here; open it from the RFI register)') + '</li>'}).join("") + '</ul>' : '<p class="m">None attached' + (imp ? ' (imported record)' : '') + '.</p>') +
@@ -1468,6 +1469,67 @@ async function hfDelete(id){
   if (d.error){msg = d.error.message; draw(); return}
   await loadAll(); draw();
 }
+
+function lcl(iso){
+  if (!iso) return ""; var d = new Date(iso); if (isNaN(d)) return "";
+  function z(n){return String(n).padStart(2, "0")}
+  return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + "T" + z(d.getHours()) + ":" + z(d.getMinutes());
+}
+function aeOpen(id){
+  var r = rfis.filter(function(x){return String(x.id) === String(id)})[0]; if (!r) return;
+  aed = {id:r.id, ref:r.ref_no || "", date:r.date_submitted || "", by:r.raised_by_name || nm(r.raised_by), road:r.road || ROADS[0], side:r.road_side || "", desc:r.work_description || "", rem:r.remarks || "",
+    status:r.status, level:r.level || 1, prov:!!r.provisional, reason:"",
+    locs:rfiLocs(r).map(function(l){return [l.from || "", l.to || ""]}), items:rfiItems(r).map(function(i){return [i.bill_item || "", i.stage || "", i.layer || "", i.qty == null ? "" : i.qty, i.unit || ""]}),
+    hist:(r.history || []).map(function(h){var who = h.by_name || (h.by ? nm(h.by) : ""); return {orig:h, who:who, owho:who, at:lcl(h.at), oat:lcl(h.at), comment:h.comment || ""}})};
+  if (!aed.locs.length) aed.locs = [["", ""]]; if (!aed.items.length) aed.items = [["", "", "", "", ""]];
+  draw(); window.scrollTo(0, 0);
+}
+function aeRead(){
+  if (!aed || !document.getElementById("ae-ref")) return;
+  function v(id){var e = document.getElementById(id); return e ? e.value : ""}
+  var f = aed; f.ref = v("ae-ref"); f.date = v("ae-date"); f.by = v("ae-by"); f.road = v("ae-road"); f.side = v("ae-side"); f.desc = v("ae-desc"); f.rem = v("ae-rem");
+  f.status = v("ae-status"); f.level = +v("ae-level") || 1; f.prov = !!(document.getElementById("ae-prov") || {}).checked; f.reason = v("ae-reason");
+  f.locs = f.locs.map(function(_, k){return [v("ae-cf" + k), v("ae-ct" + k)]});
+  f.items = f.items.map(function(_, k){return [v("ae-bi" + k), v("ae-st" + k), v("ae-ly" + k), v("ae-q" + k), v("ae-u" + k)]});
+  f.hist.forEach(function(h, k){h.who = v("ae-hw" + k); h.at = v("ae-ha" + k); h.comment = v("ae-hc" + k)});
+}
+function aeView(){
+  if (!aed) return "";
+  var f = aed, r = rfis.filter(function(x){return String(x.id) === String(f.id)})[0], inp = 'style="width:100%"';
+  var h = '<section style="border:2px solid #b45309"><h2>Edit RFI ' + esc(f.ref || "") + ' (administrator)</h2><p class="mute">Every change is recorded with your name, the date and the old values. If the RFI is approved, a changed approved quantity is applied to the BoQ progress straight away. Nothing is saved until you press Save changes.</p>';
+  h += '<div class="grid"><label>RFI number<input id="ae-ref" value="' + esc(f.ref) + '"></label><label>Date submitted<input id="ae-date" value="' + esc(f.date) + '" placeholder="2026-03-15"></label><label>Raised by<input id="ae-by" value="' + esc(f.by) + '"></label>' +
+    '<label>Road<select id="ae-road">' + ROADS.map(function(x){return '<option' + (x === f.road ? " selected" : "") + '>' + esc(x) + '</option>'}).join("") + '</select></label>' +
+    '<label>Road side<select id="ae-side"><option value="">Not recorded</option>' + SIDES.map(function(x){return '<option' + (x === f.side ? " selected" : "") + '>' + x + '</option>'}).join("") + '</select></label></div>';
+  h += '<p><b>Chainages</b></p>' + f.locs.map(function(l, k){return '<div class="grid"><label>From<input id="ae-cf' + k + '" value="' + esc(l[0]) + '"></label><label>To<input id="ae-ct' + k + '" value="' + esc(l[1]) + '"></label>' + (f.locs.length > 1 ? '<button class="ghost" data-aedelloc="' + k + '">Remove</button>' : "") + '</div>'}).join("") + '<p><button class="ghost" data-aeaddloc="1">+ Add a chainage</button></p>';
+  h += '<p><b>Bill items</b> <span class="mute">(step and layer only where the item has them)</span></p>' + f.items.map(function(it, k){return '<div class="grid"><label>Bill item<input id="ae-bi' + k + '" value="' + esc(it[0]) + '"></label><label>Step<input id="ae-st' + k + '" value="' + esc(it[1]) + '"></label><label>Layer<input id="ae-ly' + k + '" value="' + esc(it[2]) + '"></label><label>Quantity<input id="ae-q' + k + '" value="' + esc(it[3]) + '"></label><label>Unit<input id="ae-u' + k + '" value="' + esc(it[4]) + '"></label>' + (f.items.length > 1 ? '<button class="ghost" data-aedelitem="' + k + '">Remove</button>' : "") + '</div>'}).join("") + '<p><button class="ghost" data-aeadditem="1">+ Add a bill item</button></p>';
+  h += '<label style="display:block">Description of works<textarea id="ae-desc" rows="2" ' + inp + '>' + esc(f.desc) + '</textarea></label><label style="display:block">Remarks<textarea id="ae-rem" rows="2" ' + inp + '>' + esc(f.rem) + '</textarea></label>';
+  h += '<p><b>Status</b></p><div class="grid"><label>Status<select id="ae-status">' + [["pending", "Still in approval"], ["approved", "Approved"], ["returned", "Returned (rejected)"]].map(function(o){return '<option value="' + o[0] + '"' + (o[0] === f.status ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label>' +
+    '<label>With (if in approval) or rejected at<select id="ae-level">' + LEVEL_NAME.map(function(n, i){return '<option value="' + (i + 1) + '"' + (i + 1 === f.level ? " selected" : "") + '>' + n + '</option>'}).join("") + '</select></label>' +
+    '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ae-prov"' + (f.prov ? " checked" : "") + '> Approved, test results still pending (provisional)</label></div>';
+  h += '<p><b>Approvals and rejections</b> <span class="mute">(correct names, dates and comments; the order and type cannot be changed)</span></p>' + (f.hist.length ? f.hist.map(function(x, k){var h0 = x.orig, lab = (h0.decision === "approve" ? "Approved" : h0.decision === "reject" ? "Rejected" : h0.decision === "confirm" ? "Confirmed" : h0.decision) + (h0.level ? " at " + LEVEL_NAME[h0.level - 1] : "");
+    return '<div class="grid"><div><b>' + esc(lab) + '</b></div><label>Name<input id="ae-hw' + k + '" value="' + esc(x.who) + '"></label><label>Date and time<input type="datetime-local" id="ae-ha' + k + '" value="' + esc(x.at) + '"></label><label>Comment<input id="ae-hc' + k + '" value="' + esc(x.comment) + '"></label></div>'}).join("") : '<p class="mute">No approvals recorded.</p>');
+  h += '<label style="display:block;margin-top:8px">Reason for the edit (kept in the log)<input id="ae-reason" ' + inp + ' value="' + esc(f.reason) + '" placeholder="e.g. wrong chainage typed"></label>';
+  return h + '<p style="margin-top:10px"><button data-aesave="1">Save changes</button> <button class="ghost" data-aecancel="1">Cancel</button></p></section>';
+}
+async function aeSave(){
+  aeRead(); var f = aed, errs = [];
+  var d = pdate(f.date); if (d === null){errs.push("the submitted date is not readable"); d = ""}
+  var locs = f.locs.filter(function(l){return l[0].trim()}).map(function(l){var o = {from:fmtCh(l[0])}; if (l[1].trim()) o.to = fmtCh(l[1]); return o});
+  var items = f.items.filter(function(i){return i[0].trim()}).map(function(i){
+    var o = {bill_item:i[0].trim()}; if (i[1].trim()) o.stage = i[1].trim(); if (String(i[2]).trim()) o.layer = Number(i[2]);
+    if (String(i[3]).trim() !== ""){var q = pn(i[3]); if (q == null) errs.push("quantity for " + i[0] + " is not a number"); else o.qty = q}
+    var u = normUnit(i[4]); if (u) o.unit = u; return o});
+  if (f.status === "approved" && !f.hist.some(function(h){return h.orig.decision === "approve"})) errs.push("an approved RFI needs its approval records");
+  var hist = f.hist.map(function(x){
+    var e = Object.assign({}, x.orig); if (x.who !== x.owho){e.by_name = x.who.trim()}
+    if (x.at !== x.oat){if (!x.at){errs.push("a date and time was cleared"); return e} e.at = new Date(x.at).toISOString()}
+    e.comment = x.comment; return e});
+  if (errs.length){msg = "Cannot save: " + errs.join("; "); draw(); return}
+  var payload = {ref_no:f.ref, date_submitted:d, raised_by_name:f.by, road:f.road, road_side:f.side, work_description:f.desc, remarks:f.rem, items:items, locations:locs, history:hist, status:f.status, level:f.level, provisional:f.prov};
+  var r = await sb.rpc("admin_edit_rfi", {p_id:f.id, p:payload, p_reason:f.reason});
+  if (r.error){msg = r.error.message; draw(); return}
+  aed = null; msg = ""; await loadAll(); draw(); alert("RFI updated.");
+}
 function histView(){
   var h = '<section><h2>Import past RFIs (admin only)</h2>' + hfView() + hfDelList() + '<p class="mute">Load RFIs that were handled before this system, keeping their original numbers and approval and rejection dates. Use the template columns, save as <b>CSV UTF-8</b>, and choose the file. You will see a preview before anything is saved. Records without a Material Engineer date, a rejection or a Status are loaded as still in approval.</p>' +
     '<p><button class="ghost" data-histtpl="1">Download the CSV template</button> <button class="ghost" data-histexport="1">Export the past RFIs already imported</button></p><input type="file" id="histfile" accept=".csv,text/csv">';
@@ -1862,6 +1924,13 @@ app.addEventListener("click", function(e){
   else if (b.dataset.qtycancel){qimp = null; draw()}
   else if (b.dataset.histapply){b.disabled = true; applyHist()}
   else if (b.dataset.histcancel){himp = null; draw()}
+  else if (b.dataset.aeopen){aeOpen(b.dataset.aeopen)}
+  else if (b.dataset.aecancel){aed = null; msg = ""; draw()}
+  else if (b.dataset.aesave){b.disabled = true; aeSave()}
+  else if (b.dataset.aeaddloc){aeRead(); aed.locs.push(["", ""]); draw()}
+  else if (b.dataset.aedelloc){aeRead(); aed.locs.splice(+b.dataset.aedelloc, 1); draw()}
+  else if (b.dataset.aeadditem){aeRead(); aed.items.push(["", "", "", "", ""]); draw()}
+  else if (b.dataset.aedelitem){aeRead(); aed.items.splice(+b.dataset.aedelitem, 1); draw()}
   else if (b.dataset.hfopen){hform = hfBlank(); draw()}
   else if (b.dataset.hfclose){hform = null; himp = null; draw()}
   else if (b.dataset.hfaddloc){hfRead(); hform.locs.push(["", ""]); draw()}
