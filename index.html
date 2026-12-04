@@ -788,8 +788,8 @@ function rfiView(){
     if (provTurn(r)){
       act += '<form class="decide" data-form="decide" data-id="' + r.id + '"><p class="mute" style="margin:4px 0"><b>Provisional approval.</b> When the test results are attached below, confirm them. If they fail, reject.</p><textarea name="comment" rows="2" placeholder="Comment (required if rejecting)"></textarea><div class="row"><button name="decision" value="confirm">Confirm with test results</button><button class="ghost" name="decision" value="reject">Reject</button></div></form>';
     }
-    if (needsDocs(r) || provDocs(r) || (r.status === "pending" && (r.raised_by === me.id || isManager()) && !r.imported)){
-      act += '<div class="docs"><p class="mute" style="margin:6px 0 2px">' + (needsDocs(r) ? '<b>Your turn:</b> attach the ' + (r.awaiting === "measurement" ? "measurement sheet" : "test results") + ' to send this RFI on.' : provDocs(r) ? '<b>Tests pending:</b> attach the test results when they are ready.' : 'Add an attachment') + '</p>' +
+    if (needsDocs(r) || provDocs(r) || isRole("admin") || (r.status === "pending" && (r.raised_by === me.id || isManager()) && !r.imported)){
+      act += '<div class="docs"><p class="mute" style="margin:6px 0 2px">' + (needsDocs(r) ? '<b>Your turn:</b> attach the ' + (r.awaiting === "measurement" ? "measurement sheet" : "test results") + ' to send this RFI on.' : provDocs(r) ? '<b>Tests pending:</b> attach the test results when they are ready.' : r.status !== "pending" ? 'Add an attachment (admin: allowed on any RFI, including approved and past RFIs)' : 'Add an attachment') + '</p>' +
         '<select data-kindfor="' + r.id + '">' + Object.keys(KINDS).map(function(k){return '<option value="' + k + '"' + (k === r.awaiting || (r.provisional && k === "tests") ? " selected" : "") + '>' + KINDS[k] + '</option>'}).join("") + '</select> <input type="file" multiple data-filesfor="' + r.id + '"> ' +
         '<button class="ghost" data-attach="' + r.id + '">Attach</button>' + (needsDocs(r) ? ' <button data-attachsend="' + r.id + '">Attach and send on</button>' : '') + '</div>';
     }
@@ -1268,6 +1268,47 @@ function progressBody(){
   });
   return h;
 }
+
+// ===== Bulk attach files to RFIs by the RFI number in the file name (admin) =====
+var bulkFiles = [];
+function parseRef(t){var m = /^[A-Za-z]*\s*0*(\d+)([A-Za-z]?)$/.exec(String(t || "").trim()); return m ? parseInt(m[1], 10) + "|" + m[2].toUpperCase() : null}
+function refsInName(name){
+  var re = /(?:EF|RFI)[\s_\-]*0*(\d+)(?:([A-Z])(?![a-z]))?/gi, out = [], m, seen = {};
+  var base = String(name).replace(/\.[A-Za-z0-9]+$/, "");
+  while ((m = re.exec(base))){var k = parseInt(m[1], 10) + "|" + (m[2] ? m[2].toUpperCase() : ""); if (!seen[k]){seen[k] = 1; out.push(k)}}
+  return out;
+}
+function bulkPlan(){
+  var kind = rpt.bKind || "measurement", idx = {}; rfis.forEach(function(r){var k = parseRef(r.ref_no || ("EF" + pad(r.rfi_no))); if (k) idx[k] = r});
+  return bulkFiles.map(function(f){
+    var hits = refsInName(f.name).map(function(k){return idx[k]}).filter(Boolean);
+    var fresh = hits.filter(function(r){return !rfiFiles.some(function(x){return x.rfi_id === r.id && x.kind === kind && x.file_name === f.name})});
+    return {file:f, hits:hits, fresh:fresh};
+  });
+}
+function bulkBlock(){
+  if (!isRole("admin")) return "";
+  var plan = bulkFiles.length ? bulkPlan() : [], ok = plan.filter(function(p){return p.fresh.length}).length;
+  return '<section><h2>Attach files to past RFIs in bulk (admin)</h2><p class="mute">Name each file with its RFI number, for example <b>EF040 measurement sheet.pdf</b> or <b>EF210A tests.pdf</b>. Choose the kind, pick many files at once, check the matches below, then upload. A file whose name has several RFI numbers (for example <b>EF040 EF045.pdf</b>) is attached to each of them. This works on approved and past RFIs too.</p>' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">' + rptSel("bKind", "These files are", [["measurement", "Measurement sheets"], ["tests", "Test results"], ["other", "Other attachments"]]) + '<label>Files<input type="file" multiple data-bulkfiles="1"></label></div>' +
+    (plan.length ? '<div class="scroll" style="margin-top:10px"><table><thead><tr><th>File</th><th>Matched RFI</th><th>Result</th></tr></thead><tbody>' + plan.map(function(p){
+      return '<tr><td>' + esc(p.file.name) + '</td><td>' + (p.hits.length ? p.hits.map(rno).join(", ") : '<span class="mute">none</span>') + '</td><td>' + (!p.hits.length ? '<span class="tag t-rejected">No RFI number found in the name, or no such RFI</span>' : p.fresh.length ? '<span class="tag t-approved">Will be attached' + (p.fresh.length < p.hits.length ? " (some already have it)" : "") + '</span>' : '<span class="tag t-wait">Already attached</span>') + '</td></tr>'}).join("") + '</tbody></table></div>' +
+      '<p style="margin:10px 0 0"><button data-bulkgo="1"' + (ok ? "" : " disabled") + '>Upload ' + ok + ' matched file' + (ok === 1 ? "" : "s") + '</button> <button class="ghost" data-bulkclear="1">Clear</button></p>' : '') + '</section>';
+}
+async function bulkRun(){
+  var kind = rpt.bKind || "measurement", plan = bulkPlan().filter(function(p){return p.fresh.length}), done = 0, er = "";
+  for (var i = 0; i < plan.length && !er; i++){
+    var p = plan[i], f = p.file; if (f.size > 25 * 1024 * 1024){er = f.name + " is larger than 25 MB."; break}
+    var path = "rfi/" + p.fresh[0].id + "/" + kind + "/" + Date.now() + "-" + i + "-" + safeName(f.name);
+    var u = await sb.storage.from("rfi-files").upload(path, f, {contentType:f.type || "application/octet-stream"});
+    if (u.error){er = f.name + ": " + u.error.message; break}
+    var ins = await sb.from("rfi_files").insert(p.fresh.map(function(r){return {rfi_id:r.id, kind:kind, file_name:f.name, path:path}}));
+    if (ins.error){er = f.name + ": " + ins.error.message; break}
+    done++;
+  }
+  bulkFiles = []; msg = er ? "Stopped after " + done + " file" + (done === 1 ? "" : "s") + ". " + er : ""; await loadAll(); draw();
+  if (!er) alert(done + " file" + (done === 1 ? "" : "s") + " attached.");
+}
 function runReport(id){
   var T_ = {rfireg:["RFI register", true, rfiRegBody], mlist:["List of measurement sheets", false, function(){return fileListBody("measurement")}], tlist:["List of test results", false, function(){return fileListBody("tests")}],
     mall:["All measurement sheets", false, function(){return filesBody(selFiles("measurement"), "measurement", true)}], tall:["All test results", false, function(){return filesBody(selFiles("tests"), "tests", true)}],
@@ -1300,7 +1341,7 @@ function rptView(){
     '<p style="margin:10px 0 0"><button data-rptgo="commreg">Print the register only</button> <button data-rptgo="comm">Print register and the letters</button></p><p class="mute">Letters are printed oldest first, each with its reference, parties, subject and the letter itself.</p></section>' +
     '<section><h2>Bill items progress report</h2><p class="mute">A summary table of every bill item, then one page per item with its cumulative plot (planned against actual, in the item\'s own unit) and the month-by-month quantities.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">' +
     rptSel("pRoad", "Road", [["", "All roads"]].concat(ROADS.concat([BOTH]).map(function(r){return [r, r]}))) + rptSel("pAll", "Items", [["", "Only items with a plan or approved work"], ["1", "Every bill item"]]) + '</div>' +
-    '<p style="margin:10px 0 0"><button data-rptgo="prog">Print the progress report</button></p></section>';
+    '<p style="margin:10px 0 0"><button data-rptgo="prog">Print the progress report</button></p></section>' + bulkBlock();
 }
 function histExport(){
   var list = rfis.filter(function(r){return r.imported}).sort(function(a, b){return (a.rfi_no || 0) - (b.rfi_no || 0)}), out = [HCOLS];
@@ -1718,6 +1759,8 @@ app.addEventListener("click", function(e){
   else if (b.dataset.histtpl){histTemplate()}
   else if (b.dataset.histexport){histExport()}
   else if (b.dataset.rptgo){runReport(b.dataset.rptgo)}
+  else if (b.dataset.bulkgo){b.disabled = true; bulkRun()}
+  else if (b.dataset.bulkclear){bulkFiles = []; draw()}
   else if (b.dataset.printfile){printFile(b.dataset.printfile)}
   else if (b.dataset.docpage){docPage += +b.dataset.docpage; draw()}
   else if (b.dataset.lpage){lPage += +b.dataset.lpage; draw()}
@@ -1792,7 +1835,8 @@ app.addEventListener("change", function(e){
       await run(sb.from("bill_items").update({layers:t.value === "" ? null : Math.round(+t.value)}).eq("id", t.dataset.layers));
     })();
   }
-  if (t.dataset.rpt !== undefined){rpt[t.dataset.rpt] = t.value}
+  if (t.dataset.bulkfiles !== undefined){bulkFiles = [].slice.call(t.files); draw()}
+  if (t.dataset.rpt !== undefined){rpt[t.dataset.rpt] = t.value; if (t.dataset.rpt === "bKind" && bulkFiles.length) draw()}
   if (t.dataset.lfilter !== undefined){lFilter = t.value; lPage = 1; draw()}
   if (t.dataset.rfifilter !== undefined){rfiFilter = t.value; rfiPage = 1; draw()}
   if (t.dataset.ws && t.form){[].forEach.call(t.form.querySelectorAll("button[data-needdone]"), function(x){x.disabled = t.value !== "completed"})}
