@@ -1498,10 +1498,11 @@ function lcl(iso){
 }
 function aeOpen(id){
   var r = rfis.filter(function(x){return String(x.id) === String(id)})[0]; if (!r) return;
-  aed = {id:r.id, ref:r.ref_no || "", date:r.date_submitted || "", by:r.raised_by_name || nm(r.raised_by), road:r.road || ROADS[0], side:r.road_side || "", desc:r.work_description || "", rem:r.remarks || "",
+  aed = {id:r.id, ref:r.ref_no || "", date:(r.imported && !r.raised_time_known) ? (r.date_submitted ? r.date_submitted + "T12:00" : "") : (r.raised_at ? lcl(r.raised_at) : (r.date_submitted || "")), odate:"", by:r.raised_by_name || nm(r.raised_by), road:r.road || ROADS[0], side:r.road_side || "", desc:r.work_description || "", rem:r.remarks || "",
     status:r.status, level:r.level || 1, prov:!!r.provisional, reason:"",
     locs:rfiLocs(r).map(function(l){return [l.from || "", l.to || ""]}), items:rfiItems(r).map(function(i){return [i.bill_item || "", i.stage || "", i.layer || "", i.qty == null ? "" : i.qty, i.unit || ""]}),
     hist:(r.history || []).map(function(h){var who = h.by_name || (h.by ? nm(h.by) : ""); return {orig:h, who:who, owho:who, at:lcl(h.at), oat:lcl(h.at), comment:h.comment || ""}})};
+  aed.odate = aed.date; aed.timeKnown = !(r.imported && !r.raised_time_known);
   if (!aed.locs.length) aed.locs = [["", ""]]; if (!aed.items.length) aed.items = [["", "", "", "", ""]];
   draw(); window.scrollTo(0, 0);
 }
@@ -1513,12 +1514,13 @@ function aeRead(){
   f.locs = f.locs.map(function(_, k){return [v("ae-cf" + k), v("ae-ct" + k)]});
   f.items = f.items.map(function(_, k){return [v("ae-bi" + k), v("ae-st" + k), v("ae-ly" + k), v("ae-q" + k), v("ae-u" + k)]});
   f.hist.forEach(function(h, k){h.who = v("ae-hw" + k); h.at = v("ae-ha" + k); h.comment = v("ae-hc" + k)});
+  if (document.getElementById("ae-nl")){f.nl = v("ae-nl"); f.nd = v("ae-nd")}
 }
 function aeView(){
   if (!aed) return "";
   var f = aed, r = rfis.filter(function(x){return String(x.id) === String(f.id)})[0], inp = 'style="width:100%"';
   var h = dlHtml() + '<section style="border:2px solid #b45309"><h2>Edit RFI ' + esc(f.ref || "") + ' (administrator)</h2><p class="mute">Every change is recorded with your name, the date and the old values. If the RFI is approved, a changed approved quantity is applied to the BoQ progress straight away. Nothing is saved until you press Save changes.</p>';
-  h += '<div class="grid"><label>RFI number<input id="ae-ref" value="' + esc(f.ref) + '"></label><label>Date submitted<input type="date" id="ae-date" value="' + esc(f.date) + '" placeholder="2026-03-15"></label><label>Raised by<input list="dl-ns" id="ae-by" value="' + esc(f.by) + '"></label>' +
+  h += '<div class="grid"><label>RFI number<input id="ae-ref" value="' + esc(f.ref) + '"></label><label>Date and time submitted<input type="datetime-local" id="ae-date" value="' + esc(f.date) + '" placeholder="2026-03-15"></label><label>Raised by<input list="dl-ns" id="ae-by" value="' + esc(f.by) + '"></label>' +
     '<label>Road<select id="ae-road">' + ROADS.map(function(x){return '<option' + (x === f.road ? " selected" : "") + '>' + esc(x) + '</option>'}).join("") + '</select></label>' +
     '<label>Road side<select id="ae-side"><option value="">Not recorded</option>' + SIDES.map(function(x){return '<option' + (x === f.side ? " selected" : "") + '>' + x + '</option>'}).join("") + '</select></label></div>';
   h += '<p><b>Chainages</b></p>' + f.locs.map(function(l, k){return '<div class="grid"><label>From<input id="ae-cf' + k + '" value="' + esc(l[0]) + '"></label><label>To<input id="ae-ct' + k + '" value="' + esc(l[1]) + '"></label>' + (f.locs.length > 1 ? '<button class="ghost" data-aedelloc="' + k + '">Remove</button>' : "") + '</div>'}).join("") + '<p><button class="ghost" data-aeaddloc="1">+ Add a chainage</button></p>';
@@ -1527,14 +1529,15 @@ function aeView(){
   h += '<p><b>Status</b></p><div class="grid"><label>Status<select id="ae-status">' + [["pending", "Still in approval"], ["approved", "Approved"], ["returned", "Returned (rejected)"]].map(function(o){return '<option value="' + o[0] + '"' + (o[0] === f.status ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label>' +
     '<label>With (if in approval) or rejected at<select id="ae-level">' + LEVEL_NAME.map(function(n, i){return '<option value="' + (i + 1) + '"' + (i + 1 === f.level ? " selected" : "") + '>' + n + '</option>'}).join("") + '</select></label>' +
     '<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ae-prov"' + (f.prov ? " checked" : "") + '> Approved, test results still pending (provisional)</label></div>';
-  h += '<p><b>Approvals and rejections</b> <span class="mute">(correct names, dates and comments; the order and type cannot be changed)</span></p>' + (f.hist.length ? f.hist.map(function(x, k){var h0 = x.orig, lab = (h0.decision === "approve" ? "Approved" : h0.decision === "reject" ? "Rejected" : h0.decision === "confirm" ? "Confirmed" : h0.decision) + (h0.level ? " at " + LEVEL_NAME[h0.level - 1] : "");
-    return '<div class="grid"><div><b>' + esc(lab) + '</b></div><label>Name<input list="dl-n' + (x.orig.decision === "reject" ? "r" : (x.orig.level || "r")) + '" id="ae-hw' + k + '" value="' + esc(x.who) + '"></label><label>Date and time<input type="datetime-local" id="ae-ha' + k + '" value="' + esc(x.at) + '"></label><label>Comment<input id="ae-hc' + k + '" value="' + esc(x.comment) + '"></label></div>'}).join("") : '<p class="mute">No approvals recorded.</p>');
+  h += '<p><b>Approvals and rejections</b> <span class="mute">(correct names, dates, times and comments, remove a wrong record, or add one that is missing)</span></p>' + (f.hist.length ? f.hist.map(function(x, k){var h0 = x.orig, lab = (h0.decision === "approve" ? "Approved" : h0.decision === "reject" ? "Rejected" : h0.decision === "confirm" ? "Confirmed" : h0.decision) + (h0.level ? " at " + LEVEL_NAME[h0.level - 1] : "");
+    return '<div class="grid"><div><b>' + esc(lab) + '</b></div><label>Name<input list="dl-n' + (x.orig.decision === "reject" ? "r" : (x.orig.level || "r")) + '" id="ae-hw' + k + '" value="' + esc(x.who) + '"></label><label>Date and time<input type="datetime-local" id="ae-ha' + k + '" value="' + esc(x.at) + '"></label><label>Comment<input id="ae-hc' + k + '" value="' + esc(x.comment) + '"></label><button class="ghost" data-aedelhist="' + k + '">Remove this record</button></div>'}).join("") : '<p class="mute">No approvals recorded.</p>');
+  h += '<div class="grid"><label>Add a record<select id="ae-nl">' + LEVEL_NAME.map(function(n, i){return '<option value="' + (i + 1) + '"' + (String(f.nl || "") === String(i + 1) ? " selected" : "") + '>' + n + '</option>'}).join("") + '</select></label><label>Type<select id="ae-nd"><option value="approve">Approved</option><option value="reject"' + (f.nd === "reject" ? " selected" : "") + '>Rejected</option></select></label><button class="ghost" data-aeaddhist="1">+ Add this record</button></div>';
   h += '<label style="display:block;margin-top:8px">Reason for the edit (kept in the log)<input id="ae-reason" ' + inp + ' value="' + esc(f.reason) + '" placeholder="e.g. wrong chainage typed"></label>';
   return h + '<p style="margin-top:10px"><button data-aesave="1">Save changes</button> <button class="ghost" data-aecancel="1">Cancel</button></p></section>';
 }
 async function aeSave(){
   aeRead(); var f = aed, errs = [];
-  var d = pdate(f.date); if (d === null){errs.push("the submitted date is not readable"); d = ""}
+  var d = pdate(f.date.slice(0, 10)); if (d === null){errs.push("the submitted date is not readable"); d = ""}
   var locs = f.locs.filter(function(l){return l[0].trim()}).map(function(l){var o = {from:fmtCh(l[0])}; if (l[1].trim()) o.to = fmtCh(l[1]); return o});
   var items = f.items.filter(function(i){return i[0].trim()}).map(function(i){
     var o = {bill_item:i[0].trim()}; if (i[1].trim()) o.stage = i[1].trim(); if (String(i[2]).trim()) o.layer = Number(i[2]);
@@ -1543,10 +1546,11 @@ async function aeSave(){
   if (f.status === "approved" && !f.hist.some(function(h){return h.orig.decision === "approve"})) errs.push("an approved RFI needs its approval records");
   var hist = f.hist.map(function(x){
     var e = Object.assign({}, x.orig); if (x.who !== x.owho){e.by_name = x.who.trim()}
-    if (x.at !== x.oat){if (!x.at){errs.push("a date and time was cleared"); return e} e.at = new Date(x.at).toISOString(); e.t = true}
+    if (x.isnew){if (!x.at){errs.push("a record you added needs a date and time")} else {e.at = new Date(x.at).toISOString(); e.t = true; e.by_name = x.who.trim()}}
+    else if (x.at !== x.oat){if (!x.at){errs.push("a date and time was cleared"); return e} e.at = new Date(x.at).toISOString(); e.t = true}
     e.comment = x.comment; return e});
   if (errs.length){msg = "Cannot save: " + errs.join("; "); draw(); return}
-  var payload = {ref_no:f.ref, date_submitted:d, raised_by_name:f.by, road:f.road, road_side:f.side, work_description:f.desc, remarks:f.rem, items:items, locations:locs, history:hist, status:f.status, level:f.level, provisional:f.prov};
+  var payload = {ref_no:f.ref, date_submitted:d, raised_by_name:f.by, road:f.road, road_side:f.side, work_description:f.desc, remarks:f.rem, items:items, locations:locs, history:hist, submitted_ts:(f.date && f.date !== f.odate ? new Date(f.date + ":00+03:00").toISOString() : null), status:f.status, level:f.level, provisional:f.prov};
   var r = await sb.rpc("admin_edit_rfi", {p_id:f.id, p:payload, p_reason:f.reason});
   if (r.error){msg = r.error.message; draw(); return}
   aed = null; msg = ""; await loadAll(); draw(); alert("RFI updated.");
@@ -1950,6 +1954,8 @@ app.addEventListener("click", function(e){
   else if (b.dataset.aesave){b.disabled = true; aeSave()}
   else if (b.dataset.aeaddloc){aeRead(); aed.locs.push(["", ""]); draw()}
   else if (b.dataset.aedelloc){aeRead(); aed.locs.splice(+b.dataset.aedelloc, 1); draw()}
+  else if (b.dataset.aedelhist){aeRead(); aed.hist.splice(+b.dataset.aedelhist, 1); draw()}
+  else if (b.dataset.aeaddhist){aeRead(); aed.hist.push({orig:{level:+aed.nl || 1, decision:aed.nd || "approve", comment:""}, who:"", owho:"", at:"", oat:"NEW", comment:"", isnew:true}); draw()}
   else if (b.dataset.aeadditem){aeRead(); aed.items.push(["", "", "", "", ""]); draw()}
   else if (b.dataset.aedelitem){aeRead(); aed.items.splice(+b.dataset.aedelitem, 1); draw()}
   else if (b.dataset.hfopen){hform = hfBlank(); draw()}
