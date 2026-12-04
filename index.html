@@ -149,10 +149,10 @@ function qtyLines(){
 }
 function doneMap(){var m = {}; qtyLines().forEach(function(x){var k1 = x.r.road + "|" + nk(x.it.bill_item), k2 = BOTH + "|" + nk(x.it.bill_item); m[k1] = (m[k1] || 0) + x.q; m[k2] = (m[k2] || 0) + x.q}); return m}
 // earlier approved RFIs for the same road, bill item, step or layer and overlapping chainage
-function dupMatches(road, lines, locs, self_, states){
+function dupMatches(road, lines, locs, self_, states, side){
   var out = {};
   rfis.forEach(function(x){
-    if (x.road !== road || x.status === "returned" || (self_ && (x.id === self_.id || (refParts(x) && refParts(self_) && refParts(x).base === refParts(self_).base)))) return;
+    if (x.road !== road || (side && x.road_side !== side) || x.status === "returned" || (self_ && (x.id === self_.id || (refParts(x) && refParts(self_) && refParts(x).base === refParts(self_).base)))) return;
     if (states.indexOf(x.status) < 0) return;
     var hit = rfiItems(x).some(function(a){return lines.some(function(b){return b.bill_item && sameLine(a, b)})}) && rfiLocs(x).some(function(a){return locs.some(function(b){return locOverlap(a, b)})});
     if (hit) out[x.id] = x;
@@ -160,7 +160,7 @@ function dupMatches(road, lines, locs, self_, states){
   return Object.keys(out).map(function(k){return out[k]});
 }
 function dupOf(r){
-  var all = dupMatches(r.road, rfiItems(r), rfiLocs(r), r, ["approved"]), key = function(x){return (x.date_submitted || "") + "|" + String(x.rfi_no).padStart(8, "0")};
+  var all = dupMatches(r.road, rfiItems(r), rfiLocs(r), r, ["approved"], r.road_side), key = function(x){return (x.date_submitted || "") + "|" + String(x.rfi_no).padStart(8, "0")};
   return all.filter(function(x){return key(x) < key(r)}).sort(function(a, b){return key(a) < key(b) ? -1 : 1});
 }
 async function fetchAll(table, order){
@@ -427,7 +427,7 @@ function niceMax(mx, maxTicks){
 function q4(v){return num(+Number(v).toPrecision(4))}
 function pctTxt(v){return (Math.round(v * 10) / 10) + "%"}
 function lineSvg(months, cp, ca, cx, hasPlan, o){
-  var small = !!o.small, W = o.w, H = o.h, L = small ? 32 : 52, R = small ? 8 : 12, Tp = small ? 10 : 16, B = small ? 34 : 44, n = months.length, iw = W - L - R, ih = H - Tp - B;
+  var small = !!o.small, W = o.w, H = o.h, L = o.ytitle ? (small ? 52 : 68) : small ? 32 : 52, R = small ? 8 : 12, Tp = small ? 10 : 16, B = small ? 34 : 44, n = months.length, iw = W - L - R, ih = H - Tp - B;
   var nmx = niceMax(o.ymax, small ? 4 : 8), mx = nmx.max, base = o.base || 0, li = lastDone(months), curK = mkey(iso(T)), g = "", hit = "", v, j;
   function X(j){return L + j / n * iw} function Y(v){return Tp + ih - Math.min(v, mx) / mx * ih}
   function qty(v){return o.isPct ? v / 100 * base : v} function pc(v){return o.isPct ? v : (base ? v / base * 100 : null)}
@@ -444,6 +444,8 @@ function lineSvg(months, cp, ca, cx, hasPlan, o){
   });
   function pts(a, upto){var q = [X(0) + "," + Y(0)]; for (var j = 0; j <= upto && j < a.length; j++) q.push(X(j + 1) + "," + Y(a[j])); return q.join(" ")}
   var tx = X(Math.max(0, cx.ci) + cx.frac), mk = "";
+  if (o.ytitle) g += '<text transform="rotate(-90 ' + (small ? 9 : 12) + ' ' + (Tp + ih / 2) + ')" x="' + (small ? 9 : 12) + '" y="' + (Tp + ih / 2) + '" text-anchor="middle" style="fill:var(--ink);font-size:' + (small ? 9 : 11) + 'px;font-weight:bold">' + esc(o.ytitle) + '</text>';
+  if (o.ref && o.ref > 0 && o.ref <= mx) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(o.ref) + '" y2="' + Y(o.ref) + '" style="stroke:var(--red);stroke-dasharray:1 4;stroke-width:1.5"/><text x="' + (W - R - 2) + '" y="' + (Y(o.ref) - 3) + '" text-anchor="end" style="fill:var(--red);font-size:' + (small ? 8 : 10) + 'px">BoQ quantity ' + q4(o.ref) + '</text>';
   if (li >= 0){
     var mxp = X(li + 1), right = mxp > W * 0.55;
     function lab(v, y, col, t){return '<text x="' + (mxp + (right ? -7 : 7)) + '" y="' + y + '" text-anchor="' + (right ? "end" : "start") + '" style="fill:' + col + ';font-size:11px;font-weight:bold;paint-order:stroke;stroke:var(--surface);stroke-width:4px">' + t + '</text>'}
@@ -515,15 +517,15 @@ function itemsView(){
       var o = D.d[b.id], c = itCum(o, months), base = b.qty > 0 ? b.qty : o.pt, li = lastDone(months);
       if (!base) return null;
       var cpp = c.cp.map(function(v){return v / base * 100}), cap = c.ca.map(function(v){return v / base * 100}), ap = li >= 0 ? cap[li] : 0, pp = li >= 0 ? cpp[li] : 0;
-      return {b:b, o:o, cpp:cpp, cap:cap, ap:ap, pp:pp, gap:ap - pp, plan:o.pt > 0, base:base};
+      return {b:b, o:o, cpp:cpp, cap:cap, cq:c.cp, aq:c.ca, ap:ap, pp:pp, gap:ap - pp, plan:o.pt > 0, base:base, li:li};
     }).filter(Boolean).sort(function(a, c){return (a.plan ? 0 : 1) - (c.plan ? 0 : 1) || a.gap - c.gap});
     var shown = rows.slice(0, itLimit);
-    h += '<section><h2>Cumulative progress, % of each item\'s BoQ quantity</h2><p class="mute">Sorted with the items furthest behind plan first. The dotted line is today. The dots and the figures under each chart are for the last completed month (' + (lastDone(months) >= 0 ? mlabel(months[lastDone(months)]) : "none yet") + '). Hover over or tap a month for its figures, or click an item name to open it in detail.</p>' + legend +
-      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;margin-top:10px">' + shown.map(function(r){
-        var ymax = Math.max(100, Math.ceil(Math.max.apply(null, r.cap.concat(r.cpp)) / 50) * 50);
+    h += '<section><h2>Cumulative progress of each bill item</h2><p class="mute">Each chart is in the item\'s own unit and quantity, with the BoQ quantity as the red dotted line. Items are sorted with the furthest behind plan first. The dotted line is today. The dots and the figures under each chart are for the last completed month (' + (lastDone(months) >= 0 ? mlabel(months[lastDone(months)]) : "none yet") + '). Hover over or tap a month for its figures, or click an item name to open it in detail.</p>' + legend +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:10px">' + shown.map(function(r){
+        var ymax = Math.max(r.base, Math.max.apply(null, r.aq.concat(r.cq)));
         return '<div style="border:1px solid var(--line);border-radius:4px;padding:8px"><a href="#" data-itopen="' + r.b.id + '"><b>' + esc(r.b.item_no) + '</b></a> <span class="mute">' + esc(r.b.road === BOTH ? "Both roads" : r.b.road.replace(/^Road (\d).*/, "Road $1")) + '</span><div class="mute" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + esc(r.b.description) + '">' + esc(r.b.description) + '</div>' +
-          lineSvg(months, r.cpp, r.cap, cx, r.plan, {w:270, h:170, ymax:ymax, small:true, isPct:true, base:r.base, unit:r.b.unit, fmt:function(v){return Math.round(v) + "%"}, label:"Cumulative progress for item " + r.b.item_no}) +
-          '<div style="font-size:13px">' + (lastDone(months) >= 0 ? 'End of ' + MON[+months[lastDone(months)].slice(5, 7) - 1] + ': ' : '') + 'Actual <b>' + r.ap.toFixed(0) + '%</b>' + (r.plan ? ' &nbsp; Plan <b>' + r.pp.toFixed(0) + '%</b> &nbsp; <span style="color:' + (r.gap < -5 ? "var(--red)" : "var(--green)") + '">' + (r.gap >= 0 ? "+" : "") + r.gap.toFixed(0) + ' pts</span>' : ' &nbsp; <span class="mute">no plan</span>') + '</div></div>'}).join("") + '</div>' +
+          lineSvg(months, r.cq, r.aq, cx, r.plan, {w:300, h:200, ymax:ymax, small:true, base:r.base, unit:r.b.unit, ref:r.base, ytitle:"Quantity (" + r.b.unit + ")", fmt:function(v){return num(+Number(v).toPrecision(4))}, label:"Cumulative quantity for item " + r.b.item_no + " in " + r.b.unit}) +
+          '<div style="font-size:13px">' + (r.li >= 0 ? 'End of ' + MON[+months[r.li].slice(5, 7) - 1] + ': ' : '') + 'Actual <b>' + q4(r.li >= 0 ? r.aq[r.li] : 0) + ' ' + esc(r.b.unit) + '</b> (' + r.ap.toFixed(0) + '%)' + (r.plan ? ' &nbsp; Plan <b>' + q4(r.li >= 0 ? r.cq[r.li] : 0) + ' ' + esc(r.b.unit) + '</b> (' + r.pp.toFixed(0) + '%) &nbsp; <span style="color:' + (r.gap < -5 ? "var(--red)" : "var(--green)") + '">' + (r.gap >= 0 ? "+" : "") + r.gap.toFixed(0) + ' pts</span>' : ' &nbsp; <span class="mute">no plan</span>') + '</div></div>'}).join("") + '</div>' +
       '<p class="mute">Showing ' + shown.length + ' of ' + rows.length + ' items.</p>' + (rows.length > shown.length ? '<p><button class="ghost" data-itmore="1">Show 24 more</button></p>' : '') + '</section>';
   } else if (itMode === "month"){
     var mo = itMonth && months.indexOf(itMonth) >= 0 ? itMonth : (cx.ci >= 0 ? months[cx.ci] : months[0]);
@@ -543,7 +545,7 @@ function itemsView(){
       '<p><b>' + esc(cur.description) + '</b><br><span class="mute">BoQ quantity ' + (cur.qty ? num(cur.qty) : "none") + ' ' + esc(cur.unit) + '. Planned in total ' + num(o.pt) + '. Approved to date ' + num(o.at) + '.</span></p>' + legend +
       (function(){var li = lastDone(months); if (li < 0) return ""; var a_ = c.ca[li], p_ = c.cp[li]; return '<p style="margin:8px 0"><b>End of ' + mlabel(months[li]) + ':</b> actual ' + q4(a_) + ' ' + esc(cur.unit) + (base ? ' (' + pctTxt(a_ / base * 100) + ')' : '') + (o.pt > 0 ? ', planned ' + q4(p_) + ' ' + esc(cur.unit) + (base ? ' (' + pctTxt(p_ / base * 100) + ')' : '') + ', ' + (a_ >= p_ ? 'ahead by ' : 'behind by ') + q4(Math.abs(a_ - p_)) + ' ' + esc(cur.unit) : '') + '.</p>'})() +
       '<p class="mute" style="margin:0">Hover over or tap any month on the charts for its figures.</p>' +
-      '<h2 style="font-size:18px;margin-top:12px">Cumulative quantity (' + esc(cur.unit) + ')</h2>' + lineSvg(months, c.cp, c.ca, cx, o.pt > 0, {w:700, h:300, base:base, unit:cur.unit, ymax:ymax, fmt:function(v){return num(+v.toPrecision(3))}, label:"Cumulative quantity for item " + cur.item_no}) +
+      '<h2 style="font-size:18px;margin-top:12px">Cumulative quantity (' + esc(cur.unit) + ')</h2>' + lineSvg(months, c.cp, c.ca, cx, o.pt > 0, {w:700, h:300, base:base, unit:cur.unit, ref:base, ytitle:"Quantity (" + cur.unit + ")", ymax:ymax, fmt:function(v){return num(+v.toPrecision(3))}, label:"Cumulative quantity for item " + cur.item_no}) +
       '<h2 style="font-size:18px;margin-top:12px">Quantity in each month (' + esc(cur.unit) + ')</h2>' + barSvg(months, o.pm, o.am, cur.unit) +
       '<details style="margin-top:8px"><summary>Month by month table</summary><div class="scroll"><table style="min-width:480px"><thead><tr><th>Month</th><th>Planned</th><th>Actual</th><th>Planned cumulative</th><th>Actual cumulative</th></tr></thead><tbody>' +
       months.map(function(k, j){var fu = cx.ci >= 0 && j > cx.ci; return '<tr><td>' + MON[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4) + '</td><td>' + num(o.pm[k] || 0) + '</td><td>' + (fu ? '-' : num(o.am[k] || 0)) + '</td><td>' + num(c.cp[j]) + '</td><td>' + (fu ? '-' : num(c.ca[j])) + '</td></tr>'}).join("") + '</tbody></table></div></details></section>';
@@ -598,7 +600,7 @@ function dashBase(){
       return '<div class="phase"><span>' + esc(n) + '</span><div class="bar" style="margin:0"><i style="width:' + v + '%;background:var(--steel)"></i></div><b>' + v + '%</b></div>'}).join("") : '<p class="mute">Phases appear when tasks are added.</p>') + '</section>';
 }
 
-function locRow(l, first){l = l || {}; return '<div class="locrow row" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:6px"><label style="flex:1;min-width:150px">Chainage from<input name="chainage_from" required placeholder="Type 1200 to get 1+200" value="' + esc(l.from) + '"></label><label style="flex:1;min-width:150px">to (leave blank for a point)<input name="chainage_to" placeholder="Type 1450 to get 1+450" value="' + esc(l.to) + '"></label>' + (first ? '' : '<button type="button" class="ghost" data-rmrow="1">Remove</button>') + '</div>'}
+function locRow(l, first){l = l || {}; return '<div class="locrow row" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:6px"><label style="flex:1;min-width:150px">Chainage from<input name="chainage_from" placeholder="Type 1200 to get 1+200" value="' + esc(l.from) + '"></label><label style="flex:1;min-width:150px">to (leave blank for a point)<input name="chainage_to" placeholder="Type 1450 to get 1+450" value="' + esc(l.to) + '"></label>' + (first ? '' : '<button type="button" class="ghost" data-rmrow="1">Remove</button>') + '</div>'}
 function stepCtl(road, item, it){
   var b = billFor(road, item), st = stagesOf(b); it = it || {};
   if (st.length) return '<label>Step<select name="stage"><option value="">Select the step</option>' + st.map(function(n){return '<option value="' + esc(n) + '"' + (it.stage === n ? " selected" : "") + '>' + esc(n) + '</option>'}).join("") + '</select></label>';
@@ -624,8 +626,86 @@ function lineHit(road, bill, stg, lay, loc){
   });
   return best;
 }
+function fmtM(n){var km = Math.floor(n / 1000 + 1e-9), m = n - km * 1000; return km + "+" + String(Math.round(m * 10) / 10).padStart(3, "0")}
+function rngTxt(l){return l.from + (l.to ? " to " + l.to : " (point)")}
+function overlapTxt(a, b){
+  var a0 = chNum(a.from), b0 = chNum(b.from); if (a0 == null || b0 == null) return String(a.from);
+  var a1 = a.to ? chNum(a.to) : a0, b1 = b.to ? chNum(b.to) : b0; if (a1 == null) a1 = a0; if (b1 == null) b1 = b0;
+  var lo = Math.max(Math.min(a0, a1), Math.min(b0, b1)), hi = Math.min(Math.max(a0, a1), Math.max(b0, b1));
+  return lo === hi ? fmtM(lo) + " (point)" : fmtM(lo) + " to " + fmtM(hi);
+}
+function lineName(it){return it.bill_item + (it.stage ? " (" + it.stage + ")" : "") + (it.layer ? " (layer " + it.layer + ")" : "")}
+// repeats: same road, road side, bill item (and step or layer) at an overlapping chainage on an RFI that is approved or still in approval
+function formConflicts(road, side, its, locs, self_){
+  var out = [], seen = {};
+  its.forEach(function(it){
+    rfis.forEach(function(x){
+      if (x.road !== road || (side && x.road_side !== side) || x.status === "returned") return;
+      if (self_ && (x.id === self_.id || (refParts(x) && refParts(self_) && refParts(x).base === refParts(self_).base))) return;
+      if (!rfiItems(x).some(function(a){return sameLine(a, it)})) return;
+      locs.forEach(function(l){rfiLocs(x).forEach(function(m){
+        if (!locOverlap(l, m)) return;
+        var k = lineName(it) + x.id + rngTxt(l) + rngTxt(m); if (seen[k]) return; seen[k] = 1;
+        out.push("Bill item " + lineName(it) + ": you entered " + rngTxt(l) + ", but " + rngTxt(m) + " is already captured in " + rno(x) + " (" + rfiStatusText(x) + (x.imported ? ", past RFI" : "") + "). Overlap: " + overlapTxt(l, m) + ".");
+      })});
+    });
+  });
+  for (var i = 0; i < its.length; i++) for (var j = i + 1; j < its.length; j++) if (sameLine(its[i], its[j])) out.push("Bill item " + lineName(its[i]) + " is entered twice in this RFI.");
+  for (var p = 0; p < locs.length; p++) for (var q = p + 1; q < locs.length; q++) if (locOverlap(locs[p], locs[q])) out.push("Chainages " + rngTxt(locs[p]) + " and " + rngTxt(locs[q]) + " overlap each other in this RFI. Overlap: " + overlapTxt(locs[p], locs[q]) + ".");
+  return out;
+}
+// critical entries
+function validateRfi(f, self_){
+  var er = [], road = f.elements.road.value, side = f.elements.road_side.value;
+  if (!f.elements.date_submitted.value) er.push("Enter the date submitted.");
+  if (!road) er.push("Choose the road.");
+  if (!side) er.push("Choose the road side.");
+  var lr = [].slice.call(f.querySelectorAll(".locrow")), ok = [];
+  if (!lr.length) er.push("Enter at least one chainage.");
+  lr.forEach(function(d, i){
+    var a = fmtCh(d.querySelector('[name=chainage_from]').value), z = fmtCh(d.querySelector('[name=chainage_to]').value), tag = lr.length > 1 ? "Chainage " + (i + 1) + ": " : "Chainage: ";
+    if (!a) return er.push(tag + "enter the starting chainage.");
+    if (chNum(a) == null) return er.push(tag + a + " is not a valid chainage (for example 1+200).");
+    if (z && chNum(z) == null) return er.push(tag + z + " is not a valid chainage (for example 1+450).");
+    if (z && chNum(z) < chNum(a)) return er.push(tag + "the end chainage " + z + " is before the start " + a + ".");
+    ok.push(z ? {from:a, to:z} : {from:a});
+  });
+  var ir = [].slice.call(f.querySelectorAll(".itmrow")), its = [];
+  if (!ir.length) er.push("Enter at least one bill item.");
+  ir.forEach(function(d, i){
+    var bi = d.querySelector('[name=bill_item]').value.trim(), tag = ir.length > 1 ? "Bill item " + (i + 1) + ": " : "Bill item: ";
+    if (!bi) return er.push(tag + "pick or type the bill item.");
+    var b = billFor(road, bi); if (!b) return er.push(tag + bi + " is not in the BoQ for " + (road || "this road") + ".");
+    var o = {bill_item:bi}, st = d.querySelector('[name=stage]'), ly = d.querySelector('[name=layer]');
+    if (stagesOf(b).length){if (!st || !st.value) return er.push(tag + "choose the step for " + bi + "."); o.stage = st.value}
+    else if (b.layers){if (!ly || !ly.value) return er.push(tag + "choose the layer for " + bi + "."); o.layer = +ly.value}
+    its.push(o);
+  });
+  if (!f.elements.work_description.value.trim()) er.push("Enter the description of works.");
+  if (road && side && ok.length && its.length) er = er.concat(formConflicts(road, side, its, ok, self_));
+  return er;
+}
+// show each part of the form only once the one before it is complete
+function revealForm(f){
+  var road = f.elements.road.value, lr = [].slice.call(f.querySelectorAll(".locrow")), ir = [].slice.call(f.querySelectorAll(".itmrow")), c = [];
+  c[0] = !!(f.elements.date_submitted.value && road);
+  c[1] = !!f.elements.road_side.value;
+  c[2] = lr.length > 0 && lr.every(function(d){var raw = d.querySelector('[name=chainage_from]').value.replace(/\s+/g, ""); return (/\+/.test(raw) || /^\d{3,}(\.\d+)?$/.test(raw)) && chNum(fmtCh(raw)) != null});
+  c[3] = ir.length > 0 && ir.every(function(d){
+    var bi = d.querySelector('[name=bill_item]').value.trim(), b = bi ? billFor(road, bi) : null; if (!b) return false;
+    if (stagesOf(b).length) return !!(d.querySelector('[name=stage]') || {}).value;
+    if (b.layers) return !!(d.querySelector('[name=layer]') || {}).value;
+    return true;
+  });
+  c[4] = !!f.elements.work_description.value.trim();
+  var open = true;
+  [].forEach.call(f.querySelectorAll(".blk"), function(el){el.style.display = open ? "" : "none"; open = open && !!c[+el.dataset.blk]});
+  [].forEach.call(f.querySelectorAll("[data-addloc]"), function(el){el.style.display = c[2] ? "" : "none"});
+  [].forEach.call(f.querySelectorAll("[data-additm]"), function(el){el.style.display = c[3] ? "" : "none"});
+}
 function formHints(f){
-  var road = f.elements.road.value, locs = readLocs(f), its = readItems(f), sp = document.getElementById("steppanel"), dh = document.getElementById("duphint"), rh = document.getElementById("reqhint"), h = "", w = "";
+  revealForm(f);
+  var road = f.elements.road.value, side = f.elements.road_side.value, locs = readLocs(f), its = readItems(f), sp = document.getElementById("steppanel"), dh = document.getElementById("duphint"), rh = document.getElementById("reqhint"), h = "";
   if (rh) rh.textContent = reqHint(f);
   its.forEach(function(it){
     var b = billFor(road, it.bill_item), st = stagesOf(b), n = st.length || (b && b.layers) || 0;
@@ -639,28 +719,26 @@ function formHints(f){
       }
       h += '<div style="margin:6px 0"><b>' + esc(it.bill_item) + '</b> at ' + esc(l.from) + (l.to ? " to " + esc(l.to) : "") + ': <b>' + ok + ' of ' + n + '</b> ' + (st.length ? "steps" : "layers") + ' approved<br>' + parts.join("") + '</div>';
     });
-    var d = dupMatches(road, [it], locs, editing, ["approved", "pending"]);
-    d.forEach(function(x){w += '<div>' + esc(it.bill_item) + (it.stage ? " (" + esc(it.stage) + ")" : "") + (it.layer ? " (layer " + esc(it.layer) + ")" : "") + ' at this chainage is ' + (x.status === "approved" ? 'already approved as ' : 'already submitted as ' + '') + rno(x) + (x.status === "approved" ? '' : ', still in approval') + '.</div>'});
   });
   if (sp) sp.innerHTML = h ? '<b>How far each bill item is at these chainages</b>' + h : '';
-  if (dh) dh.innerHTML = w ? '<div class="err" style="background:var(--yellow);color:#1b2430">Possible repeat. ' + w + 'You can still submit, but the RFI will be marked as a repeat.</div>' : '';
+  var cf = road && side && locs.length && its.length ? formConflicts(road, side, its, locs, editing) : [];
+  if (dh) dh.innerHTML = cf.length ? '<div class="err" style="white-space:pre-line"><b>This RFI cannot be submitted: part of it is already captured.</b>\n' + cf.map(esc).join("\n") + '\nChange the chainage or the bill item, or open the RFI named above.</div>' : '';
 }
+function blk(i, inner){return '<div class="blk" data-blk="' + i + '" style="grid-column:1/-1">' + inner + '</div>'}
 function rfiForm(){
   var e = editing || {}, road = e.road || "";
   var descs = bills.map(function(b){return b.description}).filter(function(d, i, a){return a.indexOf(d) === i});
   var locs = rfiLocs(e), its = rfiItems(e);
-  return '<section><h2>' + (editing ? "Resubmit " + rno(e) + ' as a new RFI (it will be numbered ' + nextRef(e) + ')' : "Raise an RFI") + '</h2><form class="grid" data-form="rfi">' +
-    '<label>Date submitted<input type="date" name="date_submitted" required value="' + esc(e.date_submitted || iso(T)) + '"></label>' +
-    '<label>Road<select name="road" required>' + opts(ROADS, e.road) + '</select></label>' +
-    '<label>Road side (LHS, RHS or F/W)<select name="road_side" required>' + opts(SIDES, e.road_side) + '</select></label>' +
-    '<label>Description of works (pick or type)<input name="work_description" list="wd" autocomplete="off" value="' + esc(e.work_description) + '"></label><datalist id="wd">' + descs.map(function(d){return '<option value="' + esc(d) + '">'}).join("") + '</datalist>' +
-    '<label>Counts toward task (optional)<select name="task_id"><option value="">None</option>' + tasks.map(function(t){return '<option value="' + t.id + '"' + (e.task_id === t.id ? " selected" : "") + '>' + esc(t.name) + (t.chainage ? " (" + esc(t.chainage) + ")" : "") + '</option>'}).join("") + '</select></label>' +
-    '<div style="grid-column:1/-1"><b>Chainages</b> <span class="mute">One RFI can cover several chainages (one measurement sheet for all of them).</span><div id="locs">' + (locs.length ? locs : [{}]).map(function(l, i){return locRow(l, i === 0)}).join("") + '</div><button type="button" class="ghost" style="margin-top:6px" data-addloc="1">Add another chainage</button></div>' +
-    '<div style="grid-column:1/-1"><b>Bill items</b> <span class="mute">Several bill items can share this RFI and its attachments. The Surveyor enters each item\'s quantity from the measurement sheet. For items done in steps or layers, choose the step or layer being inspected.</span><div id="itms">' + (its.length ? its : [{}]).map(function(it, i){return itemRow(road, it, i === 0)}).join("") + '</div><datalist id="bi">' + billOptions(e.road) + '</datalist><button type="button" class="ghost" style="margin-top:6px" data-additm="1">Add another bill item</button></div>' +
-    '<div id="steppanel" style="grid-column:1/-1"></div><div id="duphint" style="grid-column:1/-1"></div>' +
-    '<div style="grid-column:1/-1"><b>Attachments</b> <span class="mute" id="reqhint">Pick a bill item to see which documents it needs.</span>' + (editing ? '<br><span class="mute">The attachments of ' + rno(e) + ' are carried over to the new RFI.</span>' : '') + '</div>' +
-    '<label>Measurement sheet<input type="file" name="f_measurement" multiple></label><label>Test results<input type="file" name="f_tests" multiple></label><label>Other attachments<input type="file" name="f_other" multiple></label>' +
-    '<div><button type="submit">' + (editing ? "Submit " + nextRef(e) : "Submit RFI") + '</button> ' + (editing ? '<button type="button" class="ghost" data-cancel="1">Cancel</button>' : '') + '</div></form></section>';
+  return '<section><h2>' + (editing ? "Resubmit " + rno(e) + ' as a new RFI (it will be numbered ' + nextRef(e) + ')' : "Raise an RFI") + '</h2>' + (editing ? '' : '<p class="mute">Fill in each part. The next part appears once the one before it is complete.</p>') + '<form class="grid" data-form="rfi" novalidate>' +
+    blk(0, '<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px"><label>1. Date submitted<input type="date" name="date_submitted" value="' + esc(e.date_submitted || iso(T)) + '"></label>' +
+      '<label>2. Road<select name="road">' + opts(ROADS, e.road) + '</select></label></div>') +
+    blk(1, '<label style="max-width:340px">3. Road side (LHS, RHS or F/W)<select name="road_side">' + opts(SIDES, e.road_side) + '</select></label>') +
+    blk(2, '<b>4. Chainages</b> <span class="mute">One RFI can cover several chainages (one measurement sheet for all of them).</span><div id="locs">' + (locs.length ? locs : [{}]).map(function(l, i){return locRow(l, i === 0)}).join("") + '</div><button type="button" class="ghost" style="margin-top:6px" data-addloc="1">Add another chainage</button>') +
+    blk(3, '<b>5. Bill items</b> <span class="mute">Several bill items can share this RFI and its attachments. The Surveyor enters each item\'s quantity from the measurement sheet. For items done in steps or layers, choose the step or layer being inspected.</span><div id="itms">' + (its.length ? its : [{}]).map(function(it, i){return itemRow(road, it, i === 0)}).join("") + '</div><datalist id="bi">' + billOptions(e.road) + '</datalist><button type="button" class="ghost" style="margin-top:6px" data-additm="1">Add another bill item</button><div id="steppanel"></div>') +
+    blk(4, '<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"><label>6. Description of works (pick or type)<input name="work_description" list="wd" autocomplete="off" value="' + esc(e.work_description) + '"></label><datalist id="wd">' + descs.map(function(d){return '<option value="' + esc(d) + '">'}).join("") + '</datalist>' +
+      '<label>Counts toward task (optional)<select name="task_id"><option value="">None</option>' + tasks.map(function(t){return '<option value="' + t.id + '"' + (e.task_id === t.id ? " selected" : "") + '>' + esc(t.name) + (t.chainage ? " (" + esc(t.chainage) + ")" : "") + '</option>'}).join("") + '</select></label></div>') +
+    blk(5, '<b>7. Attachments</b> <span class="mute" id="reqhint">Pick a bill item to see which documents it needs.</span>' + (editing ? '<br><span class="mute">The attachments of ' + rno(e) + ' are carried over to the new RFI.</span>' : '') + '<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:6px"><label>Measurement sheet<input type="file" name="f_measurement" multiple></label><label>Test results<input type="file" name="f_tests" multiple></label><label>Other attachments<input type="file" name="f_other" multiple></label></div>') +
+    '<div style="grid-column:1/-1"><div id="duphint"></div><div id="formerr" class="err" role="alert" style="display:none;white-space:pre-line"></div><button type="submit">' + (editing ? "Submit " + nextRef(e) : "Submit RFI") + '</button> ' + (editing ? '<button type="button" class="ghost" data-cancel="1">Cancel</button>' : '') + '</div></form></section>';
 }
 
 function rfiStatusText(r){return r.provisional && r.status !== "returned" ? (r.status === "approved" ? "approved, tests pending" : "with " + LEVEL_NAME[r.level - 1] + ", tests pending") : r.status === "pending" ? (r.awaiting ? "waiting for submitter " + (r.awaiting === "measurement" ? "measurement sheet" : "test results") : "with " + LEVEL_NAME[r.level - 1]) : r.status === "approved" ? "approved" : "returned"}
@@ -1593,6 +1671,7 @@ app.addEventListener("mouseleave", hideTip);
 app.addEventListener("click", function(e){var h = e.target.closest && e.target.closest(".hit"); if (h) showTip(h.dataset.tip, e.clientX, e.clientY); else hideTip()});
 var rfiTimer = null;
 app.addEventListener("input", function(e){
+  if (e.target.form && e.target.form.dataset && e.target.form.dataset.form === "rfi") revealForm(e.target.form);
   var t = e.target, key = t.dataset.rfiq !== undefined ? "rfiq" : t.dataset.docq !== undefined ? "docq" : t.dataset.lq !== undefined ? "lq" : t.dataset.drq !== undefined ? "drq" : "";
   if (!key) return;
   clearTimeout(rfiTimer);
@@ -1613,10 +1692,10 @@ app.addEventListener("submit", async function(e){
     if (!r.data.session){msg = "Account created. Check your email to confirm it, then sign in."; mode = "in"; draw(); return}
     msg = ""; await boot(r.data.session);
   } else if (k === "rfi"){
+    var vr = validateRfi(f, editing), fe = document.getElementById("formerr");
+    if (vr.length){fe.style.display = "block"; fe.textContent = "Please fix the following before submitting:\n- " + vr.join("\n- "); fe.scrollIntoView({block:"center"}); return}
+    fe.style.display = "none";
     var locs = readLocs(f), its = readItems(f);
-    if (!locs.length){msg = "Enter at least one chainage."; draw(); return}
-    var dd = dupMatches(v.road, its, locs, editing, ["approved"]);
-    if (dd.length && !confirm("The same bill item at an overlapping chainage is already approved as " + dd.map(rno).join(", ") + ". Submit anyway? It will be marked as a repeat.")) return;
     var row = {date_submitted:v.date_submitted, road:v.road, road_side:v.road_side, chainage_from:locs[0].from, chainage_to:locs[0].to || null, locations:locs, items:its,
       bill_item:its.length ? its[0].bill_item : null, work_description:(v.work_description || "").trim() || null, task_id:v.task_id || null};
     if (editing) row.resubmission_of = editing.id;
