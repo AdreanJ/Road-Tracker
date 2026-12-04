@@ -67,7 +67,7 @@ var LEVEL_ROLE = ["inspector", "surveyor", "material_engineer", "resident_engine
 var LEVEL_NAME = ["Inspector of Works", "Surveyor", "Material Engineer", "Resident Engineer"];
 var ROLES = ["pending", "viewer", "contributor", "inspector", "surveyor", "material_engineer", "resident_engineer", "editor", "admin"];
 var DAY = 864e5;
-var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], stages = {}, letters = [], lreads = {}, drawings = [], revs = [], docQ = "", docPage = 1, lQ = "", lFilter = "", lPage = 1, replyTo = "", drQ = "", drLimit = 30, rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
+var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, hform = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], stages = {}, letters = [], lreads = {}, drawings = [], revs = [], docQ = "", docPage = 1, lQ = "", lFilter = "", lPage = 1, replyTo = "", drQ = "", drLimit = 30, rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
 var T = (function(){var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()})();
 
 function isRole(){var a = [].slice.call(arguments); return !!me && a.indexOf(me.role) > -1}
@@ -1411,8 +1411,65 @@ async function applyQty(){
   if (r.error){qimp.err = r.error.message; draw(); return}
   var n = r.data.matched; qimp = null; await loadAll(); draw(); alert(n + " quantities saved.");
 }
+function hfBlank(){return {ref:"", date:"", by:"", road:ROADS[0], side:"", desc:"", status:"approved", lv:[["",""],["",""],["",""],["",""]], rl:"", rd:"", rb:"", rc:"", qty:"", rem:"", locs:[["",""]], items:[["","",""]]}}
+function hfRead(){
+  if (!hform || !document.getElementById("hf-ref")) return;
+  function v(id){var e = document.getElementById(id); return e ? e.value : ""}
+  var f = hform;
+  f.ref = v("hf-ref"); f.date = v("hf-date"); f.by = v("hf-by"); f.road = v("hf-road"); f.side = v("hf-side"); f.desc = v("hf-desc"); f.status = v("hf-status");
+  for (var i = 0; i < 4; i++) f.lv[i] = [v("hf-ld" + i), v("hf-ln" + i)];
+  f.rl = v("hf-rl"); f.rd = v("hf-rd"); f.rb = v("hf-rb"); f.rc = v("hf-rc"); f.rem = v("hf-rem");
+  f.locs = f.locs.map(function(_, k){return [v("hf-cf" + k), v("hf-ct" + k)]});
+  f.items = f.items.map(function(_, k){return [v("hf-bi" + k), v("hf-q" + k), v("hf-u" + k)]});
+}
+function hfBuild(){
+  var f = hform, rows = [HCOLS.slice()], names = ["Inspector", "Surveyor", "Material Engineer", "Resident Engineer"];
+  var locs = f.locs.filter(function(l){return l[0].trim()}), items = f.items.filter(function(i){return i[0].trim()});
+  var n = Math.max(locs.length, items.length, 1);
+  for (var k = 0; k < n; k++){
+    var l = locs[k] || ["", ""], it = items[k] || ["", "", ""], r = [f.ref, f.date, f.by, f.road, f.side, l[0], l[1], it[0], f.desc];
+    for (var i = 0; i < 4; i++){r.push(f.lv[i][0]); r.push(f.lv[i][1])}
+    r.push(f.status === "returned" ? "Returned" : f.status === "approved" ? "Approved" : "Pending", f.rl, f.rd, f.rb, f.rc, it[1], it[2], f.rem);
+    rows.push(r);
+  }
+  return rows;
+}
+function hfOpt(list, cur, blank){return (blank ? '<option value="">' + blank + '</option>' : '') + list.map(function(x){return '<option' + (x[0] === cur ? " selected" : "") + ' value="' + esc(x[0]) + '">' + esc(x[1]) + '</option>'}).join("")}
+function hfView(){
+  if (!hform) return '<p><button data-hfopen="1">Type in a past RFI</button></p>';
+  var f = hform, names = ["Inspector", "Surveyor", "Material Engineer", "Resident Engineer"], d = new Date().toISOString().slice(0, 10);
+  var h = '<div style="margin:10px 0;padding:12px;border:1px solid #cbd5e1;border-radius:8px"><h3 style="margin-top:0">Type in a past RFI</h3><p class="mute">Fill in what you know. Dates can be typed as 2026-03-15 or 15/03/2026. Only the RFI number, road and a date are really needed; the rest can be added later by deleting and re-entering. Nothing is saved until you press Check, review the preview, and press Import.</p>';
+  h += '<div class="grid"><label>RFI number<input id="hf-ref" value="' + esc(f.ref) + '" placeholder="e.g. RFI-045"></label><label>Date submitted<input id="hf-date" value="' + esc(f.date) + '" placeholder="2026-03-15"></label><label>Raised by (name)<input id="hf-by" value="' + esc(f.by) + '"></label></div>';
+  h += '<div class="grid"><label>Road<select id="hf-road">' + hfOpt(ROADS.map(function(x){return [x, x]}), f.road) + '</select></label><label>Road side<select id="hf-side">' + hfOpt(SIDES.map(function(x){return [x, x]}), f.side, "Not recorded") + '</select></label></div>';
+  h += '<p><b>Chainages</b></p>' + f.locs.map(function(l, k){return '<div class="grid"><label>From<input id="hf-cf' + k + '" value="' + esc(l[0]) + '" placeholder="1+200"></label><label>To (blank for a point)<input id="hf-ct' + k + '" value="' + esc(l[1]) + '" placeholder="1+350"></label>' + (f.locs.length > 1 ? '<button class="ghost" data-hfdelloc="' + k + '">Remove</button>' : "") + '</div>'}).join("") + '<p><button class="ghost" data-hfaddloc="1">+ Add a chainage</button></p>';
+  h += '<p><b>Bill items</b> <span class="mute">(quantity is the approved quantity for that item)</span></p>' + f.items.map(function(it, k){return '<div class="grid"><label>Bill item<input id="hf-bi' + k + '" value="' + esc(it[0]) + '" placeholder="e.g. 22.17(a)(i)"></label><label>Approved quantity<input id="hf-q' + k + '" value="' + esc(it[1]) + '"></label><label>Unit<input id="hf-u' + k + '" value="' + esc(it[2]) + '" placeholder="m3"></label>' + (f.items.length > 1 ? '<button class="ghost" data-hfdelitem="' + k + '">Remove</button>' : "") + '</div>'}).join("") + '<p><button class="ghost" data-hfadditem="1">+ Add a bill item</button></p>';
+  h += '<label style="display:block">Description of works<textarea id="hf-desc" rows="2" style="width:100%">' + esc(f.desc) + '</textarea></label>';
+  h += '<p><b>Approvals</b> <span class="mute">(leave a level blank if it never approved)</span></p>' + names.map(function(n, i){return '<div class="grid"><label>' + n + ' date<input id="hf-ld' + i + '" value="' + esc(f.lv[i][0]) + '" placeholder="2026-03-16"></label><label>' + n + ' name<input id="hf-ln' + i + '" value="' + esc(f.lv[i][1]) + '"></label></div>'}).join("");
+  h += '<div class="grid"><label>Status<select id="hf-status">' + hfOpt([["approved", "Approved"], ["returned", "Returned (rejected)"], ["pending", "Still in approval"]], f.status) + '</select></label></div>';
+  if (f.status === "returned") h += '<p><b>Rejection</b></p><div class="grid"><label>Rejected at<select id="hf-rl">' + hfOpt(names.map(function(n){return [n, n]}), f.rl, "Not recorded") + '</select></label><label>Rejection date<input id="hf-rd" value="' + esc(f.rd) + '"></label><label>Rejected by<input id="hf-rb" value="' + esc(f.rb) + '"></label></div><label style="display:block">Rejection comment<textarea id="hf-rc" rows="2" style="width:100%">' + esc(f.rc) + '</textarea></label>';
+  h += '<label style="display:block">Remarks<textarea id="hf-rem" rows="2" style="width:100%">' + esc(f.rem) + '</textarea></label>';
+  return h + '<p style="margin-top:10px"><button data-hfcheck="1">Check and preview</button> <button class="ghost" data-hfclose="1">Close form</button></p></div>';
+}
+function hfCheck(){
+  hfRead();
+  var r = parseHist(hfBuild());
+  if (r.rows.length && !hform.ref.trim()) r.rows[0].errs.push("type the RFI number");
+  var f = hform; if (f.status === "returned" && !f.rd.trim() && !f.rc.trim()) r.rows.forEach(function(x){x.warn.push("rejected but no rejection date or comment")});
+  himp = Object.assign({file:"typed-in RFI " + (hform.ref || "")}, r); draw();
+}
+function hfDelList(){
+  var l = rfis.filter(function(r){return r.imported}); if (!l.length || !hform) return "";
+  return '<details style="margin:8px 0"><summary>Delete a wrongly entered past RFI (' + l.length + ' imported)</summary><table><tr><th>RFI</th><th>Date</th><th>Status</th><th></th></tr>' + l.map(function(r){return '<tr><td>' + esc(r.ref_no || r.id) + '</td><td>' + esc(r.date_submitted || "") + '</td><td>' + esc(r.status) + '</td><td><button class="ghost" data-hfdel="' + esc(r.id) + '">Delete</button></td></tr>'}).join("") + '</table></details>';
+}
+async function hfDelete(id){
+  var r = rfis.filter(function(x){return String(x.id) === String(id)})[0]; if (!r || !r.imported) return;
+  if (!confirm("Delete imported RFI " + (r.ref_no || "") + "? Its attached files and approvals go with it. This cannot be undone.")) return;
+  var d = await sb.from("rfis").delete().eq("id", r.id);
+  if (d.error){msg = d.error.message; draw(); return}
+  await loadAll(); draw();
+}
 function histView(){
-  var h = '<section><h2>Import past RFIs (admin only)</h2><p class="mute">Load RFIs that were handled before this system, keeping their original numbers and approval and rejection dates. Use the template columns, save as <b>CSV UTF-8</b>, and choose the file. You will see a preview before anything is saved. Records without a Material Engineer date, a rejection or a Status are loaded as still in approval.</p>' +
+  var h = '<section><h2>Import past RFIs (admin only)</h2>' + hfView() + hfDelList() + '<p class="mute">Load RFIs that were handled before this system, keeping their original numbers and approval and rejection dates. Use the template columns, save as <b>CSV UTF-8</b>, and choose the file. You will see a preview before anything is saved. Records without a Material Engineer date, a rejection or a Status are loaded as still in approval.</p>' +
     '<p><button class="ghost" data-histtpl="1">Download the CSV template</button> <button class="ghost" data-histexport="1">Export the past RFIs already imported</button></p><input type="file" id="histfile" accept=".csv,text/csv">';
   if (!himp) return h + '</section>';
   var errN = 0, warnN = 0, c = {};
@@ -1431,7 +1488,7 @@ async function applyHist(){
     chainage_to:r.chainage_to, bill_item:r.bill_item, work_description:r.work_description, levels:r.levels, status:r.status_in, rej:r.rej, approved_qty:r.approved_qty, approved_unit:r.approved_unit, remarks:r.remarks, items:(r.itms || []).map(function(i){return {bill_item:i.bill_item, qty:i.qty, unit:i.unit || null}}), locations:r.locs || []}});
   var r = await sb.rpc("import_historic_rfis", {p:payload});
   if (r.error){msg = r.error.message; draw(); return}
-  var n = r.data; himp = null; msg = ""; await loadAll(); draw(); alert(n + " past RFIs imported.");
+  var n = r.data; himp = null; hform = null; msg = ""; await loadAll(); draw(); alert(n + " past RFIs imported.");
 }
 function apprView(){
   var ok = rfis.filter(function(r){return r.status === "approved"}).sort(function(a, b){return (b.date_submitted ? ms(b.date_submitted) : 0) - (a.date_submitted ? ms(a.date_submitted) : 0)});
@@ -1805,6 +1862,14 @@ app.addEventListener("click", function(e){
   else if (b.dataset.qtycancel){qimp = null; draw()}
   else if (b.dataset.histapply){b.disabled = true; applyHist()}
   else if (b.dataset.histcancel){himp = null; draw()}
+  else if (b.dataset.hfopen){hform = hfBlank(); draw()}
+  else if (b.dataset.hfclose){hform = null; himp = null; draw()}
+  else if (b.dataset.hfaddloc){hfRead(); hform.locs.push(["", ""]); draw()}
+  else if (b.dataset.hfdelloc){hfRead(); hform.locs.splice(+b.dataset.hfdelloc, 1); draw()}
+  else if (b.dataset.hfadditem){hfRead(); hform.items.push(["", "", ""]); draw()}
+  else if (b.dataset.hfdelitem){hfRead(); hform.items.splice(+b.dataset.hfdelitem, 1); draw()}
+  else if (b.dataset.hfcheck){hfCheck()}
+  else if (b.dataset.hfdel){hfDelete(b.dataset.hfdel)}
   else if (b.dataset.applyimp){b.disabled = true; applyImport()}
   else if (b.dataset.cancelimp){imp = null; draw()}
   else if (b.dataset.openseries){boqSeries = b.dataset.openseries; draw(); window.scrollTo(0, 0)}
@@ -1817,6 +1882,7 @@ app.addEventListener("change", function(e){
   if (t.dataset.role) run(sb.from("profiles").update({role: t.value}).eq("id", t.dataset.role));
   if (t.id === "boqfile" && t.files[0]) readBoq(t.files[0]);
   if (t.id === "histfile" && t.files[0]) readHist(t.files[0]);
+  if (t.id === "hf-status"){hfRead(); draw()}
   if (t.id === "qtyfile" && t.files[0]) readQty(t.files[0]);
   if (t.id === "plfile" && t.files[0]) readPlan(t.files[0]);
   if (t.dataset.map !== undefined){imp.map[t.dataset.map] = t.value; draw()}
