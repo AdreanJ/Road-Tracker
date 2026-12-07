@@ -1565,8 +1565,10 @@ async function hfDelete(id){
   var nm_ = r.ref_no || ("RFI " + r.rfi_no);
   if (!confirm("Delete " + nm_ + "?\n\nIts approvals, comments and attached files are removed, and any approved quantity is taken back out of the BoQ progress. The RFI number becomes free so you can enter it again later. A record of the deletion is kept.")) return;
   var why = prompt("Reason for deleting (optional, kept in the log):", "") || "";
+  var fl = await sb.from("rfi_files").select("path").eq("rfi_id", r.id), paths = (fl.data || []).map(function(x){return x.path});
   var d = await sb.rpc("admin_delete_rfi", {p_id:r.id, p_reason:why});
-  if (d.error){msg = d.error.message; draw(); return}
+  if (d.error){msg = "Could not delete: " + d.error.message + (/function|schema cache|does not exist/i.test(d.error.message) ? " (run update_17_admin_delete_rfis.sql in Supabase first)" : ""); draw(); window.scrollTo(0, 0); alert(msg); return}
+  if (paths.length) try{await sb.storage.from("rfi-files").remove(paths)}catch(e){}
   if (aed && String(aed.id) === String(r.id)) aed = null;
   msg = ""; await loadAll(); draw();
 }
