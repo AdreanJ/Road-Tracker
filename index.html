@@ -74,7 +74,7 @@ var LEVEL_ROLE = ["inspector", "surveyor", "material_engineer", "resident_engine
 var LEVEL_NAME = ["Inspector of Works", "Surveyor", "Laboratory Technician", "Resident Engineer"];
 var ROLES = ["pending", "viewer", "contributor", "inspector", "surveyor", "material_engineer", "resident_engineer", "editor", "admin"];
 var DAY = 864e5;
-var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, hform = null, aed = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], stages = {}, letters = [], lreads = {}, drawings = [], revs = [], docQ = "", docPage = 1, lQ = "", lFilter = "", lPage = 1, replyTo = "", drQ = "", drLimit = 30, rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
+var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, hform = null, aed = null, limp = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], stages = {}, letters = [], lreads = {}, drawings = [], revs = [], docQ = "", docPage = 1, lQ = "", lFilter = "", lPage = 1, replyTo = "", drQ = "", drLimit = 30, rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
 var T = (function(){var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()})();
 
 function isRole(){var a = [].slice.call(arguments); return !!me && a.indexOf(me.role) > -1}
@@ -1123,7 +1123,7 @@ function docsView(kind){
 }
 // ===== Communications =====
 function mineLetter(l){return !!me && !!me.party && (l.to_parties || []).indexOf(me.party) > -1}
-function newLetters(){return member() ? letters.filter(function(l){return mineLetter(l) && !lreads[l.id] && l.posted_by !== me.id}) : []}
+function newLetters(){return member() ? letters.filter(function(l){return !l.imported && mineLetter(l) && !lreads[l.id] && l.posted_by !== me.id}) : []}
 async function markRead(ids){
   ids.forEach(function(i){lreads[i] = 1});
   var r = await sb.from("letter_reads").upsert(ids.map(function(i){return {letter_id:i, user_id:me.id}}), {onConflict:"user_id,letter_id", ignoreDuplicates:true});
@@ -1131,13 +1131,112 @@ async function markRead(ids){
   draw();
 }
 function letterCard(l, depth, byId){
-  var par = l.in_reply_to ? byId[l.in_reply_to] : null, isNew = mineLetter(l) && !lreads[l.id] && l.posted_by !== me.id;
+  var par = l.in_reply_to ? byId[l.in_reply_to] : null, isNew = !l.imported && mineLetter(l) && !lreads[l.id] && l.posted_by !== me.id;
   return '<div style="margin-left:' + Math.min(depth, 4) * 22 + 'px;border:1px solid ' + (isNew ? "var(--yellow)" : "var(--line)") + ';border-left:4px solid ' + (isNew ? "var(--yellow)" : "var(--steel)") + ';border-radius:4px;padding:10px;margin-top:8px">' +
     '<div><b>' + esc(l.from_party) + ': ' + esc(l.ref_no) + '</b> ' + (isNew ? '<span class="tag t-behind">New for you</span> ' : '') + '<span class="mute">' + fd(l.letter_date) + '</span></div>' +
     '<div>' + esc(l.subject) + '</div><div class="rfi-meta">To: ' + (esc((l.to_parties || []).join(", ")) || "not stated") + (par ? ' &nbsp;|&nbsp; In reply to <b>' + esc(par.ref_no) + '</b> (' + esc(par.from_party) + ')' : '') + ' &nbsp;|&nbsp; Recorded by ' + esc(nm(l.posted_by)) + '</div>' +
-    (l.notes ? '<div class="rfi-meta">' + esc(l.notes) + '</div>' : '') +
+    (l.notes ? '<div class="rfi-meta" style="white-space:pre-line">' + esc(l.notes) + '</div>' : '') + (!par && l.reply_ref ? '<div class="rfi-meta">Refers to: ' + esc(l.reply_ref) + '</div>' : '') +
     '<div style="margin-top:6px">' + (l.path ? '<a href="#" data-pfile="' + esc(l.path) + '" data-letter="' + l.id + '">Open letter (' + esc(l.file_name) + ')</a>' : '<span class="mute">No letter file attached.</span>' + ((me && (l.posted_by === me.id || isRole("admin"))) ? ' <input type="file" data-lfor="' + l.id + '"> <button class="ghost" data-lattach="' + l.id + '">Attach letter</button>' : '')) +
     (canRaise() || isRole("resident_engineer") ? ' <button class="ghost" data-reply="' + l.id + '">Reply</button>' : '') + (isNew ? ' <button class="ghost" data-lread="' + l.id + '">Mark as read</button>' : '') + (isRole("admin") ? ' <button class="ghost" data-ldel="' + l.id + '">Delete</button>' : '') + '</div></div>';
+}
+
+// ===== Import past letters =====
+var LCFG = {from:"Contractor", to:["Supervising consultant"]};
+function loadXlsx(){
+  if (window.XLSX) return Promise.resolve();
+  return new Promise(function(ok, no){var sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; sc.onload = ok; sc.onerror = function(){no(new Error("Could not load the spreadsheet reader. Check the internet connection."))}; document.head.appendChild(sc)});
+}
+function lcell(x){return x == null ? "" : String(x).replace(/\s+/g, " ").trim()}
+function ldate(x){
+  if (x instanceof Date && !isNaN(x)){var d = new Date(x.getTime() + 12 * 3600e3); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2)}
+  var t = lcell(x); return t ? pdate(t) : "";
+}
+function parseLetters(grid, cfg){
+  var hr = -1, c = {};
+  for (var i = 0; i < Math.min(grid.length, 12) && hr < 0; i++){
+    var hs = (grid[i] || []).map(function(x){return lcell(x).toLowerCase()});
+    if (hs.some(function(h){return /^ref/.test(h)}) && hs.some(function(h){return /subject/.test(h)})){
+      hr = i; c.date = hs.findIndex(function(h){return /date/.test(h)}); c.ref = hs.findIndex(function(h){return /^ref/.test(h)}); c.subj = hs.findIndex(function(h){return /subject/.test(h)});
+      c.cont = hs.findIndex(function(h){return /content|summary|description|notes|remark/.test(h)});
+      c.rep = hs.findIndex(function(h){return /repl|respon|relat|refers/.test(h)});
+      if (c.rep < 0){for (var k = c.subj + 1; k < (c.cont < 0 ? hs.length : c.cont); k++) if (!hs[k]) {c.rep = k; break}}
+    }
+  }
+  if (hr < 0) return {error:"I could not find the heading row. The file needs columns named Date, Ref, Subject and Contents."};
+  var L = [], last = null;
+  for (var r = hr + 1; r < grid.length; r++){
+    var row = grid[r] || [], dv = c.date >= 0 ? row[c.date] : "", ref = lcell(row[c.ref]), sj = lcell(row[c.subj]), rp = c.rep >= 0 ? lcell(row[c.rep]) : "", ct = c.cont >= 0 ? lcell(row[c.cont]) : "", d = ldate(dv), hasD = lcell(dv) !== "";
+    if (!hasD && !ref && !sj && !rp && !ct) continue;
+    if (hasD || ref){
+      var o = {row:r + 1, date:d, dateBad:hasD && !d, ref:ref, subj:[sj].filter(Boolean), reply:rp, lines:[ct].filter(Boolean), warn:[]};
+      if (!hasD && last){o.date = last.date; o.warn.push("no date of its own, date taken from the letter above")}
+      if (!sj && last && ref){o.subj = [last.subj[0] || ""]; o.warn.push("no subject of its own, subject copied from the letter above")}
+      L.push(o); last = o;
+    } else if (last){
+      if (sj) last.subj.push(sj); if (ct) last.lines.push(ct); if (rp) last.reply = (last.reply ? last.reply + " " : "") + rp;
+    }
+  }
+  var have = {}; letters.forEach(function(l){have[l.from_party + "|" + nk(l.ref_no)] = 1});
+  var seen = {}, ok = [], skip = [];
+  L.forEach(function(o){
+    var subject = o.subj.join(" / "), why = "";
+    if (!o.ref) why = "no reference number (record it with the form above)";
+    else if (o.dateBad) why = "the date could not be read";
+    else if (!o.date) why = "no date";
+    else if (have[cfg.from + "|" + nk(o.ref)]) why = "already recorded";
+    else if (seen[nk(o.ref)]) why = "the same reference appears twice in the file";
+    if (why){skip.push({row:o.row, ref:o.ref, subject:subject, why:why}); return}
+    seen[nk(o.ref)] = 1;
+    ok.push({row:o.row, from_party:cfg.from, to_parties:cfg.to.slice(), ref_no:o.ref, letter_date:o.date, subject:subject || "(no subject)", notes:o.lines.join("\n") || null, reply_ref:o.reply || null, imported:true, warn:o.warn});
+  });
+  return {ok:ok, skip:skip, cfg:{from:cfg.from, to:cfg.to.slice()}};
+}
+async function readLetters(f){
+  try{
+    msg = "Reading " + f.name + "..."; draw();
+    await loadXlsx();
+    var wb = XLSX.read(await f.arrayBuffer(), {type:"array", cellDates:true}), ws = wb.Sheets[wb.SheetNames[0]];
+    var grid = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, cellDates:true, defval:""});
+    var r = parseLetters(grid, LCFG); msg = r.error || "";
+    limp = r.error ? null : Object.assign({file:f.name, sheet:wb.SheetNames[0]}, r);
+  } catch(e){msg = "Could not read the file: " + (e.message || e); limp = null}
+  draw();
+}
+function replyKeyHit(){return 1}
+async function relinkReplies(){
+  var byRef = {}, byId = {}; letters.forEach(function(l){byId[l.id] = l; (byRef[nk(l.ref_no)] = byRef[nk(l.ref_no)] || []).push(l)});
+  var n = 0;
+  for (var i = 0; i < letters.length; i++){
+    var l = letters[i]; if (l.in_reply_to || !l.reply_ref) continue;
+    var cands = (byRef[nk(l.reply_ref)] || []).filter(function(t){return t.id !== l.id}); if (cands.length !== 1) continue;
+    var t = cands[0], cur = t, loop = false, guard = 0;
+    while (cur && cur.in_reply_to && guard++ < 50){if (cur.in_reply_to === l.id){loop = true; break} cur = byId[cur.in_reply_to]}
+    if (loop) continue;
+    var u = await sb.from("letters").update({in_reply_to:t.id}).eq("id", l.id);
+    if (!u.error){l.in_reply_to = t.id; n++}
+  }
+  return n;
+}
+async function applyLetters(){
+  var rows = limp.ok.map(function(o){return {from_party:o.from_party, to_parties:o.to_parties, ref_no:o.ref_no, letter_date:o.letter_date, subject:o.subject, notes:o.notes, reply_ref:o.reply_ref, imported:true}});
+  for (var i = 0; i < rows.length; i += 100){
+    var r = await sb.from("letters").insert(rows.slice(i, i + 100));
+    if (r.error){msg = "Import stopped after " + i + " letters: " + r.error.message + (/imported|reply_ref/.test(r.error.message) ? " (run update_18_import_letters.sql in Supabase first)" : ""); draw(); window.scrollTo(0, 0); await loadAll(); draw(); return}
+  }
+  var n = rows.length; limp = null; await loadAll(); var linked = await relinkReplies(); await loadAll();
+  msg = ""; draw(); alert(n + " letters imported. " + linked + " were linked to the letters they answer. You can attach the letter files later from each letter.");
+}
+function limpView(){
+  if (me.role !== "admin") return "";
+  var h = '<section><h2>Import past letters (admin only)</h2><p class="mute">Load an earlier register of letters from an Excel or CSV file with the columns Date, Ref, Subject and Contents. A column with no heading between Subject and Contents is read as the letter this one refers to or replies to. Lines under a letter with no date or reference are added to that letter. The attachments can be added later, letter by letter. Imported letters do not send "new letter" notices.</p>';
+  if (!limp){
+    h += '<div class="grid"><label>These letters were written by<select data-lcfg="from">' + PARTY_LIST.map(function(q){return '<option' + (q === LCFG.from ? " selected" : "") + '>' + q + '</option>'}).join("") + '</select></label><div><b>and addressed to</b><br>' + PARTY_LIST.map(function(q){return '<label style="display:inline-flex;gap:6px;align-items:center;margin-right:12px"><input type="checkbox" data-lcfgto="' + esc(q) + '"' + (LCFG.to.indexOf(q) > -1 ? " checked" : "") + '>' + q + '</label>'}).join("") + '</div><label>Register file (.xlsx or .csv)<input type="file" id="lfile" accept=".xlsx,.xls,.csv"></label></div><p><button class="ghost" data-lrelink="1">Link replies to the letters they answer</button> <span class="mute">Use this after importing both sides of the correspondence.</span></p></section>';
+    return h;
+  }
+  h += '<p><b>' + esc(limp.file) + '</b> (' + esc(limp.sheet) + '): <b>' + limp.ok.length + '</b> letters from <b>' + esc(limp.cfg.from) + '</b> to ' + esc(limp.cfg.to.join(", ") || "nobody stated") + ' will be imported' + (limp.skip.length ? ', <b>' + limp.skip.length + '</b> are left out' : '') + '.</p>';
+  h += '<div class="scroll" style="max-height:420px;overflow:auto"><table style="min-width:640px"><thead><tr><th>Row</th><th>Reference</th><th>Date</th><th>Subject</th><th>Refers to</th><th>Check</th></tr></thead><tbody>' + limp.ok.map(function(o){return '<tr><td>' + o.row + '</td><td>' + esc(o.ref_no) + '</td><td style="white-space:nowrap">' + fd(o.letter_date) + '</td><td>' + esc(o.subject.slice(0, 90)) + '</td><td>' + esc((o.reply_ref || "").slice(0, 40)) + '</td><td>' + (o.warn.length ? '<span class="tag t-wait">' + esc(o.warn.join("; ")) + '</span>' : 'OK') + '</td></tr>'}).join("") + '</tbody></table></div>';
+  if (limp.skip.length) h += '<details open style="margin-top:8px"><summary><b>Left out (' + limp.skip.length + ')</b></summary><table><thead><tr><th>Row</th><th>Reference</th><th>Subject</th><th>Why</th></tr></thead><tbody>' + limp.skip.map(function(o){return '<tr><td>' + o.row + '</td><td>' + esc(o.ref) + '</td><td>' + esc(o.subject.slice(0, 90)) + '</td><td>' + esc(o.why) + '</td></tr>'}).join("") + '</tbody></table></details>';
+  return h + '<p style="margin-top:10px">' + (limp.ok.length ? '<button data-limpgo="1">Import ' + limp.ok.length + ' letters</button> ' : '') + '<button class="ghost" data-limpcancel="1">Cancel</button></p></section>';
 }
 function commView(){
   var byId = {}; letters.forEach(function(l){byId[l.id] = l});
@@ -1151,7 +1250,7 @@ function commView(){
     var th = inThread(r);
     if (toks.length && !th.some(match)) return false;
     if (lFilter === "mine" && !th.some(mineLetter)) return false;
-    if (lFilter === "new" && !th.some(function(l){return mineLetter(l) && !lreads[l.id] && l.posted_by !== me.id})) return false;
+    if (lFilter === "new" && !th.some(function(l){return !l.imported && mineLetter(l) && !lreads[l.id] && l.posted_by !== me.id})) return false;
     return true;
   }).sort(function(a, b){var la = Math.max.apply(null, inThread(a).map(function(x){return ms(x.letter_date)})), lb = Math.max.apply(null, inThread(b).map(function(x){return ms(x.letter_date)})); return lb - la});
   var pages = Math.max(1, Math.ceil(roots.length / 15)); if (lPage > pages) lPage = pages;
@@ -1160,6 +1259,7 @@ function commView(){
   var h = '<section><h2>Communications</h2><p class="mute">Formal letters between the parties. Each party keeps its own reference number, so a letter is recorded under the party that sent it, and a reply is linked to the letter it answers.' +
     (me.party ? ' You are signed in as part of <b>' + esc(me.party) + '</b>: letters addressed to your party are marked <b>New</b> until you open them.' : ' The administrator has not set which party you belong to, so you will not get "new letter" notices yet.') + '</p>' +
     (nl ? '<p><span class="tag t-behind">' + nl + ' new for you</span> <button class="ghost" data-lreadall="1">Mark all as read</button></p>' : '') + '</section>';
+  h += limpView();
   if (canRaise() || isRole("resident_engineer")){
     var rp = replyTo ? byId[replyTo] : null;
     h += '<section><h2>' + (rp ? 'Record a reply to ' + esc(rp.ref_no) : 'Record a letter') + '</h2><form class="grid" data-form="letter">' +
@@ -2021,6 +2121,9 @@ app.addEventListener("click", function(e){
     if (confirm("Apply to " + ids.length + " items in this series?")) run(sb.from("bill_items").update(upd2).in("id", ids));
   }
   else if (b.dataset.rfipage){rfiPage += +b.dataset.rfipage; draw(); var rg = app.querySelector('[data-rfiq]'); if (rg) rg.scrollIntoView()}
+  else if (b.dataset.limpcancel){limp = null; msg = ""; draw()}
+  else if (b.dataset.limpgo){b.disabled = true; applyLetters()}
+  else if (b.dataset.lrelink){b.disabled = true; relinkReplies().then(async function(n){await loadAll(); draw(); alert(n + " letters linked to the letter they answer.")})}
   else if (b.dataset.chartprint){printCharts(b.dataset.chartprint, b)}
   else if (b.dataset.chartpng){chartPng(b).catch(function(x){msg = "Could not make the image: " + (x.message || x); draw()})}
   else if (b.dataset.itmode){itMode = b.dataset.itmode; draw()}
@@ -2064,6 +2167,9 @@ app.addEventListener("change", function(e){
   if (t.id === "boqfile" && t.files[0]) readBoq(t.files[0]);
   if (t.id === "histfile" && t.files[0]) readHist(t.files[0]);
   if (t.id === "hf-status"){hfRead(); draw()}
+  if (t.dataset.lcfg === "from"){LCFG.from = t.value}
+  if (t.dataset.lcfgto){LCFG.to = LCFG.to.filter(function(x){return x !== t.dataset.lcfgto}); if (t.checked) LCFG.to.push(t.dataset.lcfgto)}
+  if (t.id === "lfile" && t.files[0]) readLetters(t.files[0]);
   if (t.id === "qtyfile" && t.files[0]) readQty(t.files[0]);
   if (t.id === "plfile" && t.files[0]) readPlan(t.files[0]);
   if (t.dataset.map !== undefined){imp.map[t.dataset.map] = t.value; draw()}
