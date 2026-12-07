@@ -17,6 +17,13 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;fl
 nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
 nav button{background:var(--surface);border:1px solid var(--line);color:var(--ink)}
 nav button.on{background:var(--yellow);border-color:var(--yellow);color:#1b2430}
+@media (min-width:760px){
+  main{max-width:1360px;display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:18px;row-gap:0;align-items:start}
+  main>*{grid-column:2}
+  main>header{grid-column:1/-1}
+  main>nav{grid-column:1;grid-row:2/span 200;flex-direction:column;flex-wrap:nowrap;position:sticky;top:10px;align-self:start;max-height:calc(100vh - 20px);overflow-y:auto;margin-bottom:0}
+  main>nav button{text-align:left;width:100%;border-radius:6px}
+}
 section{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px;margin-bottom:16px}
 form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end}
 label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px}
@@ -505,6 +512,23 @@ function stepsMatrix(){
     '<label>Bill item<select data-it="item">' + sl.map(function(b){return '<option value="' + b.id + '"' + (b.id === cur.id ? " selected" : "") + '>' + esc(b.item_no) + ' (' + esc(b.road === BOTH ? "Both roads" : b.road.replace(/^Road (\d).*/, "Road $1")) + ') ' + esc(b.description.slice(0, 50)) + '</option>'}).join("") + '</select></label>' +
     '<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Road</th><th>Chainage</th><th>Progress</th>' + names.map(function(x){return '<th>' + esc(x) + '</th>'}).join("") + '</tr></thead><tbody>' + (body || '<tr><td colspan="' + (3 + n) + '" class="mute">No RFIs for this item yet.</td></tr>') + '</tbody></table></div></section>';
 }
+function seriesProg(items, D, months){
+  var rows = [], anyW = false;
+  items.forEach(function(b){var o = D.d[b.id], c = itCum(o, months), base = b.qty > 0 ? b.qty : o.pt; if (!base) return; var w = rates[b.id] > 0 ? base * rates[b.id] : 0; if (w > 0) anyW = true; rows.push({w:w, cp:c.cp.map(function(v){return v / base * 100}), ca:c.ca.map(function(v){return v / base * 100}), o:o})});
+  var use = anyW ? rows.filter(function(r){return r.w > 0}) : rows, tw = 0; use.forEach(function(r){tw += anyW ? r.w : 1});
+  if (!use.length || !tw) return null;
+  function comb(k){return months.map(function(_, j){var t = 0; use.forEach(function(r){t += (anyW ? r.w : 1) * r[k][j]}); return Math.min(t / tw, 100)})}
+  return {cp:comb("cp"), ca:comb("ca"), n:rows.length, used:use.length, weighted:anyW, plan:use.some(function(r){return r.o.pt > 0})};
+}
+function seriesBlock(k, items, D, months, cx, withButtons){
+  var sp = seriesProg(items, D, months); if (!sp) return "";
+  var li = lastDone(months), a_ = li >= 0 ? sp.ca[li] : 0, p_ = li >= 0 ? sp.cp[li] : 0;
+  return '<div style="border:1px solid var(--line);border-radius:4px;padding:10px"><b>' + esc(k) + '</b> <span class="mute">' + items.length + ' items</span>' +
+    lineSvg(months, sp.cp, sp.ca, cx, sp.plan, {w:420, h:230, ymax:100, base:100, unit:"%", ref:100, ytitle:"Progress of the series (%)", fmt:function(v){return Math.round(v) + "%"}, label:"Cumulative progress of " + k}) +
+    '<div style="font-size:13px">' + (li >= 0 ? 'End of ' + mlabel(months[li]) + ': ' : '') + 'Actual <b>' + a_.toFixed(1) + '%</b>' + (sp.plan ? ' &nbsp; Planned <b>' + p_.toFixed(1) + '%</b> &nbsp; ' + (a_ - p_ >= 0 ? '<span style="color:var(--green)">' + (a_ - p_).toFixed(1) + ' points ahead</span>' : '<span style="color:var(--red)">' + (p_ - a_).toFixed(1) + ' points behind</span>') : '') + '</div>' +
+    '<p class="mute" style="font-size:12px;margin:4px 0 0">' + (sp.weighted ? 'Each item counts in proportion to its value (BoQ quantity x rate)' + (sp.used < sp.n ? '; ' + (sp.n - sp.used) + ' items without a rate are left out' : '') + '.' : 'No rates are loaded for these items, so every item counts equally.') + '</p>' +
+    (withButtons ? '<p style="margin:8px 0 0"><button class="ghost" data-itser="' + esc(k) + '">Charts for every item in this series</button></p><label>Chart for one item<select data-itpick="' + esc(k) + '"><option value="">Choose an item</option>' + items.map(function(b){return '<option value="' + b.id + '">' + esc(b.item_no) + ' ' + esc(b.description.slice(0, 40)) + '</option>'}).join("") + '</select></label>' : '') + '</div>';
+}
 function itemsView(){
   var D = itemData(), months = D.months, cx = curIdx(months);
   var all = bills.filter(function(b){var o = D.d[b.id]; return (o.pt > 0 || o.at > 0) && (!itRoad || b.road === itRoad)});
@@ -514,9 +538,13 @@ function itemsView(){
   var h = '<section><h2>Bill items: planned compared to actual</h2><p class="mute">Actual is the measured quantity on approved RFIs, counted in the month of final approval. Planned comes from the monthly plan loaded in the BoQ tab. Quantities only, so everyone with access can see this page.</p>' +
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"><label>Road<select data-it="road"><option value="">All roads</option>' + ROADS.concat([BOTH]).map(function(r){return '<option' + (r === itRoad ? " selected" : "") + '>' + esc(r) + '</option>'}).join("") + '</select></label>' +
     '<label>Main series<select data-it="series"><option value="">All series</option>' + ser.map(function(k){return '<option value="' + esc(k) + '"' + (k === sel ? " selected" : "") + '>' + esc(k) + '</option>'}).join("") + '</select></label></div>' +
-    '<p style="margin:12px 0 0">' + [["cum", "Cumulative, every item"], ["month", "One month, every item"], ["item", "One item in detail"], ["steps", "Steps and layers by chainage"]].map(function(m){return '<button class="' + (itMode === m[0] ? "" : "ghost") + '" data-itmode="' + m[0] + '">' + m[1] + '</button> '}).join("") + '</p>' +
+    '<p style="margin:12px 0 0">' + [["series", "Progress by series"], ["cum", "Cumulative, every item"], ["month", "One month, every item"], ["item", "One item in detail"], ["steps", "Steps and layers by chainage"]].map(function(m){return '<button class="' + (itMode === m[0] ? "" : "ghost") + '" data-itmode="' + m[0] + '">' + m[1] + '</button> '}).join("") + '</p>' +
     (hidden ? '<p class="mute">' + hidden + ' items have neither a plan nor approved work yet, so they are not shown.</p>' : '') + '</section>';
   if (itMode === "steps") return h + stepsMatrix();
+  if (itMode === "series"){
+    var ks = sel ? [sel] : ser;
+    return h + '<section><h2>Progress of each series</h2><p class="mute">A series is a group of bill items, for example Drainage. Each chart is the series\' cumulative progress as a percentage of its BoQ quantities, planned compared to actual. Use the buttons under a chart to see the charts of the items in that series.</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px">' + ks.map(function(k){return seriesBlock(k, all.filter(function(b){return seriesOf(b) === k}), D, months, cx, true)}).join("") + '</div></section>';
+  }
   if (!list.length) return h + '<section><p class="mute">Nothing to show yet. Load the planned monthly quantities (BoQ tab) and approve RFIs with quantities.</p></section>';
   var legend = '<p class="mute" style="margin:6px 0 0"><span style="color:var(--green)">&#9632;</span> Actual &nbsp; <span style="color:var(--steel)">&#9632;</span> Planned</p>';
   if (itMode === "cum"){
@@ -527,6 +555,7 @@ function itemsView(){
       return {b:b, o:o, cpp:cpp, cap:cap, cq:c.cp, aq:c.ca, ap:ap, pp:pp, gap:ap - pp, plan:o.pt > 0, base:base, li:li};
     }).filter(Boolean).sort(function(a, c){return (a.plan ? 0 : 1) - (c.plan ? 0 : 1) || a.gap - c.gap});
     var shown = rows.slice(0, itLimit);
+    if (sel) h += '<section><h2>Series progress</h2>' + seriesBlock(sel, list, D, months, cx, false) + '</section>';
     h += '<section><h2>Cumulative progress of each bill item</h2><p class="mute">Each chart is in the item\'s own unit and quantity, with the BoQ quantity as the red dotted line. Items are sorted with the furthest behind plan first. The dotted line is today. The dots and the figures under each chart are for the last completed month (' + (lastDone(months) >= 0 ? mlabel(months[lastDone(months)]) : "none yet") + '). Hover over or tap a month for its figures, or click an item name to open it in detail.</p>' + legend +
       '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:10px">' + shown.map(function(r){
         var ymax = Math.max(r.base, Math.max.apply(null, r.aq.concat(r.cq)));
@@ -1940,6 +1969,7 @@ app.addEventListener("click", function(e){
   }
   else if (b.dataset.rfipage){rfiPage += +b.dataset.rfipage; draw(); var rg = app.querySelector('[data-rfiq]'); if (rg) rg.scrollIntoView()}
   else if (b.dataset.itmode){itMode = b.dataset.itmode; draw()}
+  else if (b.dataset.itser){itSeries = b.dataset.itser; itItem = ""; itLimit = 24; itMode = "cum"; draw(); window.scrollTo(0, 0)}
   else if (b.dataset.itmore){itLimit += 24; draw()}
   else if (b.dataset.pltpl){plannedTemplate()}
   else if (b.dataset.plapply){b.disabled = true; applyPlan()}
@@ -2003,6 +2033,7 @@ app.addEventListener("change", function(e){
   if (t.dataset.rfifilter !== undefined){rfiFilter = t.value; rfiPage = 1; draw()}
   if (t.dataset.ws && t.form){[].forEach.call(t.form.querySelectorAll("button[data-needdone]"), function(x){x.disabled = t.value !== "completed"})}
   if (t.dataset.need){var upd = {}; upd[t.dataset.need === "meas" ? "needs_measurement" : "needs_tests"] = t.checked; run(sb.from("bill_items").update(upd).eq("id", t.dataset.id))}
+  if (t.dataset.itpick !== undefined && t.value){itSeries = t.dataset.itpick; itItem = t.value; itMode = "item"; draw(); window.scrollTo(0, 0); return}
   if (t.dataset.it){
     if (t.dataset.it === "road"){itRoad = t.value; itSeries = ""; itItem = ""; itLimit = 24}
     else if (t.dataset.it === "series"){itSeries = t.value; itItem = ""; itLimit = 24}
