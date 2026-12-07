@@ -842,7 +842,7 @@ function rfiView(){
         '<select data-kindfor="' + r.id + '">' + Object.keys(KINDS).map(function(k){return '<option value="' + k + '"' + (k === r.awaiting || (r.provisional && k === "tests") ? " selected" : "") + '>' + KINDS[k] + '</option>'}).join("") + '</select> <input type="file" multiple data-filesfor="' + r.id + '"> ' +
         '<button class="ghost" data-attach="' + r.id + '">Attach</button>' + (needsDocs(r) ? ' <button data-attachsend="' + r.id + '">Attach and send on</button>' : '') + '</div>';
     }
-    if (me.role === "admin") act += '<button class="ghost" data-aeopen="' + r.id + '">Edit (admin)</button> ';
+    if (me.role === "admin") act += '<button class="ghost" data-aeopen="' + r.id + '">Edit (admin)</button> <button class="ghost" data-hfdel="' + r.id + '" style="color:var(--red)">Delete</button> ';
     if (r.status !== "pending") act += '<button class="ghost" data-print="' + r.id + '">Print</button> ';
     if (canResubmit(r)) act += '<button class="ghost" data-edit="' + r.id + '">Resubmit as ' + nextRef(r) + '</button>';
     var lt = r.status === "returned" ? laterOf(r) : null, er = earlierOf(r);
@@ -1561,11 +1561,14 @@ function hfDelList(){
   return '<details style="margin:8px 0"><summary>Delete a wrongly entered past RFI (' + l.length + ' imported)</summary><table><tr><th>RFI</th><th>Date</th><th>Status</th><th></th></tr>' + l.map(function(r){return '<tr><td>' + esc(r.ref_no || r.id) + '</td><td>' + esc(r.date_submitted || "") + '</td><td>' + esc(r.status) + '</td><td><button class="ghost" data-hfdel="' + esc(r.id) + '">Delete</button></td></tr>'}).join("") + '</table></details>';
 }
 async function hfDelete(id){
-  var r = rfis.filter(function(x){return String(x.id) === String(id)})[0]; if (!r || !r.imported) return;
-  if (!confirm("Delete imported RFI " + (r.ref_no || "") + "? Its attached files and approvals go with it. This cannot be undone.")) return;
-  var d = await sb.from("rfis").delete().eq("id", r.id);
+  var r = rfis.filter(function(x){return String(x.id) === String(id)})[0]; if (!r) return;
+  var nm_ = r.ref_no || ("RFI " + r.rfi_no);
+  if (!confirm("Delete " + nm_ + "?\n\nIts approvals, comments and attached files are removed, and any approved quantity is taken back out of the BoQ progress. The RFI number becomes free so you can enter it again later. A record of the deletion is kept.")) return;
+  var why = prompt("Reason for deleting (optional, kept in the log):", "") || "";
+  var d = await sb.rpc("admin_delete_rfi", {p_id:r.id, p_reason:why});
   if (d.error){msg = d.error.message; draw(); return}
-  await loadAll(); draw();
+  if (aed && String(aed.id) === String(r.id)) aed = null;
+  msg = ""; await loadAll(); draw();
 }
 
 function lcl(iso){
