@@ -367,20 +367,20 @@ function sChart(c){
   var g = "", hit = "", v;
   for (v = 0; v <= mx + nmx.step / 1000; v += nmx.step) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" style="stroke:var(--line)"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end" style="fill:var(--mute);font-size:11px">' + (+v.toPrecision(6)) + '%</text>';
   c.months.forEach(function(k, j){
-    g += '<text x="' + X(j + 0.5) + '" y="' + (H - 25) + '" text-anchor="middle" style="fill:var(--mute);font-size:11px">' + MON[+k.slice(5, 7) - 1] + '</text><text x="' + X(j + 0.5) + '" y="' + (H - 12) + '" text-anchor="middle" style="fill:var(--mute);font-size:10px">' + k.slice(2, 4) + '</text>';
     var tip = [mlabel(k)];
     if (c.hasPlan) tip.push("Planned to date: " + pctTxt(c.cp[j]) + " (" + num(c.cp[j] / 100 * c.tot) + ")", "Planned in month: " + pctTxt(c.cp[j] - (j ? c.cp[j - 1] : 0)));
     if (j <= c.ci) tip.push("Actual to date: " + pctTxt(c.ca[j]) + " (" + num(c.ca[j] / 100 * c.tot) + ")" + (k === curK ? " (month in progress)" : ""), "Actual in month: " + pctTxt(c.ca[j] - (j ? c.ca[j - 1] : 0)));
     else tip.push("Actual: not yet");
     hit += '<rect class="hit" x="' + X(j) + '" y="' + Tp + '" width="' + (iw / n) + '" height="' + ih + '" data-tip="' + esc(tip.join("|")) + '"/>';
   });
+  g += xAxis(c.months, function(j){return X(j + 0.5)}, iw, H, Tp + ih);
   function pts(a, upto){var o = [X(0) + "," + Y(0)]; for (var j = 0; j <= upto && j < a.length; j++) o.push(X(j + 1) + "," + Y(a[j])); return o.join(" ")}
   var tx = X(Math.max(0, c.ci) + c.frac), mk = "";
   if (li >= 0){
     var mxp = X(li + 1), right = mxp > W * 0.55, planUp = c.hasPlan && c.cp[li] >= c.ca[li];
     function lab(y, col, t){return '<text x="' + (mxp + (right ? -8 : 8)) + '" y="' + y + '" text-anchor="' + (right ? "end" : "start") + '" style="fill:' + col + ';font-size:11px;font-weight:bold;paint-order:stroke;stroke:var(--surface);stroke-width:4px">' + t + '</text>'}
-    mk += '<circle cx="' + mxp + '" cy="' + Y(c.ca[li]) + '" r="4.5" style="fill:var(--green);stroke:var(--surface);stroke-width:1.5"/>' + lab(Y(c.ca[li]) + (planUp ? 15 : -8), "var(--green)", "Actual " + pctTxt(c.ca[li]));
-    if (c.hasPlan) mk += '<circle cx="' + mxp + '" cy="' + Y(c.cp[li]) + '" r="4.5" style="fill:var(--steel);stroke:var(--surface);stroke-width:1.5"/>' + lab(Y(c.cp[li]) + (planUp ? -8 : 15), "var(--steel)", "Plan " + pctTxt(c.cp[li]));
+    mk += '<circle cx="' + mxp + '" cy="' + Y(c.ca[li]) + '" r="4.5" style="fill:var(--green);stroke:var(--surface);stroke-width:1.5"/>' + lab(Math.min(Y(c.ca[li]) + (planUp ? 15 : -8), Tp + ih - 6), "var(--green)", "Actual " + pctTxt(c.ca[li]));
+    if (c.hasPlan) mk += '<circle cx="' + mxp + '" cy="' + Y(c.cp[li]) + '" r="4.5" style="fill:var(--steel);stroke:var(--surface);stroke-width:1.5"/>' + lab(Math.min(Y(c.cp[li]) + (planUp ? -8 : 15), Tp + ih - 6), "var(--steel)", "Plan " + pctTxt(c.cp[li]));
   }
   var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" style="width:100%;height:auto;display:block" aria-label="Cumulative progress S-curve">' + g +
     (c.hasPlan ? '<polyline fill="none" points="' + pts(c.cp, c.cp.length - 1) + '" style="stroke:var(--steel);stroke-width:2.5;stroke-dasharray:6 4"/>' : '') +
@@ -430,6 +430,17 @@ function curIdx(months){
   return {ci:ci, frac:ci >= 0 ? (dd.getDate() - 1) / dim : 0};
 }
 function planNow(cp, ci, frac){if (ci < 0) return 0; var pr = ci > 0 ? cp[ci - 1] : 0; return pr + (cp[ci] - pr) * frac}
+function xAxis(months, xc, iw, H, base){
+  var bw = iw / months.length, letter = bw < 25, stride = letter ? Math.max(1, Math.ceil(11 / bw)) : 1, out = "", lastY = "", fs = bw < 30 ? 10 : 11;
+  months.forEach(function(k, j){
+    var x = xc(j), yy = k.slice(2, 4), m = MON[+k.slice(5, 7) - 1];
+    out += '<line x1="' + x + '" x2="' + x + '" y1="' + base + '" y2="' + (base + 4) + '" style="stroke:var(--mute)"/>';
+    if (j % stride) return;
+    out += '<text x="' + x + '" y="' + (H - 25) + '" text-anchor="middle" style="fill:var(--mute);font-size:' + fs + 'px">' + (letter ? m.charAt(0) : m) + '</text>';
+    if (yy !== lastY){out += '<text x="' + x + '" y="' + (H - 12) + '" text-anchor="middle" style="fill:var(--ink);font-size:11px;font-weight:bold">' + k.slice(0, 4) + '</text>'; lastY = yy}
+  });
+  return out;
+}
 function mlabel(k){return MON[+k.slice(5, 7) - 1] + " " + k.slice(0, 4)}
 function lastDone(months){var cx = curIdx(months); if (cx.ci < 0) return -1; return months[cx.ci] === mkey(iso(T)) ? cx.ci - 1 : cx.ci}
 function niceMax(mx, maxTicks){
@@ -449,13 +460,13 @@ function lineSvg(months, cp, ca, cx, hasPlan, o){
   months.forEach(function(k, j){
     var lab = MON[+k.slice(5, 7) - 1], yy = k.slice(2, 4), cxm = X(j + 0.5);
     if (small) g += '<text transform="rotate(-90 ' + (cxm + 3) + ' ' + (Tp + ih + 4) + ')" x="' + (cxm + 3) + '" y="' + (Tp + ih + 4) + '" text-anchor="end" style="fill:var(--mute);font-size:8px">' + lab + ' ' + yy + '</text>';
-    else g += '<text x="' + cxm + '" y="' + (H - 25) + '" text-anchor="middle" style="fill:var(--mute);font-size:11px">' + lab + '</text><text x="' + cxm + '" y="' + (H - 12) + '" text-anchor="middle" style="fill:var(--mute);font-size:10px">' + yy + '</text>';
     var tip = [mlabel(k)];
     if (hasPlan){var pc_ = pc(cp[j]); tip.push("Planned to date: " + q4(qty(cp[j])) + " " + (o.unit || "") + (pc_ != null ? " (" + pctTxt(pc_) + ")" : "")); var dpm = cp[j] - (j ? cp[j - 1] : 0); tip.push("Planned in month: " + q4(qty(dpm)) + " " + (o.unit || ""))}
     if (j <= cx.ci){var ac = pc(ca[j]); tip.push("Actual to date: " + q4(qty(ca[j])) + " " + (o.unit || "") + (ac != null ? " (" + pctTxt(ac) + ")" : "") + (k === curK ? " (month in progress)" : "")); var dam = ca[j] - (j ? ca[j - 1] : 0); tip.push("Actual in month: " + q4(qty(dam)) + " " + (o.unit || ""))}
     else tip.push("Actual: not yet");
     hit += '<rect class="hit" x="' + X(j) + '" y="' + Tp + '" width="' + (iw / n) + '" height="' + ih + '" data-tip="' + esc(tip.join("|")) + '"/>';
   });
+  if (!small) g += xAxis(months, function(j){return X(j + 0.5)}, iw, H, Tp + ih);
   function pts(a, upto){var q = [X(0) + "," + Y(0)]; for (var j = 0; j <= upto && j < a.length; j++) q.push(X(j + 1) + "," + Y(a[j])); return q.join(" ")}
   var tx = X(Math.max(0, cx.ci) + cx.frac), mk = "";
   if (o.ytitle) g += '<text transform="rotate(-90 ' + (small ? 9 : 12) + ' ' + (Tp + ih / 2) + ')" x="' + (small ? 9 : 12) + '" y="' + (Tp + ih / 2) + '" text-anchor="middle" style="fill:var(--ink);font-size:' + (small ? 9 : 11) + 'px;font-weight:bold">' + esc(o.ytitle) + '</text>';
@@ -467,8 +478,8 @@ function lineSvg(months, cp, ca, cx, hasPlan, o){
     if (hasPlan) mk += '<circle cx="' + mxp + '" cy="' + Y(cp[li]) + '" r="' + (small ? 3 : 4.5) + '" style="fill:var(--steel);stroke:var(--surface);stroke-width:1.5"/>';
     if (!small){
       var pa = pc(ca[li]), pp = pc(cp[li]), planUp = hasPlan && cp[li] >= ca[li];
-      mk += lab(0, Y(ca[li]) + (planUp ? 15 : -8), "var(--green)", "Actual " + q4(qty(ca[li])) + " " + (o.unit || "") + (pa != null ? " (" + pctTxt(pa) + ")" : ""));
-      if (hasPlan) mk += lab(0, Y(cp[li]) + (planUp ? -8 : 15), "var(--steel)", "Plan " + q4(qty(cp[li])) + " " + (o.unit || "") + (pp != null ? " (" + pctTxt(pp) + ")" : ""));
+      mk += lab(0, Math.min(Y(ca[li]) + (planUp ? 15 : -8), Tp + ih - 6), "var(--green)", "Actual " + q4(qty(ca[li])) + " " + (o.unit || "") + (pa != null ? " (" + pctTxt(pa) + ")" : ""));
+      if (hasPlan) mk += lab(0, Math.min(Y(cp[li]) + (planUp ? -8 : 15), Tp + ih - 6), "var(--steel)", "Plan " + q4(qty(cp[li])) + " " + (o.unit || "") + (pp != null ? " (" + pctTxt(pp) + ")" : ""));
     }
   }
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" style="width:100%;height:auto;display:block" aria-label="' + esc(o.label || "Cumulative progress") + '">' + g +
@@ -486,9 +497,10 @@ function barSvg(months, pm, am, unit){
     var x0 = L + j * bw, p = pm[k] || 0, a = am[k] || 0, w = Math.max(2, bw * 0.34);
     if (p) g += '<rect x="' + (x0 + bw / 2 - w - 1) + '" y="' + Y(p) + '" width="' + w + '" height="' + (Tp + ih - Y(p)) + '" style="fill:var(--steel)"/>';
     if (a) g += '<rect x="' + (x0 + bw / 2 + 1) + '" y="' + Y(a) + '" width="' + w + '" height="' + (Tp + ih - Y(a)) + '" style="fill:var(--green)"/>';
-    g += '<text x="' + (x0 + bw / 2) + '" y="' + (H - 25) + '" text-anchor="middle" style="fill:var(--mute);font-size:11px">' + MON[+k.slice(5, 7) - 1] + '</text><text x="' + (x0 + bw / 2) + '" y="' + (H - 12) + '" text-anchor="middle" style="fill:var(--mute);font-size:10px">' + k.slice(2, 4) + '</text>';
+
     hit += '<rect class="hit" x="' + x0 + '" y="' + Tp + '" width="' + bw + '" height="' + ih + '" data-tip="' + esc([mlabel(k), "Planned: " + q4(p) + " " + (unit || ""), j <= cx.ci ? "Actual: " + q4(a) + " " + (unit || "") + (k === curK ? " (month in progress)" : "") : "Actual: not yet"].join("|")) + '"/>';
   });
+  g += xAxis(months, function(j){return L + j * bw + bw / 2}, iw, H, Tp + ih);
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" style="width:100%;height:auto;display:block" aria-label="Monthly planned and actual quantity in ' + esc(unit || "units") + '">' + g + hit + '</svg>';
 }
 function stepsMatrix(){
