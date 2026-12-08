@@ -846,7 +846,7 @@ function rfiView(){
       var what = h.decision === "approve" ? "approved" : h.decision === "provisional" ? "gave provisional approval, tests pending" : h.decision === "confirm" ? "confirmed the test results" : h.decision === "status" ? "recorded " + (wl || "a work update") : h.decision === "attached" ? "attached the " + (h.comment === "measurement" ? "measurement sheet" : "test results") : "rejected";
       var cm = (h.decision === "attached") ? "" : h.comment;
       return '<li><b>' + (h.decision === "attached" ? "Submitter" : h.level ? LEVEL_NAME[h.level - 1] : "Reviewer") + ':</b> ' + what + (h.decision === "approve" && wl ? " (" + wl + ")" : "") + (who ? ' by ' + esc(who) : '') + ' on ' + (h.at ? fmt(ms(h.at)) : "a date not recorded") + (cm ? '<br><span class="mute">' + esc(cm) + '</span>' : '') + '</li>'}).join("") + '</ul>' : '';
-    var fl = filesOf(r.id), fhtml = fl.length ? '<div class="rfi-meta" style="margin-top:6px"><b>Attachments:</b><br>' + fl.map(function(f){return '<a href="#" data-file="' + esc(f.path) + '">' + esc(KINDS[f.kind]) + ': ' + esc(f.file_name) + '</a>'}).join("<br>") + '</div>' : (r.imported ? '' : '<div class="rfi-meta" style="margin-top:6px">No attachments yet.</div>');
+    var fl = filesOf(r.id), fhtml = fl.length ? '<div class="rfi-meta" style="margin-top:6px"><b>Attachments:</b><br>' + fl.map(function(f){return '<a href="#" data-file="' + esc(f.path) + '">' + esc(KINDS[f.kind]) + ': ' + esc(f.file_name) + '</a>' + delBtn("delfile", f.id)}).join("<br>") + '</div>' : (r.imported ? '' : '<div class="rfi-meta" style="margin-top:6px">No attachments yet.</div>');
     var act = "";
     if (myTurn(r)){
       var its_ = rfiItems(r), cnt = its_.map(function(it, i){return {it:it, i:i}}).filter(function(x){return itemCounts(r.road, x.it) && (r.level === 2 || (r.level === 4 && (x.it.qty == null || x.it.qty === "")))});
@@ -1143,7 +1143,7 @@ function docsView(kind){
   }).sort(function(a, b){return (b.f.uploaded_at || "") < (a.f.uploaded_at || "") ? -1 : 1});
   var pages = Math.max(1, Math.ceil(list.length / PAGE)); if (docPage > pages) docPage = pages;
   var rows = list.slice((docPage - 1) * PAGE, docPage * PAGE).map(function(x){var r = x.r;
-    return '<tr><td><a href="#" data-file="' + esc(x.f.path) + '">' + esc(x.f.file_name) + '</a><br><span class="rfi-meta">Uploaded ' + (x.f.uploaded_at ? fmt(ms(x.f.uploaded_at)) : "") + ' by ' + esc(nm(x.f.uploaded_by)) + '</span></td><td><button class="ghost" data-printfile="' + x.f.id + '">Print</button></td><td>' + (r ? rno(r) + '<br><span class="tag t-' + (r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + esc(rfiStatusText(r)) + '</span>' : "RFI removed") + '</td>' +
+    return '<tr><td><a href="#" data-file="' + esc(x.f.path) + '">' + esc(x.f.file_name) + '</a><br><span class="rfi-meta">Uploaded ' + (x.f.uploaded_at ? fmt(ms(x.f.uploaded_at)) : "") + ' by ' + esc(nm(x.f.uploaded_by)) + '</span></td><td><button class="ghost" data-printfile="' + x.f.id + '">Print</button>' + delBtn("delfile", x.f.id) + '</td><td>' + (r ? rno(r) + '<br><span class="tag t-' + (r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + esc(rfiStatusText(r)) + '</span>' : "RFI removed") + '</td>' +
       '<td>' + (r ? esc(r.road) + (r.road_side ? ", " + esc(r.road_side) : "") + '<br>' + chain(r) : "") + '</td><td>' + (r ? rfiItems(r).map(itemText).join("<br>") : "") + '</td></tr>'}).join("");
   return '<section><h2>' + title + '</h2><p class="mute">Every ' + (kind === "measurement" ? "measurement sheet" : "set of test results") + ' attached to an RFI, newest first. Click a file name to open it. New files are attached from the RFI register. Each file has a Print button; lists and combined documents are in the Reports tab.</p>' +
     '<label style="max-width:420px">Search<input type="search" data-docq="1" placeholder="File name, RFI number, bill item, chainage..." value="' + esc(docQ) + '"></label>' +
@@ -1173,7 +1173,7 @@ function letterCard(l, depth, byId, num, nKids, nDesc, folded, newDesc){
     '<div class="lbody"' + (open ? '' : ' hidden') + ' style="margin-top:6px"><div><b>Subject:</b> ' + esc(l.subject) + '</div>' +
     '<div class="rfi-meta">To: ' + (esc((l.to_parties || []).join(", ")) || "not stated") + (par ? ' &nbsp;|&nbsp; In reply to <b>' + esc(par.ref_no) + '</b> (' + esc(par.from_party) + ')' : '') + ' &nbsp;|&nbsp; Recorded by ' + esc(nm(l.posted_by)) + '</div>' +
     (l.notes ? '<div style="white-space:pre-line;margin-top:4px"><b>Summary:</b> ' + esc(l.notes) + '</div>' : '<div class="mute">No summary recorded.</div>') + (!par && l.reply_ref ? '<div class="rfi-meta">Refers to: ' + esc(l.reply_ref) + '</div>' : '') +
-    '<div style="margin-top:6px">' + (l.path ? '<a href="#" data-pfile="' + esc(l.path) + '" data-letter="' + l.id + '">Open letter (' + esc(l.file_name) + ')</a>' : '<span class="mute">No letter file attached.</span>' + ((me && (l.posted_by === me.id || isRole("admin"))) ? ' <input type="file" data-lfor="' + l.id + '"> <button class="ghost" data-lattach="' + l.id + '">Attach letter</button>' : '')) +
+    '<div style="margin-top:6px">' + (l.path ? '<a href="#" data-pfile="' + esc(l.path) + '" data-letter="' + l.id + '">Open letter (' + esc(l.file_name) + ')</a>' + delBtn("dellet", l.id) : '<span class="mute">No letter file attached.</span>' + ((me && (l.posted_by === me.id || isRole("admin"))) ? ' <input type="file" data-lfor="' + l.id + '"> <button class="ghost" data-lattach="' + l.id + '">Attach letter</button>' : '')) +
     (canRaise() || isRole("resident_engineer") ? ' <button class="ghost" data-reply="' + l.id + '">Reply</button>' : '') + (isNew ? ' <button class="ghost" data-lread="' + l.id + '">Mark as read</button>' : '') + ((isRole("admin") || (me && l.posted_by === me.id)) ? ' <button class="ghost" data-ledit="' + l.id + '">Edit</button>' : '') + (isRole("admin") ? ' <button class="ghost" data-ldel="' + l.id + '">Delete</button>' : '') + '</div></div></div>';
 }
 
@@ -1773,6 +1773,23 @@ function hfDelList(){
   var l = rfis.filter(function(r){return r.imported}); if (!l.length || !hform) return "";
   return '<details style="margin:8px 0"><summary>Delete a wrongly entered past RFI (' + l.length + ' imported)</summary><table><tr><th>RFI</th><th>Date</th><th>Status</th><th></th></tr>' + l.map(function(r){return '<tr><td>' + esc(r.ref_no || r.id) + '</td><td>' + esc(r.date_submitted || "") + '</td><td>' + esc(r.status) + '</td><td><button class="ghost" data-hfdel="' + esc(r.id) + '">Delete</button></td></tr>'}).join("") + '</table></details>';
 }
+function delBtn(k, id){return isRole("admin") ? ' <button class="ghost" data-' + k + '="' + id + '" style="padding:1px 8px;font-size:12px;color:var(--red)">Delete file</button>' : ""}
+async function delAttach(kind, id){
+  var f, bucket, label, ok;
+  if (kind === "rfi"){
+    f = rfiFiles.filter(function(x){return String(x.id) === String(id)})[0]; if (!f) return;
+    var r = rfis.filter(function(x){return x.id === f.rfi_id})[0]; label = (r ? rno(r) + ": " : "") + f.file_name; bucket = "rfi-files";
+  } else {
+    var l = letters.filter(function(x){return String(x.id) === String(id)})[0]; if (!l || !l.path) return;
+    f = {path:l.path, file_name:l.file_name}; label = "letter " + l.ref_no + ": " + l.file_name; bucket = "project-docs";
+  }
+  if (!confirm("Delete the file " + label + "?\n\nThe file is removed for good. " + (kind === "rfi" ? "The RFI, its approvals and its quantities stay as they are." : "The letter record stays and you can attach another file.") + " A record of the deletion is kept.")) return;
+  var d = kind === "rfi" ? await sb.from("rfi_files").delete().eq("id", id) : await sb.from("letters").update({path:null, file_name:null}).eq("id", id);
+  if (d.error){msg = "Could not delete the file: " + d.error.message; draw(); window.scrollTo(0, 0); alert(msg); return}
+  try{await sb.storage.from(bucket).remove([f.path])}catch(e){}
+  try{await sb.from("file_deletions").insert({what:kind === "rfi" ? "RFI file" : "Letter file", ref:label})}catch(e){}
+  msg = ""; await loadAll(); draw();
+}
 async function hfDelete(id){
   var r = rfis.filter(function(x){return String(x.id) === String(id)})[0]; if (!r) return;
   var nm_ = r.ref_no || ("RFI " + r.rfi_no);
@@ -2235,6 +2252,8 @@ app.addEventListener("click", function(e){
   }
   else if (b.dataset.rfipage){rfiPage += +b.dataset.rfipage; draw(); var rg = app.querySelector('[data-rfiq]'); if (rg) rg.scrollIntoView()}
   else if (b.dataset.lsort){lSort = lSort === "old" ? "new" : "old"; lPage = 1; draw()}
+  else if (b.dataset.delfile){delAttach("rfi", b.dataset.delfile)}
+  else if (b.dataset.dellet){delAttach("let", b.dataset.dellet)}
   else if (b.dataset.lfold){
     var kd = app.querySelector('[data-kidsof="' + b.dataset.lfold + '"]'), op = !lfold[b.dataset.lfold]; lfold[b.dataset.lfold] = op;
     if (kd){if (op) kd.removeAttribute("hidden"); else kd.setAttribute("hidden", "")}
