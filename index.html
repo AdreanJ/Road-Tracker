@@ -1139,12 +1139,15 @@ async function markRead(ids){
 }
 var PARTY_COL = {"Contractor":"#2f5d7c", "Supervising consultant":"#2e7d4f", "Client":"#b45309", "Funder":"#7c3aed", "ESHE consultant":"#0e7490", "Other":"#6b7280"};
 var lopen = {}, lfold = {};
+function icoMail(c){return '<svg width="20" height="16" viewBox="0 0 20 16" style="vertical-align:-3px" aria-hidden="true"><rect x="1" y="2" width="18" height="12" rx="2" style="fill:' + c + '"/><path d="M2 3.5 L10 9.5 L18 3.5" style="fill:none;stroke:#fff;stroke-width:1.6"/></svg>'}
+function icoBranch(){return '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px" aria-hidden="true"><circle cx="4" cy="3" r="2" style="fill:currentColor"/><circle cx="4" cy="13" r="2" style="fill:currentColor"/><circle cx="12" cy="7" r="2" style="fill:currentColor"/><path d="M4 5 V11 M4 9 C4 7 12 9 12 9 V9" style="fill:none;stroke:currentColor;stroke-width:1.6"/></svg>'}
+function foldBtn(open, nKids, nDesc, newN){return (open ? '&#9662; ' : '&#9656; ') + icoBranch() + ' ' + (nKids > 1 ? nKids + ' replies' : '1 reply') + (nDesc > nKids ? ' (' + nDesc + ' letters in all)' : '') + (newN ? ' <span class="tag t-behind">' + newN + ' new</span>' : '')}
 function pcol(q){return PARTY_COL[q] || "#6b7280"}
-function letterCard(l, depth, byId, num, nKids, nDesc, folded){
+function letterCard(l, depth, byId, num, nKids, nDesc, folded, newDesc){
   var par = l.in_reply_to ? byId[l.in_reply_to] : null, isNew = !l.imported && mineLetter(l) && !lreads[l.id] && l.posted_by !== me.id, col = pcol(l.from_party), open = !!lopen[l.id] || (isNew && lopen[l.id] !== false);
   return '<div class="lcard" style="border-left-color:' + col + ';background:' + col + '14' + (isNew ? ';box-shadow:0 0 0 2px var(--yellow)' : '') + '">' +
-    '<button class="lhead" data-ltoggle="' + l.id + '" aria-expanded="' + open + '"><span class="lnum">' + esc(num || "") + '</span> <b>' + esc(l.ref_no) + '</b> <span class="mute">' + fd(l.letter_date) + '</span> ' + (isNew ? '<span class="tag t-behind">New for you</span> ' : '') + (l.path ? '<span class="mute" title="Letter file attached">&#128206;</span> ' : '') + '<span class="lar" style="float:right">' + (open ? '&#9662;' : '&#9656;') + '</span>' +
-      '<span class="lsub">' + esc(l.subject) + '</span></button>' + (nKids ? '<div style="margin-top:4px">' + (nKids > 1 ? '<span class="tag t-wait">' + nKids + ' replies: ' + nKids + ' branches</span> ' : '') + '<button class="ghost lfold" data-lfold="' + l.id + '" style="padding:1px 8px;font-size:12px">' + (folded ? '+ Show' : '&minus; Hide') + ' ' + (nKids > 1 ? "branches" : "reply") + ' (' + nDesc + ' letter' + (nDesc === 1 ? "" : "s") + ')</button></div>' : '') +
+    '<button class="lhead" data-ltoggle="' + l.id + '" aria-expanded="' + open + '">' + icoMail(col) + ' <b>' + esc(l.ref_no) + '</b> <span class="mute">' + fd(l.letter_date) + '</span> ' + (isNew ? '<span class="tag t-behind">New for you</span> ' : '') + (l.path ? '<span class="mute" title="Letter file attached">&#128206;</span> ' : '') + '<span class="lar" style="float:right">' + (open ? '&#9662;' : '&#9656;') + '</span>' +
+      '<span class="lsub">' + esc(l.subject) + '</span></button>' + (nKids ? '<div style="margin-top:4px"><button class="ghost lfold" data-lfold="' + l.id + '" data-lk="' + nKids + '" data-ld="' + nDesc + '" data-ln="' + (newDesc || 0) + '" style="padding:2px 10px;font-size:12px">' + foldBtn(!folded, nKids, nDesc, newDesc) + '</button></div>' : '') +
     '<div class="lbody"' + (open ? '' : ' hidden') + ' style="margin-top:6px"><div><b>Subject:</b> ' + esc(l.subject) + '</div>' +
     '<div class="rfi-meta">To: ' + (esc((l.to_parties || []).join(", ")) || "not stated") + (par ? ' &nbsp;|&nbsp; In reply to <b>' + esc(par.ref_no) + '</b> (' + esc(par.from_party) + ')' : '') + ' &nbsp;|&nbsp; Recorded by ' + esc(nm(l.posted_by)) + '</div>' +
     (l.notes ? '<div style="white-space:pre-line;margin-top:4px"><b>Summary:</b> ' + esc(l.notes) + '</div>' : '<div class="mute">No summary recorded.</div>') + (!par && l.reply_ref ? '<div class="rfi-meta">Refers to: ' + esc(l.reply_ref) + '</div>' : '') +
@@ -1306,10 +1309,13 @@ function commView(){
   }).sort(function(a, b){var f = lSort === "old" ? Math.min : Math.max, la = f.apply(null, inThread(a).map(function(x){return ms(x.letter_date)})), lb = f.apply(null, inThread(b).map(function(x){return ms(x.letter_date)})); return lSort === "old" ? la - lb : lb - la});
   var pages = Math.max(1, Math.ceil(roots.length / 15)); if (lPage > pages) lPage = pages;
   function desc(l, seen){seen = seen || {}; var n = 0; (kids[l.id] || []).forEach(function(k){if (!seen[k.id]){seen[k.id] = 1; n += 1 + desc(k, seen)}}); return n}
+  function allKids(l, seen){seen = seen || {}; var o = []; (kids[l.id] || []).forEach(function(k){if (!seen[k.id]){seen[k.id] = 1; o.push(k); o = o.concat(allKids(k, seen))}}); return o}
   function render(l, depth, num){
-    var chron = (kids[l.id] || []).slice().sort(function(a, b){return ms(a.letter_date) - ms(b.letter_date)}), ks = lSort === "old" ? chron : chron.slice().reverse(), folded = !!lfold[l.id];
-    return letterCard(l, depth, byId, num || "1", chron.length, desc(l), folded) + (ks.length ? '<div class="lchain" data-kidsof="' + l.id + '"' + (folded ? ' hidden' : '') + '>' + ks.map(function(k){return render(k, depth + 1, (num || "1") + "." + (chron.indexOf(k) + 1))}).join("") + '</div>' : "")
+    var chron = (kids[l.id] || []).slice().sort(function(a, b){return ms(a.letter_date) - ms(b.letter_date)}), ks = lSort === "old" ? chron : chron.slice().reverse(), folded = !lfold[l.id];
+    var ds = allKids(l), newN = ds.filter(function(d){return !d.imported && mineLetter(d) && !lreads[d.id] && d.posted_by !== me.id}).length;
+    return letterCard(l, depth, byId, num || "1", chron.length, ds.length, folded, newN) + (ks.length ? '<div class="lchain" data-kidsof="' + l.id + '"' + (folded ? ' hidden' : '') + '>' + ks.map(function(k){return render(k, depth + 1, "")}).join("") + '</div>' : "")
   }
+
   var nl = newLetters().length;
   var h = '<section><h2>Communications</h2><p class="mute">Formal letters between the parties. Each party keeps its own reference number, so a letter is recorded under the party that sent it, and a reply is linked to the letter it answers.' +
     (me.party ? ' You are signed in as part of <b>' + esc(me.party) + '</b>: letters addressed to your party are marked <b>New</b> until you open them.' : ' The administrator has not set which party you belong to, so you will not get "new letter" notices yet.') + '</p>' +
@@ -1330,7 +1336,7 @@ function commView(){
   }
   h += '<section><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:8px"><label>Search<input type="search" data-lq="1" placeholder="Reference, subject, party..." value="' + esc(lQ) + '"></label>' +
     '<p style="margin:0 0 8px"><button class="ghost" data-rptgo="commchain">Print the register by conversation</button></p><label>Party<select data-lparty="1"><option value="">All parties</option>' + PARTY_LIST.map(function(q){return '<option' + (lParty === q ? " selected" : "") + '>' + q + '</option>'}).join("") + '</select></label><label>Letters<select data-ldir="1">' + [["any", "sent or received by the party"], ["from", "sent by the party"], ["to", "addressed to the party"]].map(function(o){return '<option value="' + o[0] + '"' + (lDir === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label><label>Show<select data-lfilter="1">' + [["", "All letters"], ["mine", "Addressed to my party"], ["new", "New for me"]].map(function(o){return '<option value="' + o[0] + '"' + (lFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
-    '<p style="margin:0 0 6px"><button data-lsort="1">' + (lSort === "old" ? "Earliest first (click for latest first)" : "Latest first (click for earliest first)") + '</button></p><p style="margin:0 0 6px">' + PARTY_LIST.map(function(q){return '<span class="lpill" style="background:' + pcol(q) + ';margin-right:6px">' + q + '</span>'}).join("") + '<button class="ghost" data-lall="open">Open all</button> <button class="ghost" data-lall="close">Close all</button></p><p class="mute" style="margin:0">' + roots.length + ' conversation' + (roots.length === 1 ? "" : "s") + ', ' + (lSort === "old" ? "earliest" : "latest") + ' first. Replies sit under the letter they answer; the numbers show the branches (1, 1.1, 1.2, 1.2.1).</p>' +
+    '<p style="margin:0 0 6px"><button data-lsort="1">' + (lSort === "old" ? "Earliest first (click for latest first)" : "Latest first (click for earliest first)") + '</button></p><p style="margin:0 0 6px">' + PARTY_LIST.map(function(q){return '<span class="lpill" style="background:' + pcol(q) + ';margin-right:6px">' + q + '</span>'}).join("") + '<button class="ghost" data-lall="open">Open all</button> <button class="ghost" data-lall="close">Close all</button></p><p class="mute" style="margin:0">' + roots.length + ' conversation' + (roots.length === 1 ? "" : "s") + ', ' + (lSort === "old" ? "earliest" : "latest") + ' first. Replies sit under the letter they answer. Press the branch button under a letter to open its replies.</p>' +
     (roots.slice((lPage - 1) * 15, lPage * 15).map(function(r){return render(r, 0, "1")}).join("") || '<p class="mute">No letters recorded yet.</p>') + pager(lPage, roots.length, 15, "lpage") + '</section>';
   return h;
 }
@@ -1495,13 +1501,13 @@ function chainRegister(){
   var n = 0; chains.forEach(function(c){n += c.length});
   var sel = [rpt.cSubject ? 'subject containing "' + rpt.cSubject + '"' : "", rpt.cParty ? (rpt.cDir === "from" ? "sent by " : rpt.cDir === "to" ? "addressed to " : "party ") + rpt.cParty : "", rpt.cMonth ? mlabel(rpt.cMonth) : ""].filter(Boolean).join(", ") || "All communications";
   var keep = "-webkit-print-color-adjust:exact;print-color-adjust:exact";
-  var h = '<div class="pg">' + projBlock() + '<h1>Communications register by conversation</h1><p class="m">Selection: ' + esc(sel) + '. ' + chains.length + ' conversation' + (chains.length === 1 ? "" : "s") + ', ' + n + ' letter' + (n === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '. Conversations are listed ' + (lSort === "old" ? "earliest first" : "latest first") + '. Each reply is indented under the letter it answers, and numbered from the first letter (1, then 1.1, 1.2 for its replies, 1.2.1 for a reply to 1.2); a letter with several replies starts branches; the colour at the left shows the party that wrote it.</p><p style="' + keep + '">' +
+  var h = '<div class="pg">' + projBlock() + '<h1>Communications register by conversation</h1><p class="m">Selection: ' + esc(sel) + '. ' + chains.length + ' conversation' + (chains.length === 1 ? "" : "s") + ', ' + n + ' letter' + (n === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '. Conversations are listed ' + (lSort === "old" ? "earliest first" : "latest first") + '. Each reply is indented under the letter it answers; the colour at the left shows the party that wrote it.</p><p style="' + keep + '">' +
     PARTY_LIST.map(function(q){return '<span style="display:inline-block;background:' + pcol(q) + ';color:#fff;border-radius:8px;padding:1px 7px;margin-right:5px;font-size:10px;font-weight:bold;' + keep + '">' + esc(q) + '</span>'}).join("") + '</p>';
   chains.forEach(function(c, i){
     h += '<div style="margin:10px 0 0;padding-top:6px;border-top:1px solid #000"><b>Conversation ' + (i + 1) + ': ' + esc(c[0].l.subject) + '</b> <span class="m">(' + c.length + ' letter' + (c.length === 1 ? "" : "s") + ')</span></div>';
     c.forEach(function(x){
       var l = x.l, col = pcol(l.from_party);
-      h += '<div style="margin:4px 0 0 ' + Math.min(x.d, 6) * 16 + 'px;border-left:4px solid ' + col + ';padding:2px 0 2px 6px;page-break-inside:avoid;' + keep + '">' + '<b>' + esc(x.num) + '&nbsp; ' + esc(l.ref_no) + '</b> | ' + fd(l.letter_date) + (x.nk > 1 ? ' | <i>' + x.nk + ' replies (branches ' + Array.apply(null, Array(x.nk)).map(function(_, i){return x.num + '.' + (i + 1)}).join(', ') + ')</i>' : '') + '<br>' + esc(l.subject) + (withSum && l.notes ? '<div style="white-space:pre-line;font-size:11px;color:#333;margin-top:2px">' + esc(l.notes) + '</div>' : '') + '</div>';
+      h += '<div style="margin:4px 0 0 ' + Math.min(x.d, 6) * 16 + 'px;border-left:4px solid ' + col + ';padding:2px 0 2px 6px;page-break-inside:avoid;' + keep + '">' + '<b>' + esc(l.ref_no) + '</b> | ' + fd(l.letter_date) + (x.nk > 1 ? ' | <i>' + x.nk + ' replies</i>' : '') + '<br>' + esc(l.subject) + (withSum && l.notes ? '<div style="white-space:pre-line;font-size:11px;color:#333;margin-top:2px">' + esc(l.notes) + '</div>' : '') + '</div>';
     });
   });
   return h + '</div>';
@@ -2208,15 +2214,15 @@ app.addEventListener("click", function(e){
   else if (b.dataset.rfipage){rfiPage += +b.dataset.rfipage; draw(); var rg = app.querySelector('[data-rfiq]'); if (rg) rg.scrollIntoView()}
   else if (b.dataset.lsort){lSort = lSort === "old" ? "new" : "old"; lPage = 1; draw()}
   else if (b.dataset.lfold){
-    var kd = app.querySelector('[data-kidsof="' + b.dataset.lfold + '"]'), hid = !(lfold[b.dataset.lfold]); lfold[b.dataset.lfold] = hid;
-    if (kd){if (hid) kd.setAttribute("hidden", ""); else kd.removeAttribute("hidden")}
-    b.innerHTML = b.innerHTML.replace(/^[+\u2212] (Show|Hide)/, hid ? "+ Show" : "\u2212 Hide");
+    var kd = app.querySelector('[data-kidsof="' + b.dataset.lfold + '"]'), op = !lfold[b.dataset.lfold]; lfold[b.dataset.lfold] = op;
+    if (kd){if (op) kd.removeAttribute("hidden"); else kd.setAttribute("hidden", "")}
+    b.innerHTML = foldBtn(op, +b.dataset.lk, +b.dataset.ld, +b.dataset.ln);
   }
   else if (b.dataset.ltoggle){
     var bd = b.parentNode.querySelector(".lbody"), o_ = bd.hasAttribute("hidden"); if (o_) bd.removeAttribute("hidden"); else bd.setAttribute("hidden", "");
     lopen[b.dataset.ltoggle] = o_; b.setAttribute("aria-expanded", o_); b.querySelector(".lar").innerHTML = o_ ? "&#9662;" : "&#9656;"; if (o_ && !lreads[b.dataset.ltoggle]) { }
   }
-  else if (b.dataset.lall){letters.forEach(function(l){lopen[l.id] = b.dataset.lall === "open"}); draw()}
+  else if (b.dataset.lall){letters.forEach(function(l){lopen[l.id] = b.dataset.lall === "open"; lfold[l.id] = b.dataset.lall === "open"}); draw()}
   else if (b.dataset.ledit){ledOpen(b.dataset.ledit)}
   else if (b.dataset.lecancel){led = null; msg = ""; draw()}
   else if (b.dataset.lesave){b.disabled = true; ledSave()}
