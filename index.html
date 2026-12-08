@@ -80,7 +80,7 @@ var LEVEL_ROLE = ["inspector", "surveyor", "material_engineer", "resident_engine
 var LEVEL_NAME = ["Inspector of Works", "Surveyor", "Laboratory Technician", "Resident Engineer"];
 var ROLES = ["pending", "viewer", "contributor", "inspector", "surveyor", "material_engineer", "resident_engineer", "editor", "admin"];
 var DAY = 864e5;
-var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, hform = null, aed = null, limp = null, led = null, boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], stages = {}, letters = [], lreads = {}, drawings = [], revs = [], docQ = "", docPage = 1, lQ = "", lFilter = "", lPage = 1, replyTo = "", drQ = "", drLimit = 30, rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
+var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, hform = null, aed = null, limp = null, led = null, lSort = "new", boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], stages = {}, letters = [], lreads = {}, drawings = [], revs = [], docQ = "", docPage = 1, lQ = "", lFilter = "", lPage = 1, replyTo = "", drQ = "", drLimit = 30, rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
 var T = (function(){var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()})();
 
 function isRole(){var a = [].slice.call(arguments); return !!me && a.indexOf(me.role) > -1}
@@ -1301,9 +1301,9 @@ function commView(){
     if (lFilter === "mine" && !th.some(mineLetter)) return false;
     if (lFilter === "new" && !th.some(function(l){return !l.imported && mineLetter(l) && !lreads[l.id] && l.posted_by !== me.id})) return false;
     return true;
-  }).sort(function(a, b){var la = Math.max.apply(null, inThread(a).map(function(x){return ms(x.letter_date)})), lb = Math.max.apply(null, inThread(b).map(function(x){return ms(x.letter_date)})); return lb - la});
+  }).sort(function(a, b){var f = lSort === "old" ? Math.min : Math.max, la = f.apply(null, inThread(a).map(function(x){return ms(x.letter_date)})), lb = f.apply(null, inThread(b).map(function(x){return ms(x.letter_date)})); return lSort === "old" ? la - lb : lb - la});
   var pages = Math.max(1, Math.ceil(roots.length / 15)); if (lPage > pages) lPage = pages;
-  function render(l, depth){var ks = (kids[l.id] || []).sort(function(a, b){return ms(a.letter_date) - ms(b.letter_date)}); return letterCard(l, depth, byId) + (ks.length ? '<div class="lchain">' + ks.map(function(k){return render(k, depth + 1)}).join("") + '</div>' : "")}
+  function render(l, depth){var ks = (kids[l.id] || []).sort(function(a, b){return lSort === "old" ? ms(a.letter_date) - ms(b.letter_date) : ms(b.letter_date) - ms(a.letter_date)}); return letterCard(l, depth, byId) + (ks.length ? '<div class="lchain">' + ks.map(function(k){return render(k, depth + 1)}).join("") + '</div>' : "")}
   var nl = newLetters().length;
   var h = '<section><h2>Communications</h2><p class="mute">Formal letters between the parties. Each party keeps its own reference number, so a letter is recorded under the party that sent it, and a reply is linked to the letter it answers.' +
     (me.party ? ' You are signed in as part of <b>' + esc(me.party) + '</b>: letters addressed to your party are marked <b>New</b> until you open them.' : ' The administrator has not set which party you belong to, so you will not get "new letter" notices yet.') + '</p>' +
@@ -1324,7 +1324,7 @@ function commView(){
   }
   h += '<section><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:8px"><label>Search<input type="search" data-lq="1" placeholder="Reference, subject, party..." value="' + esc(lQ) + '"></label>' +
     '<p style="margin:0 0 8px"><button class="ghost" data-rptgo="commchain">Print the register by conversation</button></p><label>Show<select data-lfilter="1">' + [["", "All letters"], ["mine", "Addressed to my party"], ["new", "New for me"]].map(function(o){return '<option value="' + o[0] + '"' + (lFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
-    '<p style="margin:0 0 6px">' + PARTY_LIST.map(function(q){return '<span class="lpill" style="background:' + pcol(q) + ';margin-right:6px">' + q + '</span>'}).join("") + '<button class="ghost" data-lall="open">Open all</button> <button class="ghost" data-lall="close">Close all</button></p><p class="mute" style="margin:0">' + roots.length + ' conversation' + (roots.length === 1 ? "" : "s") + ', newest first. Replies sit under the letter they answer.</p>' +
+    '<p style="margin:0 0 6px"><button data-lsort="1">' + (lSort === "old" ? "Earliest first (click for latest first)" : "Latest first (click for earliest first)") + '</button></p><p style="margin:0 0 6px">' + PARTY_LIST.map(function(q){return '<span class="lpill" style="background:' + pcol(q) + ';margin-right:6px">' + q + '</span>'}).join("") + '<button class="ghost" data-lall="open">Open all</button> <button class="ghost" data-lall="close">Close all</button></p><p class="mute" style="margin:0">' + roots.length + ' conversation' + (roots.length === 1 ? "" : "s") + ', newest first. Replies sit under the letter they answer.</p>' +
     (roots.slice((lPage - 1) * 15, lPage * 15).map(function(r){return render(r, 0)}).join("") || '<p class="mute">No letters recorded yet.</p>') + pager(lPage, roots.length, 15, "lpage") + '</section>';
   return h;
 }
@@ -1481,13 +1481,14 @@ function chainRegister(){
     if (pa && l.from_party !== pa && (l.to_parties || []).indexOf(pa) < 0) return false;
     if (mo && mkey(l.letter_date) !== mo) return false; return true;
   }
-  function flat(l, depth, out, seen){if (seen[l.id]) return; seen[l.id] = 1; out.push({l:l, d:depth}); (kids[l.id] || []).slice().sort(dsort).forEach(function(k){flat(k, depth + 1, out, seen)})}
+  function flat(l, depth, out, seen){if (seen[l.id]) return; seen[l.id] = 1; out.push({l:l, d:depth}); var ks = (kids[l.id] || []).slice().sort(dsort); if (lSort !== "old") ks.reverse(); ks.forEach(function(k){flat(k, depth + 1, out, seen)})}
   var roots = letters.filter(function(l){return !l.in_reply_to || !byId[l.in_reply_to]}).sort(dsort), chains = [];
   roots.forEach(function(r){var out = []; flat(r, 0, out, {}); if (out.some(function(x){return match(x.l)})) chains.push(out)});
+  if (lSort !== "old") chains.reverse();
   var n = 0; chains.forEach(function(c){n += c.length});
   var sel = [rpt.cSubject ? 'subject containing "' + rpt.cSubject + '"' : "", rpt.cParty ? "party " + rpt.cParty : "", rpt.cMonth ? mlabel(rpt.cMonth) : ""].filter(Boolean).join(", ") || "All communications";
   var keep = "-webkit-print-color-adjust:exact;print-color-adjust:exact";
-  var h = '<div class="pg">' + projBlock() + '<h1>Communications register by conversation</h1><p class="m">Selection: ' + esc(sel) + '. ' + chains.length + ' conversation' + (chains.length === 1 ? "" : "s") + ', ' + n + ' letter' + (n === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '. Each reply is indented under the letter it answers; the colour at the left shows the party that wrote it.</p><p style="' + keep + '">' +
+  var h = '<div class="pg">' + projBlock() + '<h1>Communications register by conversation</h1><p class="m">Selection: ' + esc(sel) + '. ' + chains.length + ' conversation' + (chains.length === 1 ? "" : "s") + ', ' + n + ' letter' + (n === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '. Conversations are listed ' + (lSort === "old" ? "earliest first" : "latest first") + '. Each reply is indented under the letter it answers; the colour at the left shows the party that wrote it.</p><p style="' + keep + '">' +
     PARTY_LIST.map(function(q){return '<span style="display:inline-block;background:' + pcol(q) + ';color:#fff;border-radius:8px;padding:1px 7px;margin-right:5px;font-size:10px;font-weight:bold;' + keep + '">' + esc(q) + '</span>'}).join("") + '</p>';
   chains.forEach(function(c, i){
     h += '<div style="margin:10px 0 0;padding-top:6px;border-top:1px solid #000"><b>Conversation ' + (i + 1) + ': ' + esc(c[0].l.subject) + '</b> <span class="m">(' + c.length + ' letter' + (c.length === 1 ? "" : "s") + ')</span></div>';
@@ -2198,6 +2199,7 @@ app.addEventListener("click", function(e){
     if (confirm("Apply to " + ids.length + " items in this series?")) run(sb.from("bill_items").update(upd2).in("id", ids));
   }
   else if (b.dataset.rfipage){rfiPage += +b.dataset.rfipage; draw(); var rg = app.querySelector('[data-rfiq]'); if (rg) rg.scrollIntoView()}
+  else if (b.dataset.lsort){lSort = lSort === "old" ? "new" : "old"; lPage = 1; draw()}
   else if (b.dataset.ltoggle){
     var bd = b.parentNode.querySelector(".lbody"), o_ = bd.hasAttribute("hidden"); if (o_) bd.removeAttribute("hidden"); else bd.setAttribute("hidden", "");
     lopen[b.dataset.ltoggle] = o_; b.setAttribute("aria-expanded", o_); b.querySelector(".lar").innerHTML = o_ ? "&#9662;" : "&#9656;"; if (o_ && !lreads[b.dataset.ltoggle]) { }
