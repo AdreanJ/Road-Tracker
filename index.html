@@ -20,7 +20,7 @@ nav button.on{background:var(--yellow);border-color:var(--yellow);color:#1b2430}
 .lcard{border:1px solid var(--line);border-left-width:5px;border-radius:4px;padding:8px 10px;margin-top:8px}
 .lhead{display:block;width:100%;text-align:left;background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;box-shadow:none;border-radius:0}
 .lhead .lsub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
-.lchain{margin-left:16px;padding-left:24px;border-left:2px solid var(--mute)}
+.lchain{margin-left:24px}
 .lchain>.lcard{position:relative}
 .lpill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:bold;color:#fff}
 @media (min-width:760px){
@@ -614,9 +614,9 @@ function projCard(){
     return '<div style="text-align:center;border:1px solid var(--line);border-radius:4px;padding:10px"><div style="height:60px;display:flex;align-items:center;justify-content:center">' + (L[k[0]] ? '<img src="' + L[k[0]] + '" style="max-height:56px;max-width:100%" alt="' + esc(k[1]) + ' logo">' : '') + '</div><small class="mute">' + k[1] + '</small><div><b>' + esc(p[k[0]]) + '</b></div></div>'}).join("") + '</div>';
   else if (isRole("admin")) h += '<p class="mute">No project details yet. Add them below.</p>';
   if (isRole("admin")) h += '<details style="margin-top:12px"><summary>Edit project details and logos</summary><form class="grid" data-form="proj" style="margin-top:10px"><label>Project name<input name="name" value="' + esc(p.name) + '"></label>' +
-    PARTIES.map(function(k){return '<label>' + k[1] + '<input name="' + k[0] + '" value="' + esc(p[k[0]]) + '"></label>'}).join("") +
+    PARTIES.map(function(k){return '<label>' + k[1] + (k[0] === "client2" ? " (second)" : "") + '<input name="' + k[0] + '" value="' + esc(p[k[0]]) + '"></label>'}).join("") +
     '<label>Start date<input type="date" name="start_date" value="' + esc(PROJECT_START) + '"></label><label>Planned finish date<input type="date" name="end_date" value="' + esc(PROJECT_END) + '"></label>' +
-    PARTIES.map(function(k){return '<label>' + k[1] + ' logo' + (L[k[0]] ? ' <span class="mute">(set; tick to remove <input type="checkbox" style="width:auto" name="rm_' + k[0] + '">)</span>' : '') + '<input type="file" accept="image/*" name="logo_' + k[0] + '"></label>'}).join("") +
+    PARTIES.map(function(k){return '<label>' + k[1] + (k[0] === "client2" ? " (second)" : "") + ' logo' + (L[k[0]] ? ' <span class="mute">(set; tick to remove <input type="checkbox" style="width:auto" name="rm_' + k[0] + '">)</span>' : '') + '<input type="file" accept="image/*" name="logo_' + k[0] + '"></label>'}).join("") +
     '<div><button type="submit">Save project details</button></div></form></details>';
   return h + '</section>';
 }
@@ -1049,7 +1049,7 @@ function attachPages(r, got){
   return out;
 }
 var PROJECT = {name:"", client:"", client2:"", funder:"", consultant:"", eshe:"", contractor:"", logos:{}};
-var PARTIES = [["client", "Client"], ["client2", "Second client"], ["funder", "Funder"], ["consultant", "Supervising consultant"], ["eshe", "ESHE consultant"], ["contractor", "Contractor"]];
+var PARTIES = [["client", "Client"], ["client2", "Client"], ["funder", "Funder"], ["consultant", "Supervising consultant"], ["eshe", "ESHE consultant"], ["contractor", "Contractor"]];
 function projBlock(){
   var L = PROJECT.logos || {}, list = PARTIES.filter(function(k){return PROJECT[k[0]] || L[k[0]]}); if (!list.length) list = PARTIES;
   return '<div style="text-align:center;margin-bottom:10px;padding-bottom:8px;border-bottom:2px solid #000">' +
