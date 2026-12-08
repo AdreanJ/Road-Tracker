@@ -22,8 +22,6 @@ nav button.on{background:var(--yellow);border-color:var(--yellow);color:#1b2430}
 .lhead .lsub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 .lchain{margin-left:16px;padding-left:24px;border-left:2px solid var(--mute)}
 .lchain>.lcard{position:relative}
-.lchain>.lcard::before{content:"";position:absolute;left:-26px;top:20px;width:21px;border-top:2px solid var(--mute)}
-.lchain>.lcard::after{content:"";position:absolute;left:-9px;top:14px;border-left:8px solid var(--mute);border-top:6px solid transparent;border-bottom:6px solid transparent}
 .lpill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:bold;color:#fff}
 @media (min-width:760px){
   main{max-width:1360px;display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:18px;row-gap:0;align-items:start}
@@ -1050,14 +1048,14 @@ function attachPages(r, got){
   filesOf(r.id).forEach(function(f){(got[f.path] || []).forEach(function(src, i, a){out += '<div class="pg ap">' + projBlock() + '<p><b>' + rno(r) + ' - ' + esc(KINDS[f.kind]) + ': ' + esc(f.file_name) + (a.length > 1 ? ' (page ' + (i + 1) + ' of ' + a.length + ')' : '') + '</b></p><img src="' + src + '"></div>'})});
   return out;
 }
-var PROJECT = {name:"", client:"", funder:"", consultant:"", eshe:"", contractor:"", logos:{}};
-var PARTIES = [["client", "Client"], ["funder", "Funder"], ["consultant", "Supervising consultant"], ["eshe", "ESHE consultant"], ["contractor", "Contractor"]];
+var PROJECT = {name:"", client:"", client2:"", funder:"", consultant:"", eshe:"", contractor:"", logos:{}};
+var PARTIES = [["client", "Client"], ["client2", "Second client"], ["funder", "Funder"], ["consultant", "Supervising consultant"], ["eshe", "ESHE consultant"], ["contractor", "Contractor"]];
 function projBlock(){
   var L = PROJECT.logos || {}, list = PARTIES.filter(function(k){return PROJECT[k[0]] || L[k[0]]}); if (!list.length) list = PARTIES;
   return '<div style="text-align:center;margin-bottom:10px;padding-bottom:8px;border-bottom:2px solid #000">' +
     (PROJECT.name ? '<div style="font-size:15px;font-weight:bold;margin-bottom:8px">' + esc(PROJECT.name) + '</div>' : '') +
     '<div style="display:flex;justify-content:center;align-items:flex-start;gap:18px;flex-wrap:wrap">' + list.map(function(k){
-      return '<div style="width:' + Math.floor(100 / Math.min(list.length, 5) - 3) + '%;min-width:90px;text-align:center"><div style="height:68px;display:flex;align-items:center;justify-content:center">' + (L[k[0]] ? '<img src="' + L[k[0]] + '" style="max-height:66px;max-width:100%" alt="">' : '') + '</div>' +
+      return '<div style="width:' + Math.floor(100 / Math.min(list.length, 6) - 3) + '%;min-width:90px;text-align:center"><div style="height:68px;display:flex;align-items:center;justify-content:center">' + (L[k[0]] ? '<img src="' + L[k[0]] + '" style="max-height:66px;max-width:100%" alt="">' : '') + '</div>' +
         '<div style="font-size:10px;font-weight:bold;margin-top:3px">' + k[1] + '</div><div style="font-size:10px">' + (PROJECT[k[0]] ? esc(PROJECT[k[0]]) : "&nbsp;") + '</div></div>'}).join("") + '</div></div>';
 }
 var pdfLib = null;
@@ -1144,7 +1142,7 @@ function pcol(q){return PARTY_COL[q] || "#6b7280"}
 function letterCard(l, depth, byId){
   var par = l.in_reply_to ? byId[l.in_reply_to] : null, isNew = !l.imported && mineLetter(l) && !lreads[l.id] && l.posted_by !== me.id, col = pcol(l.from_party), open = !!lopen[l.id] || (isNew && lopen[l.id] !== false);
   return '<div class="lcard" style="border-left-color:' + col + ';background:' + col + '14' + (isNew ? ';box-shadow:0 0 0 2px var(--yellow)' : '') + '">' +
-    '<button class="lhead" data-ltoggle="' + l.id + '" aria-expanded="' + open + '"><span class="lpill" style="background:' + col + '">' + esc(l.from_party) + '</span> <b>' + esc(l.ref_no) + '</b> <span class="mute">' + fd(l.letter_date) + '</span> ' + (isNew ? '<span class="tag t-behind">New for you</span> ' : '') + (l.path ? '<span class="mute" title="Letter file attached">&#128206;</span> ' : '') + '<span class="lar" style="float:right">' + (open ? '&#9662;' : '&#9656;') + '</span>' +
+    '<button class="lhead" data-ltoggle="' + l.id + '" aria-expanded="' + open + '"><b>' + esc(l.ref_no) + '</b> <span class="mute">' + fd(l.letter_date) + '</span> ' + (isNew ? '<span class="tag t-behind">New for you</span> ' : '') + (l.path ? '<span class="mute" title="Letter file attached">&#128206;</span> ' : '') + '<span class="lar" style="float:right">' + (open ? '&#9662;' : '&#9656;') + '</span>' +
       '<span class="lsub">' + esc(l.subject) + '</span></button>' +
     '<div class="lbody"' + (open ? '' : ' hidden') + ' style="margin-top:6px"><div><b>Subject:</b> ' + esc(l.subject) + '</div>' +
     '<div class="rfi-meta">To: ' + (esc((l.to_parties || []).join(", ")) || "not stated") + (par ? ' &nbsp;|&nbsp; In reply to <b>' + esc(par.ref_no) + '</b> (' + esc(par.from_party) + ')' : '') + ' &nbsp;|&nbsp; Recorded by ' + esc(nm(l.posted_by)) + '</div>' +
@@ -1495,7 +1493,7 @@ function chainRegister(){
     h += '<div style="margin:10px 0 0;padding-top:6px;border-top:1px solid #000"><b>Conversation ' + (i + 1) + ': ' + esc(c[0].l.subject) + '</b> <span class="m">(' + c.length + ' letter' + (c.length === 1 ? "" : "s") + ')</span></div>';
     c.forEach(function(x){
       var l = x.l, col = pcol(l.from_party);
-      h += '<div style="margin:4px 0 0 ' + Math.min(x.d, 6) * 16 + 'px;border-left:4px solid ' + col + ';padding:2px 0 2px 6px;page-break-inside:avoid;' + keep + '">' + (x.d ? '<span style="color:#555">&#8627; </span>' : '') + '<b>' + esc(l.from_party) + ': ' + esc(l.ref_no) + '</b> | ' + fd(l.letter_date) + (l.to_parties && l.to_parties.length ? ' | To: ' + esc(l.to_parties.join(", ")) : '') + (l.path ? ' | file attached' : '') + '<br>' + esc(l.subject) + (withSum && l.notes ? '<div style="white-space:pre-line;font-size:11px;color:#333;margin-top:2px">' + esc(l.notes) + '</div>' : '') + '</div>';
+      h += '<div style="margin:4px 0 0 ' + Math.min(x.d, 6) * 16 + 'px;border-left:4px solid ' + col + ';padding:2px 0 2px 6px;page-break-inside:avoid;' + keep + '">' + '<b>' + esc(l.ref_no) + '</b> | ' + fd(l.letter_date) + '<br>' + esc(l.subject) + (withSum && l.notes ? '<div style="white-space:pre-line;font-size:11px;color:#333;margin-top:2px">' + esc(l.notes) + '</div>' : '') + '</div>';
     });
   });
   return h + '</div>';
