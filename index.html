@@ -80,7 +80,7 @@ var LEVEL_ROLE = ["inspector", "surveyor", "material_engineer", "resident_engine
 var LEVEL_NAME = ["Inspector of Works", "Surveyor", "Laboratory Technician", "Resident Engineer"];
 var ROLES = ["pending", "viewer", "contributor", "inspector", "surveyor", "material_engineer", "resident_engineer", "editor", "admin"];
 var DAY = 864e5;
-var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, hform = null, aed = null, limp = null, led = null, lSort = "new", boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], stages = {}, letters = [], lreads = {}, drawings = [], revs = [], docQ = "", docPage = 1, lQ = "", lFilter = "", lPage = 1, replyTo = "", drQ = "", drLimit = 30, rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
+var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, hform = null, aed = null, limp = null, led = null, lSort = "new", lParty = "", lDir = "any", boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], stages = {}, letters = [], lreads = {}, drawings = [], revs = [], docQ = "", docPage = 1, lQ = "", lFilter = "", lPage = 1, replyTo = "", drQ = "", drLimit = 30, rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
 var T = (function(){var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()})();
 
 function isRole(){var a = [].slice.call(arguments); return !!me && a.indexOf(me.role) > -1}
@@ -1292,12 +1292,13 @@ function commView(){
   var kids = {}; letters.forEach(function(l){if (l.in_reply_to && byId[l.in_reply_to]) (kids[l.in_reply_to] = kids[l.in_reply_to] || []).push(l)});
   var toks = lQ.toLowerCase().split(/\s+/).filter(Boolean);
   function hay(l){return [l.ref_no, l.subject, l.from_party, (l.to_parties || []).join(" "), l.notes, l.file_name, nm(l.posted_by)].join(" ").toLowerCase()}
-  function match(l){return toks.every(function(t){return hay(l).indexOf(t) > -1})}
+  function partyOk(l){if (!lParty) return true; var f = l.from_party === lParty, t = (l.to_parties || []).indexOf(lParty) > -1; return lDir === "from" ? f : lDir === "to" ? t : (f || t)}
+  function match(l){return toks.every(function(t){return hay(l).indexOf(t) > -1}) && partyOk(l)}
   function inThread(root){var all = [root], st = [root]; while (st.length){var c = st.pop(); (kids[c.id] || []).forEach(function(k){all.push(k); st.push(k)})} return all}
   var roots = letters.filter(function(l){return !l.in_reply_to || !byId[l.in_reply_to]});
   roots = roots.filter(function(r){
     var th = inThread(r);
-    if (toks.length && !th.some(match)) return false;
+    if ((toks.length || lParty) && !th.some(match)) return false;
     if (lFilter === "mine" && !th.some(mineLetter)) return false;
     if (lFilter === "new" && !th.some(function(l){return !l.imported && mineLetter(l) && !lreads[l.id] && l.posted_by !== me.id})) return false;
     return true;
@@ -1323,7 +1324,7 @@ function commView(){
       '<div><button type="submit">Save letter</button> ' + (rp ? '<button type="button" class="ghost" data-cancelreply="1">Cancel reply</button>' : '') + '</div></form></section>';
   }
   h += '<section><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:8px"><label>Search<input type="search" data-lq="1" placeholder="Reference, subject, party..." value="' + esc(lQ) + '"></label>' +
-    '<p style="margin:0 0 8px"><button class="ghost" data-rptgo="commchain">Print the register by conversation</button></p><label>Show<select data-lfilter="1">' + [["", "All letters"], ["mine", "Addressed to my party"], ["new", "New for me"]].map(function(o){return '<option value="' + o[0] + '"' + (lFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
+    '<p style="margin:0 0 8px"><button class="ghost" data-rptgo="commchain">Print the register by conversation</button></p><label>Party<select data-lparty="1"><option value="">All parties</option>' + PARTY_LIST.map(function(q){return '<option' + (lParty === q ? " selected" : "") + '>' + q + '</option>'}).join("") + '</select></label><label>Letters<select data-ldir="1">' + [["any", "sent or received by the party"], ["from", "sent by the party"], ["to", "addressed to the party"]].map(function(o){return '<option value="' + o[0] + '"' + (lDir === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label><label>Show<select data-lfilter="1">' + [["", "All letters"], ["mine", "Addressed to my party"], ["new", "New for me"]].map(function(o){return '<option value="' + o[0] + '"' + (lFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
     '<p style="margin:0 0 6px"><button data-lsort="1">' + (lSort === "old" ? "Earliest first (click for latest first)" : "Latest first (click for earliest first)") + '</button></p><p style="margin:0 0 6px">' + PARTY_LIST.map(function(q){return '<span class="lpill" style="background:' + pcol(q) + ';margin-right:6px">' + q + '</span>'}).join("") + '<button class="ghost" data-lall="open">Open all</button> <button class="ghost" data-lall="close">Close all</button></p><p class="mute" style="margin:0">' + roots.length + ' conversation' + (roots.length === 1 ? "" : "s") + ', newest first. Replies sit under the letter they answer.</p>' +
     (roots.slice((lPage - 1) * 15, lPage * 15).map(function(r){return render(r, 0)}).join("") || '<p class="mute">No letters recorded yet.</p>') + pager(lPage, roots.length, 15, "lpage") + '</section>';
   return h;
@@ -1456,17 +1457,18 @@ function rfiRegBody(){
       var rj = (r.history || []).filter(function(h){return h.decision === "reject"})[0];
       return '<tr><td>' + rno(r) + '</td><td>' + fd(r.date_submitted) + '</td><td>' + esc(r.raised_by_name || nm(r.raised_by)) + '</td><td>' + esc(r.road) + '<br>' + esc(r.road_side) + '</td><td>' + chain(r) + '</td><td>' + rfiItems(r).map(function(it){return esc(lineName(it)) + (it.qty != null && it.qty !== "" ? ' - ' + num(it.qty) + ' ' + esc(it.unit) : '')}).join("<br>") + '<br><span class="m">' + esc(r.work_description) + '</span></td><td>' + esc(rfiStatusText(r)) + (rj && rj.comment ? '<br><span class="m">' + esc(rj.comment) + '</span>' : '') + '</td><td>' + ap(r, 1) + '</td><td>' + ap(r, 2) + '</td><td>' + ap(r, 3) + '</td><td>' + ap(r, 4) + '</td></tr>'}).join("") || '<tr><td colspan="11" class="m">No RFIs match.</td></tr>') + '</tbody></table></div>';
 }
+function dirOk(l, pa, dir){if (!pa) return true; var f = l.from_party === pa, t = (l.to_parties || []).indexOf(pa) > -1; return dir === "from" ? f : dir === "to" ? t : (f || t)}
 function selLetters(){
   var sj = (rpt.cSubject || "").toLowerCase().trim(), pa = rpt.cParty || "", mo = rpt.cMonth || "";
   return letters.filter(function(l){
     if (sj && (String(l.subject) + " " + String(l.notes || "")).toLowerCase().indexOf(sj) < 0) return false;
-    if (pa && l.from_party !== pa && (l.to_parties || []).indexOf(pa) < 0) return false;
+    if (!dirOk(l, pa, rpt.cDir)) return false;
     if (mo && mkey(l.letter_date) !== mo) return false; return true;
   }).sort(function(a, b){return (a.letter_date < b.letter_date ? -1 : a.letter_date > b.letter_date ? 1 : 0) || (a.created_at < b.created_at ? -1 : 1)});
 }
 function lettersRegister(list){
   var byId = {}; letters.forEach(function(l){byId[l.id] = l});
-  var sel = [rpt.cSubject ? 'subject containing "' + rpt.cSubject + '"' : "", rpt.cParty ? "party " + rpt.cParty : "", rpt.cMonth ? mlabel(rpt.cMonth) : ""].filter(Boolean).join(", ") || "All communications";
+  var sel = [rpt.cSubject ? 'subject containing "' + rpt.cSubject + '"' : "", rpt.cParty ? (rpt.cDir === "from" ? "sent by " : rpt.cDir === "to" ? "addressed to " : "party ") + rpt.cParty : "", rpt.cMonth ? mlabel(rpt.cMonth) : ""].filter(Boolean).join(", ") || "All communications";
   return '<div class="pg">' + projBlock() + '<h1>Communications register</h1><p class="m">Selection: ' + esc(sel) + '. ' + list.length + ' letter' + (list.length === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '.</p>' +
     '<table class="sm"><thead><tr><th>No.</th><th>Date</th><th>From</th><th>Reference</th><th>To</th><th>Subject</th><th>In reply to</th></tr></thead><tbody>' +
     (list.map(function(l, i){var p = l.in_reply_to ? byId[l.in_reply_to] : null; return '<tr><td>' + (i + 1) + '</td><td>' + fd(l.letter_date) + '</td><td>' + esc(l.from_party) + '</td><td>' + esc(l.ref_no) + '</td><td>' + esc((l.to_parties || []).join(", ")) + '</td><td>' + esc(l.subject) + '</td><td>' + (p ? esc(p.ref_no) : "") + '</td></tr>'}).join("") || '<tr><td colspan="7" class="m">No letters match.</td></tr>') + '</tbody></table></div>';
@@ -1478,7 +1480,7 @@ function chainRegister(){
   function dsort(a, b){return (a.letter_date < b.letter_date ? -1 : a.letter_date > b.letter_date ? 1 : 0) || ((a.created_at || "") < (b.created_at || "") ? -1 : 1)}
   function match(l){
     if (sj && (String(l.subject) + " " + String(l.notes || "")).toLowerCase().indexOf(sj) < 0) return false;
-    if (pa && l.from_party !== pa && (l.to_parties || []).indexOf(pa) < 0) return false;
+    if (!dirOk(l, pa, rpt.cDir)) return false;
     if (mo && mkey(l.letter_date) !== mo) return false; return true;
   }
   function flat(l, depth, out, seen){if (seen[l.id]) return; seen[l.id] = 1; out.push({l:l, d:depth}); var ks = (kids[l.id] || []).slice().sort(dsort); if (lSort !== "old") ks.reverse(); ks.forEach(function(k){flat(k, depth + 1, out, seen)})}
@@ -1486,7 +1488,7 @@ function chainRegister(){
   roots.forEach(function(r){var out = []; flat(r, 0, out, {}); if (out.some(function(x){return match(x.l)})) chains.push(out)});
   if (lSort !== "old") chains.reverse();
   var n = 0; chains.forEach(function(c){n += c.length});
-  var sel = [rpt.cSubject ? 'subject containing "' + rpt.cSubject + '"' : "", rpt.cParty ? "party " + rpt.cParty : "", rpt.cMonth ? mlabel(rpt.cMonth) : ""].filter(Boolean).join(", ") || "All communications";
+  var sel = [rpt.cSubject ? 'subject containing "' + rpt.cSubject + '"' : "", rpt.cParty ? (rpt.cDir === "from" ? "sent by " : rpt.cDir === "to" ? "addressed to " : "party ") + rpt.cParty : "", rpt.cMonth ? mlabel(rpt.cMonth) : ""].filter(Boolean).join(", ") || "All communications";
   var keep = "-webkit-print-color-adjust:exact;print-color-adjust:exact";
   var h = '<div class="pg">' + projBlock() + '<h1>Communications register by conversation</h1><p class="m">Selection: ' + esc(sel) + '. ' + chains.length + ' conversation' + (chains.length === 1 ? "" : "s") + ', ' + n + ' letter' + (n === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '. Conversations are listed ' + (lSort === "old" ? "earliest first" : "latest first") + '. Each reply is indented under the letter it answers; the colour at the left shows the party that wrote it.</p><p style="' + keep + '">' +
     PARTY_LIST.map(function(q){return '<span style="display:inline-block;background:' + pcol(q) + ';color:#fff;border-radius:8px;padding:1px 7px;margin-right:5px;font-size:10px;font-weight:bold;' + keep + '">' + esc(q) + '</span>'}).join("") + '</p>';
@@ -1601,7 +1603,7 @@ function rptView(){
     '<p style="margin:10px 0 0"><button data-rptgo="rfireg">Print the RFI register</button></p></section>' +
     fileBlock("measurement", "m", "Measurement sheets", "mlist", "mall") + fileBlock("tests", "t", "Test results", "tlist", "tall") +
     '<section><h2>Communications</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px"><label>Subject contains<input data-rpt="cSubject" placeholder="word in the subject" value="' + esc(rpt.cSubject || "") + '"></label>' +
-    rptSel("cParty", "Party (letters sent or received)", [["", "All parties"]].concat(PARTY_LIST.map(function(q){return [q, q]}))) + rptSel("cMonth", "Month of the letter", [["", "All months"]].concat(Object.keys(cm).sort().map(function(k){return [k, mlabel(k)]}))) + '</div>' +
+    rptSel("cParty", "Party", [["", "All parties"]].concat(PARTY_LIST.map(function(q){return [q, q]}))) + rptSel("cDir", "Letters", [["", "sent or received by the party"], ["from", "sent by the party"], ["to", "addressed to the party"]]) + rptSel("cMonth", "Month of the letter", [["", "All months"]].concat(Object.keys(cm).sort().map(function(k){return [k, mlabel(k)]}))) + '</div>' +
     '<label style="max-width:260px;margin-top:8px">Show the summary of contents<select data-rpt="cSum"><option value="1"' + (rpt.cSum !== "0" ? " selected" : "") + '>Yes</option><option value="0"' + (rpt.cSum === "0" ? " selected" : "") + '>No, subjects only</option></select></label>' +
     '<p style="margin:10px 0 0"><button data-rptgo="commchain">Print the register by conversation (with replies)</button> <button data-rptgo="commreg">Print the register only</button> <button data-rptgo="comm">Print register and the letters</button></p><p class="mute">Letters are printed oldest first, each with its reference, parties, subject and the letter itself.</p></section>' +
     '<section><h2>Bill items progress report</h2><p class="mute">A summary table of every bill item, then one page per item with its cumulative plot (planned against actual, in the item\'s own unit) and the month-by-month quantities.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">' +
@@ -2277,6 +2279,8 @@ app.addEventListener("change", function(e){
   }
   if (t.dataset.bulkfiles !== undefined){bulkFiles = [].slice.call(t.files); draw()}
   if (t.dataset.rpt !== undefined){rpt[t.dataset.rpt] = t.value; if (t.dataset.rpt === "bKind" && bulkFiles.length) draw()}
+  if (t.dataset.lparty !== undefined){lParty = t.value; lPage = 1; draw()}
+  if (t.dataset.ldir !== undefined){lDir = t.value; lPage = 1; draw()}
   if (t.dataset.lfilter !== undefined){lFilter = t.value; lPage = 1; draw()}
   if (t.dataset.rfifilter !== undefined){rfiFilter = t.value; rfiPage = 1; draw()}
   if (t.dataset.ws && t.form){[].forEach.call(t.form.querySelectorAll("button[data-needdone]"), function(x){x.disabled = t.value !== "completed"})}
