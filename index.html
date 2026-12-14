@@ -1732,7 +1732,7 @@ async function applyQty(){
   if (r.error){qimp.err = r.error.message; draw(); return}
   var n = r.data.matched; qimp = null; await loadAll(); draw(); alert(n + " quantities saved.");
 }
-var NAMES = {1:["Davis"], 2:["Duncan E"], 3:["Moses Ogwang"], 4:[], 5:[], 6:[], s:["Isaac Mwiru", "Edinah"]};
+var NAMES = {1:["Davis"], 2:["Duncan E"], 3:["Moses Ogwang"], 4:[], 5:[], 6:[], s:["Mwiru Isaac", "Atuheire Edinah", "Nabatuusa Robinah"]};
 function nameList(k){
   var out = (NAMES[k] || []).slice();
   function add(n){n = String(n || "").trim(); if (n && out.indexOf(n) < 0) out.push(n)}
