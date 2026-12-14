@@ -1733,9 +1733,10 @@ async function applyQty(){
   var n = r.data.matched; qimp = null; await loadAll(); draw(); alert(n + " quantities saved.");
 }
 var NAMES = {1:["Davis"], 2:["Duncan E"], 3:["Moses Ogwang"], 4:[], 5:[], 6:[], s:["Mwiru Isaac", "Atuheire Edinah", "Nabatuusa Robinah"]};
+var NAME_FIX = {"edinah":"Atuheire Edinah", "edinah atuheire":"Atuheire Edinah", "isaac mwiru":"Mwiru Isaac", "nabatuusa":"Nabatuusa Robinah", "robinah nabatuusa":"Nabatuusa Robinah"};
 function nameList(k){
   var out = (NAMES[k] || []).slice();
-  function add(n){n = String(n || "").trim(); if (n && out.indexOf(n) < 0) out.push(n)}
+  function add(n){n = String(n || "").trim(); n = NAME_FIX[n.toLowerCase()] || n; if (n && out.indexOf(n) < 0) out.push(n)}
   rfis.forEach(function(r){
     if (k === "s") add(r.raised_by_name);
     (r.history || []).forEach(function(h){var w = h.by_name || (h.by ? nm(h.by) : ""); if (w === "Unknown") return; if (k === "r" ? h.decision === "reject" : (h.level === k && h.decision === "approve")) add(w)});
