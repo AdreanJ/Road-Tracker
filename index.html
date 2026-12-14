@@ -32,25 +32,35 @@ nav button.on{background:var(--yellow);border-color:var(--yellow);color:#1b2430}
   main>nav button{text-align:left;width:100%;border-radius:6px}
 }
 section{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px;margin-bottom:16px}
-form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end}
+form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:12px;align-items:end}
 label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px}
 input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px;width:100%}
 input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--steel);outline-offset:1px}
 button{font:600 15px Barlow,sans-serif;border:1px solid transparent;border-radius:4px;padding:9px 14px;cursor:pointer;background:var(--yellow);color:#1b2430}
 button:disabled{opacity:.45;cursor:not-allowed}
 button.ghost{background:transparent;color:var(--steel);border-color:var(--line);padding:4px 10px}
-.scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;min-width:760px}
+.scroll{overflow-x:visible}
+table{border-collapse:collapse;width:100%;table-layout:auto;min-width:0!important}
+td,th{overflow-wrap:break-word}
+html,body{overflow-x:hidden;max-width:100%}
+svg{max-width:100%;height:auto}
+img,canvas,video,iframe{max-width:100%}
+pre,code{white-space:pre-wrap;overflow-wrap:anywhere}
+td input,td select,td textarea{min-width:0!important;max-width:100%}
+td input[type=number]{width:100%;max-width:130px}
+button:not(.lhead){white-space:nowrap;max-width:100%}
+@media (max-width:480px){button:not(.lhead){white-space:normal}}
+@media (max-width:759px),(max-width:1199px){table.stk{display:block}table.stk thead{display:none}table.stk tbody,table.stk tr,table.stk td{display:block;width:100%}table.stk tr{border:1px solid var(--line);border-radius:6px;margin:0 0 10px;padding:4px 8px}table.stk td{border-bottom:1px solid var(--line);padding:6px 4px}table.stk td:last-child{border-bottom:0}table.stk td[data-label]::before,table.nstk td[data-label]::before{content:attr(data-label);display:block;font-size:12px;font-weight:600;color:var(--mute)}table.stk td[colspan]{font-weight:600}}
+@media (max-width:759px){table.nstk{display:block}table.nstk thead{display:none}table.nstk tbody,table.nstk tr,table.nstk td{display:block;width:100%}table.nstk tr{border:1px solid var(--line);border-radius:6px;margin:0 0 10px;padding:4px 8px}table.nstk td{border-bottom:1px solid var(--line);padding:6px 4px}table.nstk td:last-child{border-bottom:0}table.stk td[data-label]::before,table.nstk td[data-label]::before{content:attr(data-label);display:block;font-size:12px;font-weight:600;color:var(--mute)}}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-weight:600;color:var(--mute);font-size:13px}
-td input[type=number]{width:95px}
 .tag{padding:2px 8px;border-radius:3px;font-size:13px;font-weight:600;white-space:nowrap;display:inline-block}
 .t-done,.t-approved{background:var(--green);color:#fff}.t-track,.t-open{background:var(--track)}
 .t-behind{background:var(--yellow);color:#1b2430}.t-over,.t-rejected{background:var(--red);color:#fff}.t-wait{border:1px solid var(--line);color:var(--mute)}
 .big{font:700 60px/1 "Barlow Condensed",Impact,sans-serif}
 .bar{height:16px;background:var(--track);border-radius:3px;position:relative;overflow:hidden;margin:10px 0 6px}
 .bar i{display:block;height:100%;background:var(--yellow)}.bar u{position:absolute;top:0;bottom:0;width:3px;background:var(--ink)}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-top:14px}
 .stat{border-left:4px solid var(--steel);padding:2px 10px}.stat b{display:block;font:700 26px/1.1 "Barlow Condensed",Impact,sans-serif}
 .stat small{color:var(--mute)}.stat.bad{border-color:var(--red)}.stat.good{border-color:var(--green)}
 .phase{display:grid;grid-template-columns:140px 1fr 48px;gap:10px;align-items:center;margin:6px 0}
@@ -77,9 +87,9 @@ var PHASES = ["Earthworks", "Drainage works", "Pavement layers", "Ancillary work
 // -------------------------------------------------
 
 var BOTH = "Both roads";
-var LEVEL_ROLE = ["inspector", "surveyor", "material_engineer", "resident_engineer"];
-var LEVEL_NAME = ["Inspector of Works", "Surveyor", "Laboratory Technician", "Resident Engineer"];
-var ROLES = ["pending", "viewer", "contributor", "inspector", "surveyor", "material_engineer", "resident_engineer", "editor", "admin"];
+var LEVEL_ROLE = ["inspector", "surveyor", "material_engineer", "materials_engineer", "deputy_resident_engineer", "resident_engineer"], NLEV = 6, LV_COL = ["Inspector", "Surveyor", "Laboratory Technician", "Materials Engineer", "Deputy Resident Engineer", "Resident Engineer"];
+var LEVEL_NAME = ["Inspector of Works", "Surveyor", "Laboratory Technician", "Materials Engineer", "Measurements / Deputy Resident Engineer", "Resident Engineer"];
+var ROLES = ["pending", "viewer", "contributor", "inspector", "surveyor", "material_engineer", "materials_engineer", "deputy_resident_engineer", "resident_engineer", "editor", "admin"];
 var DAY = 864e5;
 var sb, me = null, tasks = [], rfis = [], people = [], bills = [], rates = {}, imports = [], imp = null, himp = null, hform = null, aed = null, limp = null, led = null, lSort = "new", lParty = "", lDir = "any", boqRoad = "", boqSeries = "", tab = "dash", msg = "", mode = "in", editing = null, qimp = null, planned = [], plimp = null, itRoad = "", itSeries = "", itMode = "cum", itMonth = "", itItem = "", itLimit = 24, rfiFiles = [], stages = {}, letters = [], lreads = {}, drawings = [], revs = [], docQ = "", docPage = 1, lQ = "", lFilter = "", lPage = 1, replyTo = "", drQ = "", drLimit = 30, rfiQ = "", rfiFilter = "", rfiPage = 1, PAGE = 20;
 var T = (function(){var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()})();
@@ -121,7 +131,7 @@ function iso(t){var x = new Date(t); return x.getFullYear() + "-" + String(x.get
 function fmt(t){return new Date(t).toLocaleDateString("en-GB", {day:"numeric", month:"short", year:"numeric"})}
 function num(n){return Number(n).toLocaleString("en-GB", {maximumFractionDigits:2})}
 function pad(n){return String(n).padStart(3, "0")}
-function label(r){return r === "material_engineer" ? "laboratory technician" : r.replace(/_/g, " ")}
+function label(r){return r === "material_engineer" ? "laboratory technician" : r === "deputy_resident_engineer" ? "measurements / deputy resident engineer" : r.replace(/_/g, " ")}
 function nm(id){var p = people.filter(function(x){return x.id === id})[0]; return p && p.full_name ? p.full_name : "Unknown"}
 function opts(list, sel){return '<option value="">Select</option>' + list.map(function(x){return '<option' + (x === sel ? " selected" : "") + '>' + esc(x) + '</option>'}).join("")}
 function pct(t){return Math.min(100, Math.max(0, t.qty_done / t.qty * 100))}
@@ -232,6 +242,16 @@ async function boot(session){
   if (r.error) msg = "Signed in, but could not load your profile: " + r.error.message;
   if (member()) await loadAll();
   draw();
+}
+function labelTables(){
+  [].forEach.call(document.querySelectorAll("#app table"), function(t){
+    var hs = [].map.call(t.querySelectorAll("thead th"), function(h){return h.textContent.trim()}); if (!hs.length) return;
+    t.classList.add(hs.length > 3 ? "stk" : "nstk");
+    [].forEach.call(t.querySelectorAll("tbody tr"), function(r){
+      var c = r.children; if (c.length !== hs.length) return;
+      [].forEach.call(c, function(d, i){if (hs[i] && !d.hasAttribute("colspan")) d.setAttribute("data-label", hs[i])});
+    });
+  });
 }
 function isPct(b){return /%|percent/i.test(String(b.unit || ""))}
 // An item with no "Series" heading takes the series of the item above it (same road), so there is no made-up "Other items" series.
@@ -577,15 +597,15 @@ function itemsView(){
   var ser = [], sm = {}; all.forEach(function(b){var k = seriesOf(b); if (!sm[k]){sm[k] = 1; ser.push(k)}}); ser.sort();
   var sel = itSeries && sm[itSeries] ? itSeries : "", list = all.filter(function(b){return !sel || seriesOf(b) === sel});
   var h = '<section><h2>Bill items: planned compared to actual</h2><p class="mute">Actual is the measured quantity on approved RFIs, counted in the month of final approval. Planned comes from the monthly plan loaded in the BoQ tab. Quantities only, so everyone with access can see this page.</p>' +
-    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"><label>Road<select data-it="road"><option value="">All roads</option>' + ROADS.concat([BOTH]).map(function(r){return '<option' + (r === itRoad ? " selected" : "") + '>' + esc(r) + '</option>'}).join("") + '</select></label>' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px"><label>Road<select data-it="road"><option value="">All roads</option>' + ROADS.concat([BOTH]).map(function(r){return '<option' + (r === itRoad ? " selected" : "") + '>' + esc(r) + '</option>'}).join("") + '</select></label>' +
     '<label>Main series<select data-it="series"><option value="">All series</option>' + ser.map(function(k){return '<option value="' + esc(k) + '"' + (k === sel ? " selected" : "") + '>' + esc(k) + '</option>'}).join("") + '</select></label></div>' +
     '<p style="margin:12px 0 0">' + [["series", "Progress by series"], ["cum", "Cumulative, every item"], ["month", "One month, every item"], ["item", "One item in detail"], ["steps", "Steps and layers by chainage"]].map(function(m){return '<button class="' + (itMode === m[0] ? "" : "ghost") + '" data-itmode="' + m[0] + '">' + m[1] + '</button> '}).join("") + '</p>' +
-    (itMode !== "steps" ? '<p style="margin:10px 0 0"><button class="ghost" data-chartprint="all">Print all charts on this page (PDF)</button></p>' : '') +
+    (itMode !== "steps" ? '<p style="margin:10px 0 0"><button class="ghost" data-chartprint="all">Print all charts (PDF)</button></p>' : '') +
     (hidden ? '<p class="mute">' + hidden + ' items have neither a plan nor approved work yet, so they are not shown.</p>' : '') + '</section>';
   if (itMode === "steps") return h + stepsMatrix();
   if (itMode === "series"){
     var ks = sel ? [sel] : ser;
-    return h + '<section><h2>Progress of each series</h2><p class="mute">A series is a group of bill items, for example Drainage. Each chart is the series\' cumulative progress as a percentage of its BoQ quantities, planned compared to actual. Use the buttons under a chart to see the charts of the items in that series.</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px">' + ks.map(function(k){return seriesBlock(k, all.filter(function(b){return seriesOf(b) === k}), D, months, cx, true)}).join("") + '</div></section>';
+    return h + '<section><h2>Progress of each series</h2><p class="mute">A series is a group of bill items, for example Drainage. Each chart is the series\' cumulative progress as a percentage of its BoQ quantities, planned compared to actual. Use the buttons under a chart to see the charts of the items in that series.</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:12px">' + ks.map(function(k){return seriesBlock(k, all.filter(function(b){return seriesOf(b) === k}), D, months, cx, true)}).join("") + '</div></section>';
   }
   if (!list.length) return h + '<section><p class="mute">Nothing to show yet. Load the planned monthly quantities (BoQ tab) and approve RFIs with quantities.</p></section>';
   var legend = '<p class="mute" style="margin:6px 0 0"><span style="color:var(--green)">&#9632;</span> Actual &nbsp; <span style="color:var(--steel)">&#9632;</span> Planned</p>';
@@ -599,7 +619,7 @@ function itemsView(){
     var shown = rows.slice(0, itLimit);
     if (sel) h += '<section><h2>Series progress</h2>' + seriesBlock(sel, list, D, months, cx, false) + '</section>';
     h += '<section><h2>Cumulative progress of each bill item</h2><p class="mute">Each chart is in the item\'s own unit and quantity, with the BoQ quantity as the red dotted line. Items are sorted with the furthest behind plan first. The dotted line is today. The dots and the figures under each chart are for the last completed month (' + (lastDone(months) >= 0 ? mlabel(months[lastDone(months)]) : "none yet") + '). Hover over or tap a month for its figures, or click an item name to open it in detail.</p>' + legend +
-      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:10px">' + shown.map(function(r){
+      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px;margin-top:10px">' + shown.map(function(r){
         var ymax = Math.max(r.base, Math.max.apply(null, r.aq.concat(r.cq)));
         return '<div data-chart="' + esc(r.b.item_no) + ' ' + esc(r.b.description.slice(0, 60)) + ' - cumulative quantity (' + esc(r.b.unit) + ')" style="border:1px solid var(--line);border-radius:4px;padding:8px"><a href="#" data-itopen="' + r.b.id + '"><b>' + esc(r.b.item_no) + '</b></a> <span class="mute">' + esc(r.b.road === BOTH ? "Both roads" : r.b.road.replace(/^Road (\d).*/, "Road $1")) + '</span><div class="mute" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + esc(r.b.description) + '">' + esc(r.b.description) + '</div>' +
           lineSvg(months, r.cq, r.aq, cx, r.plan, {w:300, h:200, ymax:ymax, small:true, base:r.base, unit:r.b.unit, ref:r.base, ytitle:"Quantity (" + r.b.unit + ")", fmt:function(v){return num(+Number(v).toPrecision(4))}, label:"Cumulative quantity for item " + r.b.item_no + " in " + r.b.unit}) +
@@ -633,7 +653,7 @@ function itemsView(){
 function projCard(){
   var p = PROJECT, L = p.logos || {}, has = p.name || PARTIES.some(function(k){return p[k[0]] || L[k[0]]});
   var h = '<section>' + (p.name ? '<h2 style="font-size:22px;margin-bottom:10px">' + esc(p.name) + '</h2>' : '<h2>Project details</h2>');
-  if (has) h += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px">' + PARTIES.filter(function(k){return p[k[0]] || L[k[0]]}).map(function(k){
+  if (has) h += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:14px">' + PARTIES.filter(function(k){return p[k[0]] || L[k[0]]}).map(function(k){
     return '<div style="text-align:center;border:1px solid var(--line);border-radius:4px;padding:10px"><div style="height:60px;display:flex;align-items:center;justify-content:center">' + (L[k[0]] ? '<img src="' + L[k[0]] + '" style="max-height:56px;max-width:100%" alt="' + esc(k[1]) + ' logo">' : '') + '</div><small class="mute">' + k[1] + '</small><div><b>' + esc(p[k[0]]) + '</b></div></div>'}).join("") + '</div>';
   else if (isRole("admin")) h += '<p class="mute">No project details yet. Add them below.</p>';
   if (isRole("admin")) h += '<details style="margin-top:12px"><summary>Edit project details and logos</summary><form class="grid" data-form="proj" style="margin-top:10px"><label>Project name<input name="name" value="' + esc(p.name) + '"></label>' +
@@ -808,14 +828,14 @@ function rfiForm(){
   var descs = bills.map(function(b){return b.description}).filter(function(d, i, a){return a.indexOf(d) === i});
   var locs = rfiLocs(e), its = rfiItems(e);
   return '<section><h2>' + (editing ? "Resubmit " + rno(e) + ' as a new RFI (it will be numbered ' + nextRef(e) + ')' : "Raise an RFI") + '</h2>' + (editing ? '' : '<p class="mute">Fill in each part. The next part appears once the one before it is complete.</p>') + '<form class="grid" data-form="rfi" novalidate>' +
-    blk(0, '<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px"><label>1. Date submitted<input type="date" name="date_submitted" value="' + esc(e.date_submitted || iso(T)) + '"></label>' +
+    blk(0, '<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:12px"><label>1. Date submitted<input type="date" name="date_submitted" value="' + esc(e.date_submitted || iso(T)) + '"></label>' +
       '<label>2. Road<select name="road">' + opts(ROADS, e.road) + '</select></label></div>') +
     blk(1, '<label style="max-width:340px">3. Road side (LHS, RHS or F/W)<select name="road_side">' + opts(SIDES, e.road_side) + '</select></label>') +
     blk(2, '<b>4. Chainages</b> <span class="mute">One RFI can cover several chainages (one measurement sheet for all of them).</span><div id="locs">' + (locs.length ? locs : [{}]).map(function(l, i){return locRow(l, i === 0)}).join("") + '</div><button type="button" class="ghost" style="margin-top:6px" data-addloc="1">Add another chainage</button>') +
     blk(3, '<b>5. Bill items</b> <span class="mute">Several bill items can share this RFI and its attachments. The Surveyor enters each item\'s quantity from the measurement sheet. For items done in steps or layers, choose the step or layer being inspected.</span><div id="itms">' + (its.length ? its : [{}]).map(function(it, i){return itemRow(road, it, i === 0)}).join("") + '</div><datalist id="bi">' + billOptions(e.road) + '</datalist><button type="button" class="ghost" style="margin-top:6px" data-additm="1">Add another bill item</button><div id="steppanel"></div>') +
-    blk(4, '<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"><label>6. Description of works (pick or type)<input name="work_description" list="wd" autocomplete="off" value="' + esc(e.work_description) + '"></label><datalist id="wd">' + descs.map(function(d){return '<option value="' + esc(d) + '">'}).join("") + '</datalist>' +
+    blk(4, '<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px"><label>6. Description of works (pick or type)<input name="work_description" list="wd" autocomplete="off" value="' + esc(e.work_description) + '"></label><datalist id="wd">' + descs.map(function(d){return '<option value="' + esc(d) + '">'}).join("") + '</datalist>' +
       '<label>Counts toward task (optional)<select name="task_id"><option value="">None</option>' + tasks.map(function(t){return '<option value="' + t.id + '"' + (e.task_id === t.id ? " selected" : "") + '>' + esc(t.name) + (t.chainage ? " (" + esc(t.chainage) + ")" : "") + '</option>'}).join("") + '</select></label></div>') +
-    blk(5, '<b>7. Attachments</b> <span class="mute" id="reqhint">Pick a bill item to see which documents it needs.</span>' + (editing ? '<br><span class="mute">The attachments of ' + rno(e) + ' are carried over to the new RFI.</span>' : '') + '<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:6px"><label>Measurement sheet<input type="file" name="f_measurement" multiple></label><label>Test results<input type="file" name="f_tests" multiple></label><label>Other attachments<input type="file" name="f_other" multiple></label></div>') +
+    blk(5, '<b>7. Attachments</b> <span class="mute" id="reqhint">Pick a bill item to see which documents it needs.</span>' + (editing ? '<br><span class="mute">The attachments of ' + rno(e) + ' are carried over to the new RFI.</span>' : '') + '<div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px;margin-top:6px"><label>Measurement sheet<input type="file" name="f_measurement" multiple></label><label>Test results<input type="file" name="f_tests" multiple></label><label>Other attachments<input type="file" name="f_other" multiple></label></div>') +
     '<div style="grid-column:1/-1"><div id="duphint"></div><div id="formerr" class="err" role="alert" style="display:none;white-space:pre-line"></div><button type="submit">' + (editing ? "Submit " + nextRef(e) : "Submit RFI") + '</button> ' + (editing ? '<button type="button" class="ghost" data-cancel="1">Cancel</button>' : '') + '</div></form></section>';
 }
 
@@ -849,10 +869,10 @@ function rfiView(){
     var fl = filesOf(r.id), fhtml = fl.length ? '<div class="rfi-meta" style="margin-top:6px"><b>Attachments:</b><br>' + fl.map(function(f){return '<a href="#" data-file="' + esc(f.path) + '">' + esc(KINDS[f.kind]) + ': ' + esc(f.file_name) + '</a>' + delBtn("delfile", f.id)}).join("<br>") + '</div>' : (r.imported ? '' : '<div class="rfi-meta" style="margin-top:6px">No attachments yet.</div>');
     var act = "";
     if (myTurn(r)){
-      var its_ = rfiItems(r), cnt = its_.map(function(it, i){return {it:it, i:i}}).filter(function(x){return itemCounts(r.road, x.it) && (r.level === 2 || (r.level === 4 && (x.it.qty == null || x.it.qty === "")))});
-      var guide = {1:"Record the state of the works. Approve or reject once they are completed.", 2:"Check the measurement sheet below, then enter the measured quantity for each bill item.", 3:"Check the test results below. If they are still being made, you can give provisional approval so the RFI moves on.", 4:"Final approval." + (cnt.length && r.level === 4 ? " No quantity has been recorded for some items, so enter it here if there is one." : "")}[r.level];
+      var its_ = rfiItems(r), cnt = its_.map(function(it, i){return {it:it, i:i}}).filter(function(x){return itemCounts(r.road, x.it) && (r.level === 2 || (r.level >= 5 && (x.it.qty == null || x.it.qty === "")))});
+      var guide = {1:"Record the state of the works. Approve or reject once they are completed.", 2:"Check the measurement sheet below, then enter the measured quantity for each bill item.", 3:"Check the test results below. If they are still being made, you can give provisional approval so the RFI moves on.", 4:"Check the materials side of the work (laboratory results, materials approvals) and approve or reject.", 5:"Check the measurements and quantities." + (cnt.length && r.level === 5 ? " No quantity has been recorded for some items, so enter it here if there is one." : ""), 6:"Final approval." + (cnt.length && r.level === 6 ? " No quantity has been recorded for some items, so enter it here if there is one." : "")}[r.level];
       var done_ = r.level !== 1 || r.work_status === "completed";
-      var qb = (r.level === 2 || r.level === 4) ? cnt.map(function(x){var b_ = billFor(r.road, x.it.bill_item);
+      var qb = (r.level === 2 || r.level >= 5) ? cnt.map(function(x){var b_ = billFor(r.road, x.it.bill_item);
         return '<div class="row"><span style="min-width:170px;align-self:center"><b>' + esc(x.it.bill_item) + '</b>' + (x.it.stage ? ' <span class="mute">' + esc(x.it.stage) + '</span>' : '') + (x.it.layer ? ' <span class="mute">layer ' + esc(x.it.layer) + '</span>' : '') + '</span><input name="qty_' + x.i + '" type="number" step="any" min="0" placeholder="' + (r.level === 2 ? "Measured quantity (required)" : "Quantity (optional)") + '" style="width:190px"><input name="unit_' + x.i + '" placeholder="Unit" value="' + esc(b_ ? b_.unit : "") + '" style="width:90px"></div>'}).join("") + (r.level === 2 && cnt.length < its_.length ? '<p class="mute" style="margin:0">Quantities are only entered on the last step or layer of an item.</p>' : '') : '';
       act = '<form class="decide" data-form="decide" data-id="' + r.id + '"><p class="mute" style="margin:4px 0">' + guide + '</p>' +
         (r.level === 1 ? '<select name="work_status" data-ws="1">' + WORK.map(function(w){return '<option value="' + w[0] + '"' + (r.work_status === w[0] ? " selected" : "") + '>' + w[1] + '</option>'}).join("") + '</select>' : '') +
@@ -882,18 +902,19 @@ function rfiView(){
       '<td><b>' + loc(r) + '</b><br>' + chain(r) + '</td>' +
       '<td>' + rfiItems(r).map(function(it){return '<b>' + itemText(it) + '</b>' + (it.qty != null && it.qty !== "" ? ' <span class="rfi-meta">' + (r.provisional ? "tests pending, " : "") + num(it.qty) + ' ' + esc(it.unit) + '</span>' : '')}).join("<br>") + (rfiItems(r).length ? '<br>' : '') + esc(r.work_description) + (r.remarks ? '<br><span class="rfi-meta">Remarks: ' + esc(r.remarks) + '</span>' : '') + '</td><td>' + hist + fhtml + act + '</td></tr>';
   }).join("");
-  return aeView() + (canRaise() ? rfiForm() : '') + '<section><h2>RFI register</h2><p class="mute">Approval order: ' + LEVEL_NAME.join(" then ") + '. The Inspector records the state of the works and approves once they are completed. The Surveyor confirms the measurement sheet, the Laboratory Technician the test results, and the Resident Engineer gives the final approval. Every reviewer still approves every RFI. For items that need no measurement sheet or test results, the RFI simply does not wait for those attachments. A rejection returns the RFI, which is then resubmitted as a new lettered RFI. The Laboratory Technician can give provisional approval while tests are still being made; the RFI moves on, is marked "tests pending", and its quantity only counts once the Laboratory Technician confirms it with the test results.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:10px 0"><label>Search<input type="search" data-rfiq="1" placeholder="RFI number, bill item, chainage, description, name..." value="' + esc(rfiQ) + '"></label>' +
+  return aeView() + (canRaise() ? rfiForm() : '') + '<section><h2>RFI register</h2><p class="mute">Approval order: ' + LEVEL_NAME.join(" then ") + '. The Inspector records the state of the works and approves once they are completed. The Surveyor confirms the measurement sheet, the Laboratory Technician the test results, the Materials Engineer the materials side, the Measurements / Deputy Resident Engineer the measurements and quantities, and the Resident Engineer gives the final approval. Every reviewer still approves every RFI. For items that need no measurement sheet or test results, the RFI simply does not wait for those attachments. A rejection returns the RFI, which is then resubmitted as a new lettered RFI. The Laboratory Technician can give provisional approval while tests are still being made; the RFI moves on, is marked "tests pending", and its quantity only counts once the Laboratory Technician confirms it with the test results.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;margin:10px 0"><label>Search<input type="search" data-rfiq="1" placeholder="RFI number, bill item, chainage, description, name..." value="' + esc(rfiQ) + '"></label>' +
     '<label>Show<select data-rfifilter="1">' + [["", "All RFIs"], ["mine", "Waiting for me"], ["review", "With a reviewer"], ["docs", "Waiting for documents"], ["prov", "Approved, tests pending"], ["approved", "Approved"], ["returned", "Returned"]].map(function(o){return '<option value="' + o[0] + '"' + (rfiFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
-    '<p style="margin:0 0 8px"><button class="ghost" data-printlist="1">Print approved and rejected RFIs shown (' + list.filter(function(r){return r.status !== "pending"}).length + ')</button> <span class="mute">Uses the search and filter above. Each RFI prints on its own page.</span></p><p class="mute" style="margin:0 0 6px">' + (list.length ? 'Showing ' + ((rfiPage - 1) * PAGE + 1) + ' to ' + Math.min(rfiPage * PAGE, list.length) + ' of ' + list.length + ' RFIs' + (list.length < rfis.length ? ' (filtered from ' + rfis.length + ')' : '') : '0 RFIs') + '</p>' +
+    '<p style="margin:0 0 8px"><button class="ghost" data-printlist="1">Print shown RFIs (' + list.filter(function(r){return r.status !== "pending"}).length + ')</button> <span class="mute">Uses the search and filter above. Each RFI prints on its own page.</span></p><p class="mute" style="margin:0 0 6px">' + (list.length ? 'Showing ' + ((rfiPage - 1) * PAGE + 1) + ' to ' + Math.min(rfiPage * PAGE, list.length) + ' of ' + list.length + ' RFIs' + (list.length < rfis.length ? ' (filtered from ' + rfis.length + ')' : '') : '0 RFIs') + '</p>' +
     '<div class="scroll"><table><thead><tr><th>No.</th><th>Date</th><th>Location</th><th>Works</th><th>Approvals</th></tr></thead><tbody>' +
     (rows || '<tr><td colspan="5" class="mute">' + (rfis.length ? "No RFIs match your search." : "No RFIs yet.") + '</td></tr>') + '</tbody></table></div>' +
-    (pages > 1 ? '<p style="margin:10px 0 0"><button class="ghost" data-rfipage="-1"' + (rfiPage <= 1 ? " disabled" : "") + '>Previous 20</button> <span class="mute">Page ' + rfiPage + ' of ' + pages + '</span> <button class="ghost" data-rfipage="1"' + (rfiPage >= pages ? " disabled" : "") + '>Next 20</button></p>' : '') + '</section>' + (isRole("surveyor", "resident_engineer", "editor", "admin") ? qtyView() : '') + (isRole("admin") ? histView() : '');
+    (pages > 1 ? '<p style="margin:10px 0 0"><button class="ghost" data-rfipage="-1"' + (rfiPage <= 1 ? " disabled" : "") + '>Previous 20</button> <span class="mute">Page ' + rfiPage + ' of ' + pages + '</span> <button class="ghost" data-rfipage="1"' + (rfiPage >= pages ? " disabled" : "") + '>Next 20</button></p>' : '') + '</section>' + (isRole("surveyor", "deputy_resident_engineer", "resident_engineer", "editor", "admin") ? qtyView() : '') + (isRole("admin") ? histView() : '');
 }
 
 var HCOLS = ["RFI No", "Date submitted", "Raised by", "Road", "Road side", "Chainage from", "Chainage to", "Bill item", "Description of works",
   "Inspector date", "Inspector name", "Surveyor date", "Surveyor name", "Laboratory Technician date", "Laboratory Technician name", "Resident Engineer date", "Resident Engineer name",
   "Status", "Rejected at", "Rejection date", "Rejected by", "Rejection comment", "Approved quantity", "Unit", "Remarks",
-  "Inspector comment", "Surveyor comment", "Laboratory Technician comment", "Resident Engineer comment"];
+  "Inspector comment", "Surveyor comment", "Laboratory Technician comment", "Resident Engineer comment",
+  "Materials Engineer date", "Materials Engineer name", "Deputy Resident Engineer date", "Deputy Resident Engineer name", "Materials Engineer comment", "Deputy Resident Engineer comment"];
 var MONTHS = {jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12};
 function pdate(s){
   var t = String(s || "").trim(); if (!t) return "";
@@ -922,7 +943,7 @@ function mapSide(x){
 }
 function mapLevel(x){
   var l = String(x || "").toLowerCase().trim(); if (!l || /not\s*recorded|unknown/.test(l)) return 0;
-  if (/insp|^1$/.test(l)) return 1; if (/surv|^2$/.test(l)) return 2; if (/lab|mat|^3$/.test(l)) return 3; if (/res|^4$/.test(l)) return 4;
+  if (/insp|^1$/.test(l)) return 1; if (/surv|^2$/.test(l)) return 2; if (/deput|measure|^5$/.test(l)) return 5; if (/materials|^4$/.test(l)) return 4; if (/lab|mat|^3$/.test(l)) return 3; if (/res|^6$/.test(l)) return 6;
   return -1;
 }
 function tsOf(raw, d){var m = /[T\s](\d{1,2}):(\d{2})/.exec(String(raw || "")); if (!d || !m) return ""; var t = new Date(d + "T" + ("0" + m[1]).slice(-2) + ":" + m[2] + ":00+03:00"); return isNaN(t) ? "" : t.toISOString()}
@@ -931,7 +952,7 @@ function parseHist(rows){
   HCOLS.forEach(function(c){ix[c] = hd.indexOf(c.toLowerCase())});
   var must = ["Road", "Road side", "Chainage from"].filter(function(c){return ix[c] < 0});
   var done = {}; rfis.forEach(function(r){if (r.imported && r.ref_no) done[r.ref_no] = 1});
-  var out = [], names = ["Inspector", "Surveyor", "Laboratory Technician", "Resident Engineer"];
+  var out = [], names = LV_COL;
   rows.slice(1).forEach(function(r, n){
     if (!r.some(function(x){return String(x).trim() !== ""})) return;
     function g(c){return ix[c] < 0 ? "" : String(r[ix[c]] == null ? "" : r[ix[c]]).replace(/ /g, " ").trim()}
@@ -963,10 +984,10 @@ function parseHist(rows){
     if (st && !/^(approved|returned|rejected|pending)$/.test(st)) errs.push("status must be Approved, Returned or Pending (" + g("Status") + ")");
     st = st === "rejected" ? "returned" : st;
     var hasRej = rl > 0 || !!rd || !!g("Rejection comment") || !!g("Rejected by");
-    if (!st) st = hasRej ? "returned" : hi === 4 ? "approved" : "pending";
+    if (!st) st = hasRej ? "returned" : hi === NLEV ? "approved" : "pending";
     o.status_in = st;
     o.rej = (st === "returned") ? {level:rl, date:rd, by:g("Rejected by"), comment:g("Rejection comment"), ts:tsOf(g("Rejection date"), rd)} : null;
-    o.status = st === "returned" ? "Returned" : st === "approved" ? "Approved" : "With " + names[Math.min(hi, 3)];
+    o.status = st === "returned" ? "Returned" : st === "approved" ? "Approved" : "With " + names[Math.min(hi, NLEV - 1)];
     var qty = g("Approved quantity"); o.approved_qty = qty === "" ? null : pn(qty);
     if (qty !== "" && o.approved_qty == null) errs.push("approved quantity is not a number (" + qty + ")");
     o.approved_unit = normUnit(g("Unit"));
@@ -1024,7 +1045,7 @@ function pdt(at, dateOnly){
 }
 function printSheet(r, got, prior){
   var imp = !!r.imported, hist = r.history || [], titles = LEVEL_NAME;
-  var rows = [1, 2, 3, 4].map(function(n){
+  var rows = [1, 2, 3, 4, 5, 6].map(function(n){
     var es = hist.filter(function(h){return h.level === n && h.decision !== "attached"});
     if (!es.length) return '<tr><td>' + titles[n - 1] + '</td><td colspan="3" class="m">No action recorded</td><td class="sg"></td></tr>';
     return es.map(function(h, i){
@@ -1163,7 +1184,7 @@ var PARTY_COL = {"Contractor":"#2f5d7c", "Supervising consultant":"#2e7d4f", "Cl
 var lopen = {}, lfold = {};
 function icoMail(c){return '<svg width="20" height="16" viewBox="0 0 20 16" style="vertical-align:-3px" aria-hidden="true"><rect x="1" y="2" width="18" height="12" rx="2" style="fill:' + c + '"/><path d="M2 3.5 L10 9.5 L18 3.5" style="fill:none;stroke:#fff;stroke-width:1.6"/></svg>'}
 function icoBranch(){return '<svg width="16" height="16" viewBox="0 0 16 16" style="vertical-align:-3px" aria-hidden="true"><circle cx="4" cy="3" r="2" style="fill:currentColor"/><circle cx="4" cy="13" r="2" style="fill:currentColor"/><circle cx="12" cy="7" r="2" style="fill:currentColor"/><path d="M4 5 V11 M4 9 C4 7 12 9 12 9 V9" style="fill:none;stroke:currentColor;stroke-width:1.6"/></svg>'}
-function foldBtn(open, nKids, nDesc, newN){return (open ? '&#9662; ' : '&#9656; ') + icoBranch() + ' ' + (nKids > 1 ? nKids + ' replies' : '1 reply') + (nDesc > nKids ? ' (' + nDesc + ' letters in all)' : '') + (newN ? ' <span class="tag t-behind">' + newN + ' new</span>' : '')}
+function foldBtn(open, nKids, nDesc, newN){return (open ? '&#9662; ' : '&#9656; ') + icoBranch() + ' ' + (nKids > 1 ? nKids + ' replies' : '1 reply') + (nDesc > nKids ? ' (' + nDesc + ' in all)' : '') + (newN ? ' <span class="tag t-behind">' + newN + ' new</span>' : '')}
 function pcol(q){return PARTY_COL[q] || "#6b7280"}
 function letterCard(l, depth, byId, num, nKids, nDesc, folded, newDesc){
   var par = l.in_reply_to ? byId[l.in_reply_to] : null, isNew = !l.imported && mineLetter(l) && !lreads[l.id] && l.posted_by !== me.id, col = pcol(l.from_party), open = !!lopen[l.id] || (isNew && lopen[l.id] !== false);
@@ -1268,7 +1289,7 @@ function limpView(){
   if (me.role !== "admin") return "";
   var h = '<section><h2>Import past letters (admin only)</h2><p class="mute">Load an earlier register of letters from an Excel or CSV file with the columns Date, Ref, Subject and Contents. A column with no heading between Subject and Contents is read as the letter this one refers to or replies to. Lines under a letter with no date or reference are added to that letter. The attachments can be added later, letter by letter. Imported letters do not send "new letter" notices.</p>';
   if (!limp){
-    h += '<div class="grid"><label>These letters were written by<select data-lcfg="from">' + PARTY_LIST.map(function(q){return '<option' + (q === LCFG.from ? " selected" : "") + '>' + q + '</option>'}).join("") + '</select></label><div><b>and addressed to</b><br>' + PARTY_LIST.map(function(q){return '<label style="display:inline-flex;gap:6px;align-items:center;margin-right:12px"><input type="checkbox" data-lcfgto="' + esc(q) + '"' + (LCFG.to.indexOf(q) > -1 ? " checked" : "") + '>' + q + '</label>'}).join("") + '</div><label>Register file (.xlsx or .csv)<input type="file" id="lfile" accept=".xlsx,.xls,.csv"></label></div><p><button class="ghost" data-lrelink="1">Link replies to the letters they answer</button> <span class="mute">Use this after importing both sides of the correspondence.</span></p></section>';
+    h += '<div class="grid"><label>These letters were written by<select data-lcfg="from">' + PARTY_LIST.map(function(q){return '<option' + (q === LCFG.from ? " selected" : "") + '>' + q + '</option>'}).join("") + '</select></label><div><b>and addressed to</b><br>' + PARTY_LIST.map(function(q){return '<label style="display:inline-flex;gap:6px;align-items:center;margin-right:12px"><input type="checkbox" data-lcfgto="' + esc(q) + '"' + (LCFG.to.indexOf(q) > -1 ? " checked" : "") + '>' + q + '</label>'}).join("") + '</div><label>Register file (.xlsx or .csv)<input type="file" id="lfile" accept=".xlsx,.xls,.csv"></label></div><p><button class="ghost" data-lrelink="1">Link replies to letters</button> <span class="mute">Use this after importing both sides of the correspondence.</span></p></section>';
     return h;
   }
   h += '<p><b>' + esc(limp.file) + '</b> (' + esc(limp.sheet) + '): <b>' + limp.ok.length + '</b> letters from <b>' + esc(limp.cfg.from) + '</b> to ' + esc(limp.cfg.to.join(", ") || "nobody stated") + ' will be imported' + (limp.skip.length ? ', <b>' + limp.skip.length + '</b> are left out' : '') + '.</p>';
@@ -1356,9 +1377,9 @@ function commView(){
       '<label style="grid-column:1/-1">Notes (optional)<input name="notes"></label>' +
       '<div><button type="submit">Save letter</button> ' + (rp ? '<button type="button" class="ghost" data-cancelreply="1">Cancel reply</button>' : '') + '</div></form></section>';
   }
-  h += '<section><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:8px"><label>Search<input type="search" data-lq="1" placeholder="Reference, subject, party..." value="' + esc(lQ) + '"></label>' +
+  h += '<section><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;margin-bottom:8px"><label>Search<input type="search" data-lq="1" placeholder="Reference, subject, party..." value="' + esc(lQ) + '"></label>' +
     '<p style="margin:0 0 8px"><button class="ghost" data-rptgo="commchain">Print the register by conversation</button></p><label>Party<select data-lparty="1"><option value="">All parties</option>' + PARTY_LIST.map(function(q){return '<option' + (lParty === q ? " selected" : "") + '>' + q + '</option>'}).join("") + '</select></label><label>Letters<select data-ldir="1">' + [["any", "sent or received by the party"], ["from", "sent by the party"], ["to", "addressed to the party"]].map(function(o){return '<option value="' + o[0] + '"' + (lDir === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label><label>Show<select data-lfilter="1">' + [["", "All letters"], ["mine", "Addressed to my party"], ["new", "New for me"]].map(function(o){return '<option value="' + o[0] + '"' + (lFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
-    '<p style="margin:0 0 6px"><button data-lsort="1">' + (lSort === "old" ? "Earliest first (click for latest first)" : "Latest first (click for earliest first)") + '</button></p><p style="margin:0 0 6px">' + PARTY_LIST.map(function(q){return '<span class="lpill" style="background:' + pcol(q) + ';margin-right:6px">' + q + '</span>'}).join("") + '<button class="ghost" data-lall="open">Open all</button> <button class="ghost" data-lall="close">Close all</button></p><p class="mute" style="margin:0">' + roots.length + ' conversation' + (roots.length === 1 ? "" : "s") + ', ' + (lSort === "old" ? "earliest" : "latest") + ' first. Replies sit under the letter they answer. Press the branch button under a letter to open its replies.</p>' +
+    '<p style="margin:0 0 6px"><button data-lsort="1">' + (lSort === "old" ? "Earliest first (switch)" : "Latest first (switch)") + '</button></p><p style="margin:0 0 6px">' + PARTY_LIST.map(function(q){return '<span class="lpill" style="background:' + pcol(q) + ';margin-right:6px">' + q + '</span>'}).join("") + '<button class="ghost" data-lall="open">Open all</button> <button class="ghost" data-lall="close">Close all</button></p><p class="mute" style="margin:0">' + roots.length + ' conversation' + (roots.length === 1 ? "" : "s") + ', ' + (lSort === "old" ? "earliest" : "latest") + ' first. Replies sit under the letter they answer. Press the branch button under a letter to open its replies.</p>' +
     (roots.slice((lPage - 1) * 15, lPage * 15).map(function(r){return render(r, 0, "1")}).join("") || '<p class="mute">No letters recorded yet.</p>') + pager(lPage, roots.length, 15, "lpage") + '</section>';
   return h;
 }
@@ -1485,10 +1506,10 @@ function rfiRegBody(){
   var sel = [rpt.rStatus ? {approved:"Approved", returned:"Rejected", pending:"In approval", prov:"Approved, tests pending"}[rpt.rStatus] : "", rd, d0 ? "from " + fd(d0) : "", d1 ? "to " + fd(d1) : "", rpt.rText ? 'containing "' + rpt.rText + '"' : ""].filter(Boolean).join(", ") || "All RFIs";
   function ap(r, n){var e = (r.history || []).filter(function(h){return h.level === n && (h.decision === "approve" || h.decision === "reject")}).pop(); return e ? (e.decision === "reject" ? "Rejected " : "") + pdt(e.at, true) : ""}
   return '<div class="pg">' + projBlock() + '<h1>RFI register</h1><p class="m">Selection: ' + esc(sel) + '. ' + list.length + ' RFI' + (list.length === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '.</p>' +
-    '<table class="sm"><thead><tr><th>RFI No.</th><th>Date submitted</th><th>Submitted by</th><th>Road and side</th><th>Chainages</th><th>Bill items and quantities</th><th>Status</th><th>Inspector</th><th>Surveyor</th><th>Material Eng.</th><th>Resident Eng.</th></tr></thead><tbody>' +
+    '<table class="sm"><thead><tr><th>RFI No.</th><th>Date submitted</th><th>Submitted by</th><th>Road and side</th><th>Chainages</th><th>Bill items and quantities</th><th>Status</th><th>Inspector</th><th>Surveyor</th><th>Lab. Tech.</th><th>Materials Eng.</th><th>Deputy Res. Eng.</th><th>Resident Eng.</th></tr></thead><tbody>' +
     (list.map(function(r){
       var rj = (r.history || []).filter(function(h){return h.decision === "reject"})[0];
-      return '<tr><td>' + rno(r) + '</td><td>' + fd(r.date_submitted) + '</td><td>' + esc(r.raised_by_name || nm(r.raised_by)) + '</td><td>' + esc(r.road) + '<br>' + esc(r.road_side) + '</td><td>' + chain(r) + '</td><td>' + rfiItems(r).map(function(it){return esc(lineName(it)) + (it.qty != null && it.qty !== "" ? ' - ' + num(it.qty) + ' ' + esc(it.unit) : '')}).join("<br>") + '<br><span class="m">' + esc(r.work_description) + '</span></td><td>' + esc(rfiStatusText(r)) + (rj && rj.comment ? '<br><span class="m">' + esc(rj.comment) + '</span>' : '') + '</td><td>' + ap(r, 1) + '</td><td>' + ap(r, 2) + '</td><td>' + ap(r, 3) + '</td><td>' + ap(r, 4) + '</td></tr>'}).join("") || '<tr><td colspan="11" class="m">No RFIs match.</td></tr>') + '</tbody></table></div>';
+      return '<tr><td>' + rno(r) + '</td><td>' + fd(r.date_submitted) + '</td><td>' + esc(r.raised_by_name || nm(r.raised_by)) + '</td><td>' + esc(r.road) + '<br>' + esc(r.road_side) + '</td><td>' + chain(r) + '</td><td>' + rfiItems(r).map(function(it){return esc(lineName(it)) + (it.qty != null && it.qty !== "" ? ' - ' + num(it.qty) + ' ' + esc(it.unit) : '')}).join("<br>") + '<br><span class="m">' + esc(r.work_description) + '</span></td><td>' + esc(rfiStatusText(r)) + (rj && rj.comment ? '<br><span class="m">' + esc(rj.comment) + '</span>' : '') + '</td><td>' + ap(r, 1) + '</td><td>' + ap(r, 2) + '</td><td>' + ap(r, 3) + '</td><td>' + ap(r, 4) + '</td><td>' + ap(r, 5) + '</td><td>' + ap(r, 6) + '</td></tr>'}).join("") || '<tr><td colspan="11" class="m">No RFIs match.</td></tr>') + '</tbody></table></div>';
 }
 function dirOk(l, pa, dir){if (!pa) return true; var f = l.from_party === pa, t = (l.to_parties || []).indexOf(pa) > -1; return dir === "from" ? f : dir === "to" ? t : (f || t)}
 function selLetters(){
@@ -1589,7 +1610,7 @@ function bulkBlock(){
   if (!isRole("admin")) return "";
   var plan = bulkFiles.length ? bulkPlan() : [], ok = plan.filter(function(p){return p.fresh.length}).length;
   return '<section><h2>Attach files to past RFIs in bulk (admin)</h2><p class="mute">Name each file with its RFI number, for example <b>EF040 measurement sheet.pdf</b> or <b>EF210A tests.pdf</b>. Choose the kind, pick many files at once, check the matches below, then upload. A file whose name has several RFI numbers (for example <b>EF040 EF045.pdf</b>) is attached to each of them. This works on approved and past RFIs too.</p>' +
-    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">' + rptSel("bKind", "These files are", [["measurement", "Measurement sheets"], ["tests", "Test results"], ["other", "Other attachments"]]) + '<label>Files<input type="file" multiple data-bulkfiles="1"></label></div>' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px">' + rptSel("bKind", "These files are", [["measurement", "Measurement sheets"], ["tests", "Test results"], ["other", "Other attachments"]]) + '<label>Files<input type="file" multiple data-bulkfiles="1"></label></div>' +
     (plan.length ? '<div class="scroll" style="margin-top:10px"><table><thead><tr><th>File</th><th>Matched RFI</th><th>Result</th></tr></thead><tbody>' + plan.map(function(p){
       return '<tr><td>' + esc(p.file.name) + '</td><td>' + (p.hits.length ? p.hits.map(rno).join(", ") : '<span class="mute">none</span>') + '</td><td>' + (!p.hits.length ? '<span class="tag t-rejected">No RFI number found in the name, or no such RFI</span>' : p.fresh.length ? '<span class="tag t-approved">Will be attached' + (p.fresh.length < p.hits.length ? " (some already have it)" : "") + '</span>' : '<span class="tag t-wait">Already attached</span>') + '</td></tr>'}).join("") + '</tbody></table></div>' +
       '<p style="margin:10px 0 0"><button data-bulkgo="1"' + (ok ? "" : " disabled") + '>Upload ' + ok + ' matched file' + (ok === 1 ? "" : "s") + '</button> <button class="ghost" data-bulkclear="1">Clear</button></p>' : '') + '</section>';
@@ -1627,19 +1648,19 @@ function rptView(){
   }
   var cm = {}; letters.forEach(function(l){cm[mkey(l.letter_date)] = 1});
   function fileBlock(kind, pre, title, listBtn, allBtn){var o = kindOpts(kind);
-    return '<section><h2>' + title + '</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">' + rptSel(pre + "Bill", "Bill item", o.bi) + rptSel(pre + "Month", "Month (of the RFI\'s approval, or submission if not yet approved)", o.mo) + '</div>' +
-      '<p style="margin:10px 0 0"><button data-rptgo="' + listBtn + '">Print the list</button> <button data-rptgo="' + allBtn + '">Print all as one document (with a contents page)</button></p><p class="mute">To print one file, use its Print button in the ' + (kind === "measurement" ? "Measurement sheets" : "Test results") + ' tab. PDF and image files are printed in full; other file types are listed only.</p></section>'}
+    return '<section><h2>' + title + '</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px">' + rptSel(pre + "Bill", "Bill item", o.bi) + rptSel(pre + "Month", "Month (of the RFI\'s approval, or submission if not yet approved)", o.mo) + '</div>' +
+      '<p style="margin:10px 0 0"><button data-rptgo="' + listBtn + '">Print the list</button> <button data-rptgo="' + allBtn + '">Print all as one document</button></p><p class="mute">To print one file, use its Print button in the ' + (kind === "measurement" ? "Measurement sheets" : "Test results") + ' tab. PDF and image files are printed in full; other file types are listed only.</p></section>'}
   return '<section><h2>Reports and printouts</h2><p class="mute">Each printout opens in a new window and starts the print dialog; choose "Save as PDF" there to keep a copy. The project details and logos are on every page. If nothing opens, allow pop-ups for this site.</p></section>' +
-    '<section><h2>RFI register</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">' +
+    '<section><h2>RFI register</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:12px">' +
     rptSel("rStatus", "Status", [["", "All"], ["approved", "Approved"], ["returned", "Rejected"], ["pending", "In approval"], ["prov", "Approved, tests pending"]]) + rptSel("rRoad", "Road", [["", "All roads"]].concat(ROADS.map(function(r){return [r, r]}))) +
     '<label>Submitted from<input type="date" data-rpt="rFrom" value="' + esc(rpt.rFrom || "") + '"></label><label>Submitted to<input type="date" data-rpt="rTo" value="' + esc(rpt.rTo || "") + '"></label><label>Contains<input data-rpt="rText" placeholder="bill item, chainage..." value="' + esc(rpt.rText || "") + '"></label></div>' +
     '<p style="margin:10px 0 0"><button data-rptgo="rfireg">Print the RFI register</button></p></section>' +
     fileBlock("measurement", "m", "Measurement sheets", "mlist", "mall") + fileBlock("tests", "t", "Test results", "tlist", "tall") +
-    '<section><h2>Communications</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px"><label>Subject contains<input data-rpt="cSubject" placeholder="word in the subject" value="' + esc(rpt.cSubject || "") + '"></label>' +
+    '<section><h2>Communications</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px"><label>Subject contains<input data-rpt="cSubject" placeholder="word in the subject" value="' + esc(rpt.cSubject || "") + '"></label>' +
     rptSel("cParty", "Party", [["", "All parties"]].concat(PARTY_LIST.map(function(q){return [q, q]}))) + rptSel("cDir", "Letters", [["", "sent or received by the party"], ["from", "sent by the party"], ["to", "addressed to the party"]]) + rptSel("cMonth", "Month of the letter", [["", "All months"]].concat(Object.keys(cm).sort().map(function(k){return [k, mlabel(k)]}))) + '</div>' +
     '<label style="max-width:260px;margin-top:8px">Show the summary of contents<select data-rpt="cSum"><option value="1"' + (rpt.cSum !== "0" ? " selected" : "") + '>Yes</option><option value="0"' + (rpt.cSum === "0" ? " selected" : "") + '>No, subjects only</option></select></label>' +
-    '<p style="margin:10px 0 0"><button data-rptgo="commchain">Print the register by conversation (with replies)</button> <button data-rptgo="commreg">Print the register only</button> <button data-rptgo="comm">Print register and the letters</button></p><p class="mute">Letters are printed oldest first, each with its reference, parties, subject and the letter itself.</p></section>' +
-    '<section><h2>Bill items progress report</h2><p class="mute">A summary table of every bill item, then one page per item with its cumulative plot (planned against actual, in the item\'s own unit) and the month-by-month quantities.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">' +
+    '<p style="margin:10px 0 0"><button data-rptgo="commchain">Print register with replies</button> <button data-rptgo="commreg">Print the register only</button> <button data-rptgo="comm">Print register and the letters</button></p><p class="mute">Letters are printed oldest first, each with its reference, parties, subject and the letter itself.</p></section>' +
+    '<section><h2>Bill items progress report</h2><p class="mute">A summary table of every bill item, then one page per item with its cumulative plot (planned against actual, in the item\'s own unit) and the month-by-month quantities.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px">' +
     rptSel("pRoad", "Road", [["", "All roads"]].concat(ROADS.concat([BOTH]).map(function(r){return [r, r]}))) + rptSel("pAll", "Items", [["", "Only items with a plan or approved work"], ["1", "Every bill item"]]) + '</div>' +
     '<p style="margin:10px 0 0"><button data-rptgo="prog">Print the progress report</button></p></section>' + bulkBlock();
 }
@@ -1647,15 +1668,15 @@ function histExport(){
   var list = rfis.filter(function(r){return r.imported}).sort(rfiCmp), out = [HCOLS];
   function dt(h){return h && h.at ? (h.t ? lcl(h.at).replace("T", " ") : String(h.at).slice(0, 10)) : ""}
   list.forEach(function(r){
-    var lv = [1, 2, 3, 4].map(function(n){var e = (r.history || []).filter(function(h){return h.level === n && h.decision === "approve"})[0]; return [dt(e), e ? (e.by_name || (e.by ? nm(e.by) : "")) : "", e ? e.comment || "" : ""]});
+    var lv = [1, 2, 3, 4, 5, 6].map(function(n){var e = (r.history || []).filter(function(h){return h.level === n && h.decision === "approve"})[0]; return [dt(e), e ? (e.by_name || (e.by ? nm(e.by) : "")) : "", e ? e.comment || "" : ""]});
     var rj = (r.history || []).filter(function(h){return h.decision === "reject"})[0] || null;
     var locs = rfiLocs(r), its = rfiItems(r), n = Math.max(1, locs.length, its.length);
     for (var i = 0; i < n; i++){
       var l = locs[Math.min(i, locs.length - 1)] || {}, it = its[i] || {};
       out.push([r.ref_no || "", (r.raised_time_known && r.raised_at ? lcl(r.raised_at).replace("T", " ") : r.date_submitted || ""), r.raised_by_name || "", r.road || "", r.road_side || "", l.from || "", l.to || "", it.bill_item || "", r.work_description || "",
-        lv[0][0], lv[0][1], lv[1][0], lv[1][1], lv[2][0], lv[2][1], lv[3][0], lv[3][1],
+        lv[0][0], lv[0][1], lv[1][0], lv[1][1], lv[2][0], lv[2][1], lv[5][0], lv[5][1],
         r.status === "approved" ? "Approved" : r.status === "returned" ? "Returned" : "Pending", rj && rj.level ? LEVEL_NAME[rj.level - 1] : "", rj ? dt(rj) : "", rj ? (rj.by_name || "") : "", rj ? rj.comment || "" : "",
-        it.qty == null ? "" : it.qty, it.unit || "", r.remarks || "", lv[0][2], lv[1][2], lv[2][2], lv[3][2]]);
+        it.qty == null ? "" : it.qty, it.unit || "", r.remarks || "", lv[0][2], lv[1][2], lv[2][2], lv[5][2], lv[3][0], lv[3][1], lv[4][0], lv[4][1], lv[3][2], lv[4][2]]);
     }
   });
   dl("past-rfis-export.csv", out);
@@ -1681,7 +1702,7 @@ function qtyList(all){
 function qtyView(){
   var n = noQty().length;
   var h = '<section><h2>Add or correct measured quantities</h2><p class="mute">' + n + ' bill item line' + (n === 1 ? " has" : "s have") + ' no quantity yet on approved RFIs, so ' + (n === 1 ? "it adds" : "they add") + ' nothing to BoQ progress. An RFI with several bill items has one line per item (give the bill item in the file; the Bill item column is already filled in the downloaded list). When the surveyor finishes measuring: download the list, type the <b>Quantity</b> (and <b>Unit</b> if different from the bill item) in the last two columns, save as <b>CSV UTF-8</b> and upload it here. Only rows where you type a quantity are changed. This works for any approved RFI, so a wrong quantity can be corrected too: the old quantity is kept in the remarks of the RFI.</p>' +
-    '<p><button class="ghost" data-qtylist="1"' + (n ? "" : " disabled") + '>Download RFIs awaiting quantities</button> <button class="ghost" data-qtylist="all">Download all approved RFIs (to correct quantities)</button></p><input type="file" id="qtyfile" accept=".csv,text/csv">';
+    '<p><button class="ghost" data-qtylist="1"' + (n ? "" : " disabled") + '>Download RFIs awaiting quantities</button> <button class="ghost" data-qtylist="all">Download approved RFIs</button></p><input type="file" id="qtyfile" accept=".csv,text/csv">';
   if (!qimp) return h + '</section>';
   h += '<h2 style="margin-top:16px">Preview: ' + esc(qimp.file) + '</h2>';
   if (qimp.err) return h + '<p class="err">' + esc(qimp.err) + '</p><p><button class="ghost" data-qtycancel="1">Cancel</button></p></section>';
@@ -1711,7 +1732,7 @@ async function applyQty(){
   if (r.error){qimp.err = r.error.message; draw(); return}
   var n = r.data.matched; qimp = null; await loadAll(); draw(); alert(n + " quantities saved.");
 }
-var NAMES = {1:["Davis"], 2:["Duncan E"], 3:["Moses Ogwang"], 4:[], s:["Isaac Mwiru", "Edinah"]};
+var NAMES = {1:["Davis"], 2:["Duncan E"], 3:["Moses Ogwang"], 4:[], 5:[], 6:[], s:["Isaac Mwiru", "Edinah"]};
 function nameList(k){
   var out = (NAMES[k] || []).slice();
   function add(n){n = String(n || "").trim(); if (n && out.indexOf(n) < 0) out.push(n)}
@@ -1719,29 +1740,29 @@ function nameList(k){
     if (k === "s") add(r.raised_by_name);
     (r.history || []).forEach(function(h){var w = h.by_name || (h.by ? nm(h.by) : ""); if (w === "Unknown") return; if (k === "r" ? h.decision === "reject" : (h.level === k && h.decision === "approve")) add(w)});
   });
-  if (k === "r") [1, 2, 3, 4].forEach(function(i){nameList(i).forEach(add)});
+  if (k === "r") [1, 2, 3, 4, 5, 6].forEach(function(i){nameList(i).forEach(add)});
   return out;
 }
-function dlHtml(){return ["s", 1, 2, 3, 4, "r"].map(function(k){return '<datalist id="dl-n' + k + '">' + nameList(k).map(function(n){return '<option value="' + esc(n) + '">'}).join("") + '</datalist>'}).join("")}
-function hfBlank(){return {ref:"", date:"", by:"", road:ROADS[0], side:"", desc:"", status:"approved", lv:[["","",""],["","",""],["","",""],["","",""]], rl:"", rd:"", rb:"", rc:"", qty:"", rem:"", locs:[["",""]], items:[["","",""]]}}
+function dlHtml(){return ["s", 1, 2, 3, 4, 5, 6, "r"].map(function(k){return '<datalist id="dl-n' + k + '">' + nameList(k).map(function(n){return '<option value="' + esc(n) + '">'}).join("") + '</datalist>'}).join("")}
+function hfBlank(){return {ref:"", date:"", by:"", road:ROADS[0], side:"", desc:"", status:"approved", lv:[["","",""],["","",""],["","",""],["","",""],["","",""],["","",""]], rl:"", rd:"", rb:"", rc:"", qty:"", rem:"", locs:[["",""]], items:[["","",""]]}}
 function hfRead(){
   if (!hform || !document.getElementById("hf-ref")) return;
   function v(id){var e = document.getElementById(id); return e ? e.value : ""}
   var f = hform;
   f.ref = v("hf-ref"); f.date = v("hf-date"); f.by = v("hf-by"); f.road = v("hf-road"); f.side = v("hf-side"); f.desc = v("hf-desc"); f.status = v("hf-status");
-  for (var i = 0; i < 4; i++) f.lv[i] = [v("hf-ld" + i), v("hf-ln" + i), v("hf-lc" + i)];
+  for (var i = 0; i < NLEV; i++) f.lv[i] = [v("hf-ld" + i), v("hf-ln" + i), v("hf-lc" + i)];
   f.rl = v("hf-rl"); f.rd = v("hf-rd"); f.rb = v("hf-rb"); f.rc = v("hf-rc"); f.rem = v("hf-rem");
   f.locs = f.locs.map(function(_, k){return [v("hf-cf" + k), v("hf-ct" + k)]});
   f.items = f.items.map(function(_, k){return [v("hf-bi" + k), v("hf-q" + k), v("hf-u" + k)]});
 }
 function hfBuild(){
-  var f = hform, rows = [HCOLS.slice()], names = ["Inspector", "Surveyor", "Laboratory Technician", "Resident Engineer"];
+  var f = hform, rows = [HCOLS.slice()], names = LV_COL;
   var locs = f.locs.filter(function(l){return l[0].trim()}), items = f.items.filter(function(i){return i[0].trim()});
   var n = Math.max(locs.length, items.length, 1);
   for (var k = 0; k < n; k++){
     var l = locs[k] || ["", ""], it = items[k] || ["", "", ""], r = [f.ref, f.date.replace("T", " "), f.by, f.road, f.side, l[0], l[1], it[0], f.desc];
-    for (var i = 0; i < 4; i++){r.push(f.lv[i][0].replace("T", " ")); r.push(f.lv[i][1])}
-    r.push(f.status === "returned" ? "Returned" : f.status === "approved" ? "Approved" : "Pending", f.rl, f.rd.replace("T", " "), f.rb, f.rc, it[1], it[2], f.rem, f.lv[0][2], f.lv[1][2], f.lv[2][2], f.lv[3][2]);
+    [0, 1, 2, 5].forEach(function(i){r.push(f.lv[i][0].replace("T", " ")); r.push(f.lv[i][1])});
+    r.push(f.status === "returned" ? "Returned" : f.status === "approved" ? "Approved" : "Pending", f.rl, f.rd.replace("T", " "), f.rb, f.rc, it[1], it[2], f.rem, f.lv[0][2], f.lv[1][2], f.lv[2][2], f.lv[5][2], f.lv[3][0].replace("T", " "), f.lv[3][1], f.lv[4][0].replace("T", " "), f.lv[4][1], f.lv[3][2], f.lv[4][2]);
     rows.push(r);
   }
   return rows;
@@ -1749,7 +1770,7 @@ function hfBuild(){
 function hfOpt(list, cur, blank){return (blank ? '<option value="">' + blank + '</option>' : '') + list.map(function(x){return '<option' + (x[0] === cur ? " selected" : "") + ' value="' + esc(x[0]) + '">' + esc(x[1]) + '</option>'}).join("")}
 function hfView(){
   if (!hform) return '<p><button data-hfopen="1">Type in a past RFI</button></p>';
-  var f = hform, names = ["Inspector", "Surveyor", "Laboratory Technician", "Resident Engineer"], d = new Date().toISOString().slice(0, 10);
+  var f = hform, names = LV_COL, d = new Date().toISOString().slice(0, 10);
   var h = dlHtml() + '<div style="margin:10px 0;padding:12px;border:1px solid #cbd5e1;border-radius:8px"><h3 style="margin-top:0">Type in a past RFI</h3><p class="mute">Fill in what you know. Dates can be typed as 2026-03-15 or 15/03/2026. Only the RFI number, road and a date are really needed; the rest can be added later by deleting and re-entering. Nothing is saved until you press Check, review the preview, and press Import.</p>';
   h += '<div class="grid"><label>RFI number<input id="hf-ref" value="' + esc(f.ref) + '" placeholder="e.g. RFI-045"></label><label>Date and time submitted<input type="datetime-local" id="hf-date" value="' + esc(f.date) + '" placeholder="2026-03-15"></label><label>Raised by (name)<input list="dl-ns" id="hf-by" value="' + esc(f.by) + '"></label></div>';
   h += '<div class="grid"><label>Road<select id="hf-road">' + hfOpt(ROADS.map(function(x){return [x, x]}), f.road) + '</select></label><label>Road side<select id="hf-side">' + hfOpt(SIDES.map(function(x){return [x, x]}), f.side, "Not recorded") + '</select></label></div>';
@@ -2127,7 +2148,7 @@ function boqView(){
     if (r != null){if (b.qty != null) o.c += b.qty * r; o.e += done * r}
   });
   var sel = (boqSeries && sm[boqSeries]) ? boqSeries : "";
-  var h = importView() + (isManager() ? plannedView() : '') + '<section><h2>BoQ progress</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">' +
+  var h = importView() + (isManager() ? plannedView() : '') + '<section><h2>BoQ progress</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px">' +
     '<label>Road<select data-boqroad="1">' + ROADS.concat([BOTH]).map(function(r){return '<option' + (r === road ? " selected" : "") + '>' + esc(r) + '</option>'}).join("") + '</select></label>' +
     '<label>Main series<select data-boqseries="1"><option value="">All series (summary)</option>' + order.map(function(k){return '<option value="' + esc(k) + '"' + (k === sel ? " selected" : "") + '>' + esc(k) + '</option>'}).join("") + '</select></label></div>';
   if (!order.length){
@@ -2176,7 +2197,7 @@ function taskView(){
 }
 
 function usersView(){
-  return '<section><h2>Users</h2><p class="mute">New sign-ups appear as pending. Give each person a role. Contributors raise RFIs. Inspector, surveyor, laboratory technician and resident engineer approve at their own level. Editors and the resident engineer manage tasks and bill items. Admin can do everything.</p><div class="scroll"><table style="min-width:420px"><thead><tr><th>Name</th><th>Role</th><th>Party (for letter notifications)</th></tr></thead><tbody>' +
+  return '<section><h2>Users</h2><p class="mute">New sign-ups appear as pending. Give each person a role. Contributors raise RFIs. Inspector, surveyor, laboratory technician, materials engineer, measurements / deputy resident engineer and resident engineer approve at their own level. Editors and the resident engineer manage tasks and bill items. Admin can do everything.</p><div class="scroll"><table style="min-width:420px"><thead><tr><th>Name</th><th>Role</th><th>Party (for letter notifications)</th></tr></thead><tbody>' +
     people.map(function(p){return '<tr><td>' + esc(p.full_name || "(no name)") + '</td><td><select data-role="' + p.id + '"' + (p.id === me.id ? " disabled" : "") + '>' +
       ROLES.map(function(r){return '<option value="' + r + '"' + (p.role === r ? " selected" : "") + '>' + label(r) + '</option>'}).join("") + '</select></td><td><select data-party="' + p.id + '"><option value="">Not set</option>' + PARTY_LIST.map(function(q){return '<option' + (p.party === q ? " selected" : "") + '>' + q + '</option>'}).join("") + '</select></td></tr>'}).join("") + '</tbody></table></div></section>';
 }
@@ -2185,7 +2206,7 @@ function draw(){
   var app = document.getElementById("app");
   if (!me){app.innerHTML = authView(); return}
   if (!member()){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
-  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, boq:boqView, users:usersView}[tab] || dash)();
+  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, boq:boqView, users:usersView}[tab] || dash)(); labelTables();
   var rf = app.querySelector('form[data-form="rfi"]'); if (rf) formHints(rf);
 }
 
