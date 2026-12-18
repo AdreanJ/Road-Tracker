@@ -25,6 +25,8 @@ nav button.on{background:var(--yellow);border-color:var(--yellow);color:#1b2430}
 .lnum{display:inline-block;min-width:26px;text-align:center;border:1px solid var(--mute);border-radius:4px;padding:0 5px;font-size:12px;font-weight:bold;color:var(--mute)}
 .lpill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:bold;color:#fff}
 @media (min-width:760px){
+  main.nonav{grid-template-columns:minmax(0,1fr)}
+  main.nonav>*{grid-column:1}
   main{max-width:none;padding-left:24px;padding-right:24px;display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:18px;row-gap:0;align-items:start}
   main>*{grid-column:2}
   main>header{grid-column:1/-1}
@@ -321,12 +323,13 @@ function authView(){
     '<p><button class="ghost" data-mode="' + (up ? "in" : "up") + '">' + (up ? "I already have an account" : "Create an account") + '</button></p></section></div>';
 }
 
+var navHide = false; try{navHide = localStorage.getItem("navhide") === "1"}catch(e){}
 function head(){
   var tabs = [["dash", "Dashboard"], ["items", "Items"], ["rfi", "RFIs"], ["appr", "Approved works"], ["meas", "Measurement sheets"], ["tests", "Test results"], ["comm", "Communications"], ["draw", "Drawings"], ["rpt", "Reports"], ["task", "Tasks"], ["boq", "BoQ"]];
   if (isRole("admin")) tabs.push(["users", "Users"]);
   var waiting = member() ? rfis.filter(function(r){return myTurn(r) || needsDocs(r)}).length : 0;
-  return '<header><h1>Road project tracker</h1><div><span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
-    (member() ? '<nav>' + tabs.map(function(t){return '<button class="' + (tab === t[0] ? "on" : "") + '" data-tab="' + t[0] + '">' + t[1] + (t[0] === "rfi" && waiting ? " (" + waiting + " for you)" : "") + (t[0] === "comm" && newLetters().length ? " (" + newLetters().length + " new)" : "") + '</button>'}).join("") + '</nav>' : '') +
+  return '<header><h1>Road project tracker</h1><div>' + (member() ? '<button class="ghost" data-navtoggle="1">' + (navHide ? "&#9776; Show tabs" : "&#9776; Hide tabs") + '</button> ' : "") + '<span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
+    (member() && !navHide ? '<nav>' + tabs.map(function(t){return '<button class="' + (tab === t[0] ? "on" : "") + '" data-tab="' + t[0] + '">' + t[1] + (t[0] === "rfi" && waiting ? " (" + waiting + " for you)" : "") + (t[0] === "comm" && newLetters().length ? " (" + newLetters().length + " new)" : "") + '</button>'}).join("") + '</nav>' : '') +
     (msg ? '<div class="err" role="alert">' + esc(msg) + '</div>' : '');
 }
 
@@ -2287,6 +2290,7 @@ function draw(){
   var app = document.getElementById("app");
   if (!me){app.innerHTML = authView(); return}
   if (!member()){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
+  app.classList.toggle("nonav", navHide);
   app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, boq:boqView, users:usersView}[tab] || dash)(); labelTables();
   var rf = app.querySelector('form[data-form="rfi"]'); if (rf) formHints(rf);
 }
@@ -2354,6 +2358,7 @@ app.addEventListener("click", function(e){
   }
   else if (b.dataset.rfipage){rfiPage += +b.dataset.rfipage; draw(); var rg = app.querySelector('[data-rfiq]'); if (rg) rg.scrollIntoView()}
   else if (b.dataset.lsort){lSort = lSort === "old" ? "new" : "old"; lPage = 1; draw()}
+  else if (b.dataset.navtoggle){navHide = !navHide; try{localStorage.setItem("navhide", navHide ? "1" : "0")}catch(e){} draw()}
   else if (b.dataset.delfile){delAttach("rfi", b.dataset.delfile)}
   else if (b.dataset.dellet){delAttach("let", b.dataset.dellet)}
   else if (b.dataset.lfold){
