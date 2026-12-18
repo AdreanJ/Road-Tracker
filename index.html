@@ -6,8 +6,8 @@
 <title>Road Project Tracker</title>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#eceff1;--surface:#fff;--ink:#1b2430;--mute:#5d6b7a;--line:#d3d9de;--steel:#2f5d7c;--yellow:#f2b705;--red:#c8412b;--green:#2e7d4f;--track:#dfe5ea}
-@media (prefers-color-scheme:dark){:root{--bg:#141a21;--surface:#1c2530;--ink:#e8edf1;--mute:#9aa8b6;--line:#2f3b48;--steel:#6fa6c9;--red:#ef7a64;--green:#5cc08a;--track:#2a3541;color-scheme:dark}}
+:root{--bg:#eceff1;--surface:#fff;--ink:#1b2430;--mute:#5d6b7a;--line:#d3d9de;--steel:#2f5d7c;--yellow:#f2b705;--red:#c8412b;--green:#2e7d4f;--rev:#c26a00;--track:#dfe5ea}
+@media (prefers-color-scheme:dark){:root{--bg:#141a21;--surface:#1c2530;--ink:#e8edf1;--mute:#9aa8b6;--line:#2f3b48;--steel:#6fa6c9;--red:#ef7a64;--green:#5cc08a;--rev:#e8993a;--track:#2a3541;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 Barlow,system-ui,sans-serif}
 main{max-width:1100px;margin:0 auto;padding:16px 16px 48px}
@@ -81,7 +81,7 @@ var SUPABASE_URL = "https://puzpyixgpmzmlovworwc.supabase.co";
 var SUPABASE_KEY = "sb_publishable_WR8HfTgEtHSrLR4Zrp0Lrg_sQCF3rQw";
 
 // ---- Edit these lists to match your project ----
-var ROADS = ["Road 1: Bweyogere-Butto-Namanve", "Road 2: Kikonko-Namanve"];
+var ROADS = ["Bwe-But-Nam", "Kik-Nam"];
 var SIDES = ["LHS", "RHS", "F/W"];
 var PHASES = ["Earthworks", "Drainage works", "Pavement layers", "Ancillary works"];
 // -------------------------------------------------
@@ -289,7 +289,8 @@ async function loadAll(){
     fetchAll("letters", "letter_date"),
     sb.from("letter_reads").select("letter_id"),
     fetchAll("drawings", "drawing_no"),
-    fetchAll("drawing_revisions", "rev_date")
+    fetchAll("drawing_revisions", "rev_date"),
+    sb.from("plan_meta").select("*")
   ]);
   letters = a[10].data || []; lreads = {}; ((a[11] && a[11].data) || []).forEach(function(x){lreads[x.letter_id] = 1}); drawings = a[12].data || []; revs = a[13].data || [];
   var pi = a[9] && a[9].data;
@@ -297,7 +298,8 @@ async function loadAll(){
   tasks = a[0].data || []; rfis = (a[1].data || []).sort(function(p, q){return rfiCmp(q, p)}); people = a[2].data || []; bills = a[3].data || [];
   rates = {}; (a[4].data || []).forEach(function(x){rates[x.bill_item_id] = Number(x.rate)});
   fillSeries(); derivePct();
-  imports = a[5].data || []; planned = a[6].data || []; rfiFiles = a[7].data || [];
+  imports = a[5].data || []; var pq = a[6].data || []; planned = pq.filter(function(x){return !x.version}); plannedRev = pq.filter(function(x){return x.version === 1}); rfiFiles = a[7].data || [];
+  var pmeta = ((a[14] && a[14].data) || []).filter(function(x){return x.version === 1})[0], rk = plannedRev.map(function(x){return mkey(x.month)}).sort(); revStart = plannedRev.length ? (pmeta && pmeta.start_month ? mkey(pmeta.start_month) : rk[0]) : "";
   stages = {}; (a[8].data || []).forEach(function(x){(stages[x.bill_item_id] = stages[x.bill_item_id] || []).push(x.name)});
   var e = a[0].error || a[1].error || a[2].error || a[3].error || a[4].error || a[5].error || a[6].error || a[7].error || a[8].error;
   if (e) msg = e.message;
@@ -379,9 +381,38 @@ function earnedRows(phys){
   return out;
 }
 function contractValue(phys){var t = 0; bills.forEach(function(b){if (b.qty != null && rates[b.id] != null && (phys ? !extraKind(b) : counted(b))) t += b.qty * rates[b.id]}); return t}
-function plannedByMonth(phys){
+var plannedRev = [], revStart = "", chFrom = "", chTo = "", rfiM0 = "", rfiM1 = "";
+function pad2(n){return String(n).padStart(2, "0")}
+function prevKey(k){var y = +k.slice(0, 4), m = +k.slice(5, 7); return m > 1 ? y + "-" + pad2(m - 1) : (y - 1) + "-12"}
+function rangeMonths(m){
+  if (!m.length) return m;
+  var a = chFrom || m[0], z = chTo || m[m.length - 1], r = m.filter(function(k){return k >= a && k <= z});
+  return r.length ? r : m;
+}
+function planKeys(){return planned.concat(plannedRev).map(function(x){return mkey(x.month)})}
+function rangeBar(){
+  var all = monthList(planKeys()), opt = function(sel){return all.map(function(k){return '<option value="' + k + '"' + (k === sel ? " selected" : "") + '>' + mlabel(k) + '</option>'}).join("")};
+  return '<section><h2 style="font-size:16px">Months shown on the charts and in the printouts</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px"><label>From<select data-chr="from"><option value="">First month</option>' + opt(chFrom) + '</select></label><label>To<select data-chr="to"><option value="">Last month</option>' + opt(chTo) + '</select></label></div>' +
+    '<p class="mute" style="margin:8px 0 0">For example July 2026 to November 2026. The lines still include all the progress made before the first month shown. Choose the months, then use Print.</p></section>';
+}
+function legendHtml(){
+  return '<span style="color:var(--green)">&#9632;</span> Actual &nbsp; <span style="color:var(--steel)">&#9632;</span> Initial plan' + (plannedRev.length ? ' &nbsp; <span style="color:var(--rev)">&#9632;</span> Revised plan' : '');
+}
+function curveView(c){
+  var m = c.months; if (!m.length) return c;
+  var a = chFrom || m[0], z = chTo || m[m.length - 1], i0 = -1, i1 = -1;
+  m.forEach(function(k, i){if (k >= a && i0 < 0) i0 = i; if (k <= z) i1 = i});
+  if (i0 < 0 || i1 < i0 || (i0 === 0 && i1 === m.length - 1)) return c;
+  var v = Object.assign({}, c), sl = function(x){return x.slice(i0, i1 + 1)};
+  v.months = sl(m); v.cp = sl(c.cp); v.ca = sl(c.ca); v.cr = c.cr ? sl(c.cr) : null;
+  v.p0 = i0 ? c.cp[i0 - 1] : 0; v.a0 = i0 ? c.ca[i0 - 1] : 0; v.r0 = c.cr && i0 ? c.cr[i0 - 1] : 0;
+  var cur = mkey(iso(T)), ci = v.months.indexOf(cur); if (ci < 0) ci = cur < v.months[0] ? -1 : v.months.length - 1;
+  v.ci = ci; v.todayIn = v.months.indexOf(cur) >= 0; v.frac = v.todayIn ? c.frac : 0;
+  return v;
+}
+function plannedByMonth(phys, rev){
   var lk = billLookup(), m = {};
-  planned.forEach(function(x){
+  (rev ? plannedRev : planned).forEach(function(x){
     var b = lk[x.road + "|" + x.item_no]; if (!b || rates[b.id] == null) return;
     if (phys ? extraKind(b) : !counted(b)) return;
     var k = mkey(x.month); m[k] = (m[k] || 0) + Number(x.qty) * rates[b.id];
@@ -395,48 +426,53 @@ function monthList(extra){
   return out;
 }
 function curveData(phys){
-  var er = earnedRows(phys), tot = contractValue(phys), pm = plannedByMonth(phys), am = {}, undated = 0, earned = 0;
+  var er = earnedRows(phys), tot = contractValue(phys), pm = plannedByMonth(phys), rpm = plannedByMonth(phys, true), am = {}, undated = 0, earned = 0;
   er.forEach(function(x){earned += x.v; if (!x.d){undated++; return} var k = mkey(x.d); am[k] = (am[k] || 0) + x.v});
   var first = mkey(PROJECT_START);
-  var keys = Object.keys(am).concat(Object.keys(pm)), months = monthList(keys), cp = [], ca = [], sp = 0, sa = 0, cur = mkey(iso(T));
+  var keys = Object.keys(am).concat(Object.keys(pm), Object.keys(rpm)), months = monthList(keys), cp = [], ca = [], cr = [], sp = 0, sa = 0, sr = 0, cur = mkey(iso(T)), hasRev = plannedRev.length > 0, aBase = 0;
+  if (hasRev) Object.keys(am).forEach(function(x){if (x < revStart) aBase += am[x]});
   var ci = months.indexOf(cur); if (ci < 0) ci = cur < months[0] ? -1 : months.length - 1;
   months.forEach(function(k, i){
     sp += pm[k] || 0; cp.push(tot ? sp / tot * 100 : 0);
     sa += (k === first ? Object.keys(am).filter(function(x){return x < first}).reduce(function(t, x){return t + am[x]}, 0) : 0) + (am[k] || 0);
     ca.push(tot ? sa / tot * 100 : 0);
+    if (hasRev){if (k < revStart) cr.push(ca[ca.length - 1]); else {sr += rpm[k] || 0; cr.push(tot ? (aBase + sr) / tot * 100 : 0)}}
   });
   var d = new Date(T), dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), frac = ci >= 0 ? (d.getDate() - 1) / dim : 0;
   var pPrev = ci > 0 ? cp[ci - 1] : 0, pTo = ci < 0 ? 0 : pPrev + (cp[ci] - pPrev) * frac;
-  return {months:months, cp:cp, ca:ca, ci:ci, frac:frac, tot:tot, pct:tot ? earned / tot * 100 : 0, planToDate:pTo, hasPlan:planned.length > 0, undated:undated, pm:pm, am:am};
+  return {months:months, cp:cp, ca:ca, ci:ci, frac:frac, tot:tot, pct:tot ? earned / tot * 100 : 0, planToDate:pTo, hasPlan:planned.length > 0, hasRev:hasRev, cr:hasRev ? cr : null, rpm:rpm, p0:0, a0:0, r0:0, undated:undated, pm:pm, am:am};
 }
 function sChart(c){
+  c = curveView(c);
   var W = 700, H = 320, L = 50, R = 14, Tp = 16, B = 46, n = c.months.length, iw = W - L - R, ih = H - Tp - B, li = lastDone(c.months), curK = mkey(iso(T));
-  var nmx = niceMax(Math.max(100, Math.max.apply(null, c.ca.concat(c.cp))), 10), mx = nmx.max;
+  var nmx = niceMax(Math.max(100, Math.max.apply(null, c.ca.concat(c.cp, c.cr || []))), 10), mx = nmx.max;
   function X(j){return L + j / n * iw} function Y(v){return Tp + ih - Math.min(v, mx) / mx * ih}
   var g = "", hit = "", v;
   for (v = 0; v <= mx + nmx.step / 1000; v += nmx.step) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" style="stroke:var(--line)"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end" style="fill:var(--mute);font-size:11px">' + (+v.toPrecision(6)) + '%</text>';
   c.months.forEach(function(k, j){
     var tip = [mlabel(k)];
-    if (c.hasPlan) tip.push("Planned to date: " + pctTxt(c.cp[j]) + " (" + num(c.cp[j] / 100 * c.tot) + ")", "Planned in month: " + pctTxt(c.cp[j] - (j ? c.cp[j - 1] : 0)));
-    if (j <= c.ci) tip.push("Actual to date: " + pctTxt(c.ca[j]) + " (" + num(c.ca[j] / 100 * c.tot) + ")" + (k === curK ? " (month in progress)" : ""), "Actual in month: " + pctTxt(c.ca[j] - (j ? c.ca[j - 1] : 0)));
+    if (c.hasPlan) tip.push("Planned to date: " + pctTxt(c.cp[j]) + " (" + num(c.cp[j] / 100 * c.tot) + ")", "Planned in month: " + pctTxt(c.cp[j] - (j ? c.cp[j - 1] : c.p0)));
+    if (c.cr) tip.push("Revised plan to date: " + pctTxt(c.cr[j]) + " (" + num(c.cr[j] / 100 * c.tot) + ")");
+    if (j <= c.ci) tip.push("Actual to date: " + pctTxt(c.ca[j]) + " (" + num(c.ca[j] / 100 * c.tot) + ")" + (k === curK ? " (month in progress)" : ""), "Actual in month: " + pctTxt(c.ca[j] - (j ? c.ca[j - 1] : c.a0)));
     else tip.push("Actual: not yet");
     hit += '<rect class="hit" x="' + X(j) + '" y="' + Tp + '" width="' + (iw / n) + '" height="' + ih + '" data-tip="' + esc(tip.join("|")) + '"/>';
   });
   g += xAxis(c.months, function(j){return X(j + 0.5)}, iw, H, Tp + ih);
-  function pts(a, upto){var o = [X(0) + "," + Y(0)]; for (var j = 0; j <= upto && j < a.length; j++) o.push(X(j + 1) + "," + Y(a[j])); return o.join(" ")}
+  function pts(a, upto, st){var o = [X(0) + "," + Y(st || 0)]; for (var j = 0; j <= upto && j < a.length; j++) o.push(X(j + 1) + "," + Y(a[j])); return o.join(" ")}
   var tx = X(Math.max(0, c.ci) + c.frac), mk = "";
   if (li >= 0){
     var mxp = X(li + 1), right = mxp > W * 0.55, planUp = c.hasPlan && c.cp[li] >= c.ca[li];
     function lab(y, col, t){return '<text x="' + (mxp + (right ? -8 : 8)) + '" y="' + y + '" text-anchor="' + (right ? "end" : "start") + '" style="fill:' + col + ';font-size:11px;font-weight:bold;paint-order:stroke;stroke:var(--surface);stroke-width:4px">' + t + '</text>'}
     mk += '<circle cx="' + mxp + '" cy="' + Y(c.ca[li]) + '" r="4.5" style="fill:var(--green);stroke:var(--surface);stroke-width:1.5"/>' + lab(Math.min(Y(c.ca[li]) + (planUp ? 15 : -8), Tp + ih - 6), "var(--green)", "Actual " + pctTxt(c.ca[li]));
-    if (c.hasPlan) mk += '<circle cx="' + mxp + '" cy="' + Y(c.cp[li]) + '" r="4.5" style="fill:var(--steel);stroke:var(--surface);stroke-width:1.5"/>' + lab(Math.min(Y(c.cp[li]) + (planUp ? -8 : 15), Tp + ih - 6), "var(--steel)", "Plan " + pctTxt(c.cp[li]));
+    if (c.hasPlan) mk += '<circle cx="' + mxp + '" cy="' + Y(c.cp[li]) + '" r="4.5" style="fill:var(--steel);stroke:var(--surface);stroke-width:1.5"/>' + lab(Math.min(Y(c.cp[li]) + (planUp ? -8 : 15), Tp + ih - 6), "var(--steel)", (plannedRev.length ? "Initial plan " : "Plan ") + pctTxt(c.cp[li]));
   }
   var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" style="width:100%;height:auto;display:block" aria-label="Cumulative progress S-curve">' + g +
-    (c.hasPlan ? '<polyline fill="none" points="' + pts(c.cp, c.cp.length - 1) + '" style="stroke:var(--steel);stroke-width:2.5;stroke-dasharray:6 4"/>' : '') +
-    '<polyline fill="none" points="' + pts(c.ca, c.ci) + '" style="stroke:var(--green);stroke-width:3"/>' +
-    (c.ci >= 0 ? '<line x1="' + tx + '" x2="' + tx + '" y1="' + Tp + '" y2="' + (Tp + ih) + '" style="stroke:var(--ink);stroke-width:1;stroke-dasharray:2 3"/><text x="' + tx + '" y="' + (Tp + 10) + '" text-anchor="' + (tx > W - 60 ? "end" : "start") + '" dx="' + (tx > W - 60 ? -4 : 4) + '" style="fill:var(--ink);font-size:11px">Today</text>' : '') + mk + hit + '</svg>';
+    (c.hasPlan ? '<polyline fill="none" points="' + pts(c.cp, c.cp.length - 1, c.p0) + '" style="stroke:var(--steel);stroke-width:2.5;stroke-dasharray:6 4"/>' : '') +
+    (c.cr ? '<polyline fill="none" points="' + pts(c.cr, c.cr.length - 1, c.r0) + '" style="stroke:var(--rev);stroke-width:2.5;stroke-dasharray:10 3 2 3"/>' : '') +
+    '<polyline fill="none" points="' + pts(c.ca, c.ci, c.a0) + '" style="stroke:var(--green);stroke-width:3"/>' +
+    (c.ci >= 0 && c.todayIn !== false ? '<line x1="' + tx + '" x2="' + tx + '" y1="' + Tp + '" y2="' + (Tp + ih) + '" style="stroke:var(--ink);stroke-width:1;stroke-dasharray:2 3"/><text x="' + tx + '" y="' + (Tp + 10) + '" text-anchor="' + (tx > W - 60 ? "end" : "start") + '" dx="' + (tx > W - 60 ? -4 : 4) + '" style="fill:var(--ink);font-size:11px">Today</text>' : '') + mk + hit + '</svg>';
   var sum = li >= 0 ? '<p style="margin:6px 0 0"><b>End of ' + mlabel(c.months[li]) + ':</b> actual ' + pctTxt(c.ca[li]) + ' (' + num(c.ca[li] / 100 * c.tot) + ')' + (c.hasPlan ? ', planned ' + pctTxt(c.cp[li]) + ' (' + num(c.cp[li] / 100 * c.tot) + '), ' + (c.ca[li] >= c.cp[li] ? 'ahead by ' : 'behind by ') + (Math.round(Math.abs(c.ca[li] - c.cp[li]) * 10) / 10) + ' points' : '') + '.</p>' : '';
-  return '<div data-chart="Cumulative progress by month">' + sum + s + '<p class="mute" style="margin:4px 0 0"><span style="color:var(--green)">&#9632;</span> Actual (cumulative) ' + (c.hasPlan ? '&nbsp; <span style="color:var(--steel)">&#9632;</span> Planned (cumulative, dashed)' : '&nbsp; Planned line appears once monthly plan quantities are loaded (BoQ tab).') + ' The dots mark the last completed month. Hover over or tap a month for its figures.</p>' + '<p style="margin:6px 0 0" class="nochart"><button class="ghost" data-chartprint="one">Print or save as PDF</button> <button class="ghost" data-chartpng="1">Save as image</button></p>' + '</div>';
+  return '<div data-chart="Cumulative progress by month">' + sum + s + '<p class="mute" style="margin:4px 0 0"><span style="color:var(--green)">&#9632;</span> Actual (cumulative) ' + (c.hasPlan ? '&nbsp; <span style="color:var(--steel)">&#9632;</span> Initial plan (cumulative, dashed)' + (c.cr ? ' &nbsp; <span style="color:var(--rev)">&#9632;</span> Revised plan (follows the actual progress up to ' + mlabel(revStart) + ', then the new plan)' : '') : '&nbsp; Planned line appears once monthly plan quantities are loaded (BoQ tab).') + ' The dots mark the last completed month. Hover over or tap a month for its figures.</p>' + '<p style="margin:6px 0 0" class="nochart"><button class="ghost" data-chartprint="one">Print or save as PDF</button> <button class="ghost" data-chartpng="1">Save as image</button></p>' + '</div>';
 }
 function progCard(title, phys, note){
   var c = curveData(phys), p = c.pct, h = '<section><h2>' + title + '</h2>';
@@ -446,10 +482,11 @@ function progCard(title, phys, note){
   h += '<small class="mute">' + (c.hasPlan ? 'The dark marker is the planned progress for today (' + c.planToDate.toFixed(1) + '%). ' + (Math.abs(gap) < 0.5 ? "On plan." : gap > 0 ? "Ahead of plan by " + gap.toFixed(1) + " points." : "Behind plan by " + (-gap).toFixed(1) + " points.") : 'No monthly plan loaded yet, so there is no planned line.') + '</small>';
   h += '<h2 style="margin-top:16px;font-size:18px">Cumulative progress by month</h2>' + sChart(c);
   if (c.undated) h += '<p class="mute">' + c.undated + ' approved RFI(s) have no date, so they are in the overall bar but not in the monthly curve.</p>';
-  h += '<details style="margin-top:8px"><summary>Month by month table</summary><div class="scroll"><table style="min-width:520px"><thead><tr><th>Month</th><th>Planned this month</th><th>Actual this month</th><th>Planned cumulative</th><th>Actual cumulative</th></tr></thead><tbody>' +
-    c.months.map(function(k, j){
-      var fu = c.ci >= 0 && j > c.ci;
-      return '<tr><td>' + MON[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4) + '</td><td>' + (c.hasPlan ? ((c.pm[k] || 0) / c.tot * 100).toFixed(1) + '%' : '-') + '</td><td>' + (fu ? '-' : ((c.am[k] || 0) / c.tot * 100).toFixed(1) + '%') + '</td><td>' + (c.hasPlan ? c.cp[j].toFixed(1) + '%' : '-') + '</td><td>' + (fu ? '-' : c.ca[j].toFixed(1) + '%') + '</td></tr>'}).join("") + '</tbody></table></div></details></section>';
+  var cv = curveView(c);
+  h += '<details style="margin-top:8px"><summary>Month by month table</summary><div class="scroll"><table style="min-width:520px"><thead><tr><th>Month</th><th>Planned this month</th><th>Actual this month</th><th>Planned cumulative</th>' + (cv.cr ? '<th>Revised plan cumulative</th>' : '') + '<th>Actual cumulative</th></tr></thead><tbody>' +
+    cv.months.map(function(k, j){
+      var fu = cv.ci >= 0 && j > cv.ci;
+      return '<tr><td>' + MON[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4) + '</td><td>' + (c.hasPlan ? ((c.pm[k] || 0) / c.tot * 100).toFixed(1) + '%' : '-') + '</td><td>' + (fu ? '-' : ((c.am[k] || 0) / c.tot * 100).toFixed(1) + '%') + '</td><td>' + (c.hasPlan ? cv.cp[j].toFixed(1) + '%' : '-') + '</td>' + (cv.cr ? '<td>' + cv.cr[j].toFixed(1) + '%</td>' : '') + '<td>' + (fu ? '-' : cv.ca[j].toFixed(1) + '%') + '</td></tr>'}).join("") + '</tbody></table></div></details></section>';
   return h;
 }
 function timeCard(){
@@ -459,19 +496,23 @@ function timeCard(){
 }
 function itemData(){
   var lk = billLookup(), d = {}, keys = [];
-  bills.forEach(function(b){d[b.id] = {b:b, am:{}, pm:{}, at:0, pt:0}});
+  bills.forEach(function(b){d[b.id] = {b:b, am:{}, pm:{}, rm:{}, at:0, pt:0, rt:0}});
   qtyLines().forEach(function(x){
     var r = x.r, k = nk(x.it.bill_item), b = lk[r.road + "|" + k] || lk[BOTH + "|" + k]; if (!b) return;
     var fd_ = finalDate(r), q = x.q, o = d[b.id]; o.at += q;
     if (fd_){var m = mkey(fd_); o.am[m] = (o.am[m] || 0) + q; keys.push(m)}
   });
   planned.forEach(function(x){var b = lk[x.road + "|" + x.item_no]; if (!b) return; var o = d[b.id], m = mkey(x.month); o.pm[m] = (o.pm[m] || 0) + Number(x.qty); o.pt += Number(x.qty); keys.push(m)});
-  return {d:d, months:monthList(keys)};
+  plannedRev.forEach(function(x){var b = lk[x.road + "|" + x.item_no]; if (!b) return; var o = d[b.id], m = mkey(x.month); o.rm[m] = (o.rm[m] || 0) + Number(x.qty); o.rt += Number(x.qty); keys.push(m)});
+  return {d:d, months:rangeMonths(monthList(keys))};
 }
 function itCum(o, months){
-  var cp = [], ca = [], sp = 0, sa = 0, first = months[0];
-  months.forEach(function(k){sp += o.pm[k] || 0; cp.push(sp); sa += (o.am[k] || 0) + (k === first ? Object.keys(o.am).filter(function(x){return x < first}).reduce(function(t, x){return t + o.am[x]}, 0) : 0); ca.push(sa)});
-  return {cp:cp, ca:ca};
+  var first = months[0], rs = revStart, hasR = plannedRev.length > 0;
+  function sumTo(m, k, incl){var t = 0; Object.keys(m).forEach(function(x){if (x < k || (incl && x === k)) t += m[x]}); return t}
+  function revAt(k){if (k < rs) return sumTo(o.am, k, true); var t = sumTo(o.am, rs); Object.keys(o.rm).forEach(function(x){if (x >= rs && x <= k) t += o.rm[x]}); return t}
+  var p0 = sumTo(o.pm, first), a0 = sumTo(o.am, first), r0 = hasR ? revAt(prevKey(first)) : 0, cp = [], ca = [], cr = [], sp = p0, sa = a0;
+  months.forEach(function(k){sp += o.pm[k] || 0; sa += o.am[k] || 0; cp.push(sp); ca.push(sa); if (hasR) cr.push(revAt(k))});
+  return {cp:cp, ca:ca, cr:hasR ? cr : null, p0:p0, a0:a0, r0:r0};
 }
 function curIdx(months){
   var cur = mkey(iso(T)), ci = months.indexOf(cur); if (ci < 0) ci = cur < months[0] ? -1 : months.length - 1;
@@ -501,7 +542,7 @@ function niceMax(mx, maxTicks){
 function q4(v){return num(+Number(v).toPrecision(4))}
 function pctTxt(v){return (Math.round(v * 10) / 10) + "%"}
 function lineSvg(months, cp, ca, cx, hasPlan, o){
-  var small = !!o.small, W = o.w, H = o.h, L = o.ytitle ? (small ? 52 : 68) : small ? 32 : 52, R = small ? 8 : 12, Tp = small ? 10 : 16, B = small ? 34 : 44, n = months.length, iw = W - L - R, ih = H - Tp - B;
+  var cr = o.cr || null, p0 = o.p0 || 0, a0 = o.a0 || 0, r0 = o.r0 || 0, small = !!o.small, W = o.w, H = o.h, L = o.ytitle ? (small ? 52 : 68) : small ? 32 : 52, R = small ? 8 : 12, Tp = small ? 10 : 16, B = small ? 34 : 44, n = months.length, iw = W - L - R, ih = H - Tp - B;
   var nmx = niceMax(o.ymax, small ? 4 : 8), mx = nmx.max, base = o.base || 0, li = lastDone(months), curK = mkey(iso(T)), g = "", hit = "", v, j;
   function X(j){return L + j / n * iw} function Y(v){return Tp + ih - Math.min(v, mx) / mx * ih}
   function qty(v){return o.isPct ? v / 100 * base : v} function pc(v){return o.isPct ? v : (base ? v / base * 100 : null)}
@@ -510,13 +551,14 @@ function lineSvg(months, cp, ca, cx, hasPlan, o){
     var lab = MON[+k.slice(5, 7) - 1], yy = k.slice(2, 4), cxm = X(j + 0.5);
     if (small) g += '<text transform="rotate(-90 ' + (cxm + 3) + ' ' + (Tp + ih + 4) + ')" x="' + (cxm + 3) + '" y="' + (Tp + ih + 4) + '" text-anchor="end" style="fill:var(--mute);font-size:8px">' + lab + ' ' + yy + '</text>';
     var tip = [mlabel(k)];
-    if (hasPlan){var pc_ = pc(cp[j]); tip.push("Planned to date: " + q4(qty(cp[j])) + " " + (o.unit || "") + (pc_ != null ? " (" + pctTxt(pc_) + ")" : "")); var dpm = cp[j] - (j ? cp[j - 1] : 0); tip.push("Planned in month: " + q4(qty(dpm)) + " " + (o.unit || ""))}
-    if (j <= cx.ci){var ac = pc(ca[j]); tip.push("Actual to date: " + q4(qty(ca[j])) + " " + (o.unit || "") + (ac != null ? " (" + pctTxt(ac) + ")" : "") + (k === curK ? " (month in progress)" : "")); var dam = ca[j] - (j ? ca[j - 1] : 0); tip.push("Actual in month: " + q4(qty(dam)) + " " + (o.unit || ""))}
+    if (hasPlan){var pc_ = pc(cp[j]); tip.push("Planned to date: " + q4(qty(cp[j])) + " " + (o.unit || "") + (pc_ != null ? " (" + pctTxt(pc_) + ")" : "")); var dpm = cp[j] - (j ? cp[j - 1] : p0); tip.push("Planned in month: " + q4(qty(dpm)) + " " + (o.unit || ""))}
+    if (cr){var rc_ = pc(cr[j]); tip.push("Revised plan to date: " + q4(qty(cr[j])) + " " + (o.unit || "") + (rc_ != null ? " (" + pctTxt(rc_) + ")" : ""))}
+    if (j <= cx.ci){var ac = pc(ca[j]); tip.push("Actual to date: " + q4(qty(ca[j])) + " " + (o.unit || "") + (ac != null ? " (" + pctTxt(ac) + ")" : "") + (k === curK ? " (month in progress)" : "")); var dam = ca[j] - (j ? ca[j - 1] : a0); tip.push("Actual in month: " + q4(qty(dam)) + " " + (o.unit || ""))}
     else tip.push("Actual: not yet");
     hit += '<rect class="hit" x="' + X(j) + '" y="' + Tp + '" width="' + (iw / n) + '" height="' + ih + '" data-tip="' + esc(tip.join("|")) + '"/>';
   });
   if (!small) g += xAxis(months, function(j){return X(j + 0.5)}, iw, H, Tp + ih);
-  function pts(a, upto){var q = [X(0) + "," + Y(0)]; for (var j = 0; j <= upto && j < a.length; j++) q.push(X(j + 1) + "," + Y(a[j])); return q.join(" ")}
+  function pts(a, upto, st){var q = [X(0) + "," + Y(st || 0)]; for (var j = 0; j <= upto && j < a.length; j++) q.push(X(j + 1) + "," + Y(a[j])); return q.join(" ")}
   var tx = X(Math.max(0, cx.ci) + cx.frac), mk = "";
   if (o.ytitle) g += '<text transform="rotate(-90 ' + (small ? 9 : 12) + ' ' + (Tp + ih / 2) + ')" x="' + (small ? 9 : 12) + '" y="' + (Tp + ih / 2) + '" text-anchor="middle" style="fill:var(--ink);font-size:' + (small ? 9 : 11) + 'px;font-weight:bold">' + esc(o.ytitle) + '</text>';
   if (o.ref && o.ref > 0 && o.ref <= mx) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(o.ref) + '" y2="' + Y(o.ref) + '" style="stroke:var(--red);stroke-dasharray:1 4;stroke-width:1.5"/><text x="' + (W - R - 2) + '" y="' + (Y(o.ref) - 3) + '" text-anchor="end" style="fill:var(--red);font-size:' + (small ? 8 : 10) + 'px">BoQ quantity ' + q4(o.ref) + '</text>';
@@ -528,26 +570,28 @@ function lineSvg(months, cp, ca, cx, hasPlan, o){
     if (!small){
       var pa = pc(ca[li]), pp = pc(cp[li]), planUp = hasPlan && cp[li] >= ca[li];
       mk += lab(0, Math.min(Y(ca[li]) + (planUp ? 15 : -8), Tp + ih - 6), "var(--green)", "Actual " + q4(qty(ca[li])) + " " + (o.unit || "") + (pa != null ? " (" + pctTxt(pa) + ")" : ""));
-      if (hasPlan) mk += lab(0, Math.min(Y(cp[li]) + (planUp ? -8 : 15), Tp + ih - 6), "var(--steel)", "Plan " + q4(qty(cp[li])) + " " + (o.unit || "") + (pp != null ? " (" + pctTxt(pp) + ")" : ""));
+      if (hasPlan) mk += lab(0, Math.min(Y(cp[li]) + (planUp ? -8 : 15), Tp + ih - 6), "var(--steel)", (plannedRev.length ? "Initial plan " : "Plan ") + q4(qty(cp[li])) + " " + (o.unit || "") + (pp != null ? " (" + pctTxt(pp) + ")" : ""));
     }
   }
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" style="width:100%;height:auto;display:block" aria-label="' + esc(o.label || "Cumulative progress") + '">' + g +
-    (hasPlan ? '<polyline fill="none" points="' + pts(cp, cp.length - 1) + '" style="stroke:var(--steel);stroke-width:2;stroke-dasharray:5 3"/>' : '') +
-    '<polyline fill="none" points="' + pts(ca, cx.ci) + '" style="stroke:var(--green);stroke-width:2.5"/>' +
-    (cx.ci >= 0 ? '<line x1="' + tx + '" x2="' + tx + '" y1="' + Tp + '" y2="' + (Tp + ih) + '" style="stroke:var(--ink);stroke-dasharray:2 3"/>' : '') + mk + hit + '</svg>';
+    (hasPlan ? '<polyline fill="none" points="' + pts(cp, cp.length - 1, p0) + '" style="stroke:var(--steel);stroke-width:2;stroke-dasharray:5 3"/>' : '') +
+    (cr ? '<polyline fill="none" points="' + pts(cr, cr.length - 1, r0) + '" style="stroke:var(--rev);stroke-width:2.2;stroke-dasharray:9 3 2 3"/>' : '') +
+    '<polyline fill="none" points="' + pts(ca, cx.ci, a0) + '" style="stroke:var(--green);stroke-width:2.5"/>' +
+    (cx.ci >= 0 && months.indexOf(curK) >= 0 ? '<line x1="' + tx + '" x2="' + tx + '" y1="' + Tp + '" y2="' + (Tp + ih) + '" style="stroke:var(--ink);stroke-dasharray:2 3"/>' : '') + mk + hit + '</svg>';
 }
-function barSvg(months, pm, am, unit){
+function barSvg(months, pm, am, unit, rm){
   var W = 640, H = 270, L = 54, R = 10, Tp = 12, B = 44, n = months.length, iw = W - L - R, ih = H - Tp - B, mx0 = 0, cx = curIdx(months), curK = mkey(iso(T));
-  months.forEach(function(k){mx0 = Math.max(mx0, pm[k] || 0, am[k] || 0)}); if (!mx0) mx0 = 1;
+  months.forEach(function(k){mx0 = Math.max(mx0, pm[k] || 0, am[k] || 0, rm ? rm[k] || 0 : 0)}); if (!mx0) mx0 = 1;
   var nmx = niceMax(mx0, 8), mx = nmx.max;
   function Y(v){return Tp + ih - v / mx * ih} var bw = iw / n, g = "", hit = "", v;
   for (v = 0; v <= mx + nmx.step / 1000; v += nmx.step) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" style="stroke:var(--line)"/><text x="' + (L - 4) + '" y="' + (Y(v) + 4) + '" text-anchor="end" style="fill:var(--mute);font-size:11px">' + num(+v.toPrecision(6)) + '</text>';
   months.forEach(function(k, j){
-    var x0 = L + j * bw, p = pm[k] || 0, a = am[k] || 0, w = Math.max(2, bw * 0.34);
-    if (p) g += '<rect x="' + (x0 + bw / 2 - w - 1) + '" y="' + Y(p) + '" width="' + w + '" height="' + (Tp + ih - Y(p)) + '" style="fill:var(--steel)"/>';
-    if (a) g += '<rect x="' + (x0 + bw / 2 + 1) + '" y="' + Y(a) + '" width="' + w + '" height="' + (Tp + ih - Y(a)) + '" style="fill:var(--green)"/>';
+    var x0 = L + j * bw, p = pm[k] || 0, a = am[k] || 0, rv = rm ? rm[k] || 0 : 0, w = Math.max(2, bw * (rm ? 0.26 : 0.34)), xp = rm ? x0 + bw / 2 - w * 1.5 - 1 : x0 + bw / 2 - w - 1, xa = rm ? x0 + bw / 2 + w / 2 + 1 : x0 + bw / 2 + 1;
+    if (p) g += '<rect x="' + xp + '" y="' + Y(p) + '" width="' + w + '" height="' + (Tp + ih - Y(p)) + '" style="fill:var(--steel)"/>';
+    if (rv) g += '<rect x="' + (x0 + bw / 2 - w / 2) + '" y="' + Y(rv) + '" width="' + w + '" height="' + (Tp + ih - Y(rv)) + '" style="fill:var(--rev)"/>';
+    if (a) g += '<rect x="' + xa + '" y="' + Y(a) + '" width="' + w + '" height="' + (Tp + ih - Y(a)) + '" style="fill:var(--green)"/>';
 
-    hit += '<rect class="hit" x="' + x0 + '" y="' + Tp + '" width="' + bw + '" height="' + ih + '" data-tip="' + esc([mlabel(k), "Planned: " + q4(p) + " " + (unit || ""), j <= cx.ci ? "Actual: " + q4(a) + " " + (unit || "") + (k === curK ? " (month in progress)" : "") : "Actual: not yet"].join("|")) + '"/>';
+    hit += '<rect class="hit" x="' + x0 + '" y="' + Tp + '" width="' + bw + '" height="' + ih + '" data-tip="' + esc([mlabel(k), "Planned: " + q4(p) + " " + (unit || "")].concat(rm ? ["Revised plan: " + q4(rv) + " " + (unit || "")] : []).concat([j <= cx.ci ? "Actual: " + q4(a) + " " + (unit || "") + (k === curK ? " (month in progress)" : "") : "Actual: not yet"]).join("|")) + '"/>';
   });
   g += xAxis(months, function(j){return L + j * bw + bw / 2}, iw, H, Tp + ih);
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" style="width:100%;height:auto;display:block" aria-label="Monthly planned and actual quantity in ' + esc(unit || "units") + '">' + g + hit + '</svg>';
@@ -568,24 +612,26 @@ function stepsMatrix(){
       var x = lineHit(l.road, cur.item_no, st.length ? nm_ : null, st.length ? null : i + 1, l);
       if (x && x.status === "approved") ok++;
       return '<td>' + (x ? '<span class="tag ' + (x.status === "approved" && !x.provisional ? "t-approved" : x.status === "approved" ? "t-behind" : "t-open") + '">' + rno(x) + (x.provisional ? " (tests pending)" : x.status === "approved" ? "" : " (in approval)") + '</span>' : '<span class="mute">-</span>') + '</td>'}).join("");
-    return '<tr><td>' + esc(l.road.replace(/^Road (\d).*/, "Road $1")) + '</td><td>' + esc(l.from) + (l.to ? " to " + esc(l.to) : "") + '</td><td><b>' + ok + ' of ' + n + '</b></td>' + cells + '</tr>'}).join("");
+    return '<tr><td>' + esc(l.road) + '</td><td>' + esc(l.from) + (l.to ? " to " + esc(l.to) : "") + '</td><td><b>' + ok + ' of ' + n + '</b></td>' + cells + '</tr>'}).join("");
   return '<section><h2>Steps and layers by chainage</h2><p class="mute">Shows how far each chainage has got. A cell holds the RFI number where that step or layer was submitted. The quantity counts once the last one is approved.</p>' +
     '<label>Bill item<select data-it="item">' + sl.map(function(b){return '<option value="' + b.id + '"' + (b.id === cur.id ? " selected" : "") + '>' + esc(b.item_no) + ' (' + esc(b.road === BOTH ? "Both roads" : b.road.replace(/^Road (\d).*/, "Road $1")) + ') ' + esc(b.description.slice(0, 50)) + '</option>'}).join("") + '</select></label>' +
     '<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Road</th><th>Chainage</th><th>Progress</th>' + names.map(function(x){return '<th>' + esc(x) + '</th>'}).join("") + '</tr></thead><tbody>' + (body || '<tr><td colspan="' + (3 + n) + '" class="mute">No RFIs for this item yet.</td></tr>') + '</tbody></table></div></section>';
 }
 function seriesProg(items, D, months){
   var rows = [], anyW = false;
-  items.forEach(function(b){var o = D.d[b.id], c = itCum(o, months), base = b.qty > 0 ? b.qty : o.pt; if (!base) return; var w = rates[b.id] > 0 ? base * rates[b.id] : 0; if (w > 0) anyW = true; rows.push({w:w, cp:c.cp.map(function(v){return v / base * 100}), ca:c.ca.map(function(v){return v / base * 100}), o:o})});
+  items.forEach(function(b){var o = D.d[b.id], c = itCum(o, months), base = b.qty > 0 ? b.qty : o.pt; if (!base) return; var w = rates[b.id] > 0 ? base * rates[b.id] : 0; if (w > 0) anyW = true;
+    var f = function(v){return v / base * 100}; rows.push({w:w, cp:c.cp.map(f), ca:c.ca.map(f), cr:c.cr ? c.cr.map(f) : null, p0:f(c.p0), a0:f(c.a0), r0:f(c.r0), o:o})});
   var use = anyW ? rows.filter(function(r){return r.w > 0}) : rows, tw = 0; use.forEach(function(r){tw += anyW ? r.w : 1});
   if (!use.length || !tw) return null;
-  function comb(k){return months.map(function(_, j){var t = 0; use.forEach(function(r){t += (anyW ? r.w : 1) * r[k][j]}); return Math.min(t / tw, 100)})}
-  return {cp:comb("cp"), ca:comb("ca"), n:rows.length, used:use.length, weighted:anyW, plan:use.some(function(r){return r.o.pt > 0})};
+  function comb(k){return months.map(function(_, j){var t = 0; use.forEach(function(r){t += (anyW ? r.w : 1) * (r[k] ? r[k][j] : r.ca[j])}); return Math.min(t / tw, 100)})}
+  function comb0(k){var t = 0; use.forEach(function(r){t += (anyW ? r.w : 1) * r[k]}); return Math.min(t / tw, 100)}
+  return {cp:comb("cp"), ca:comb("ca"), cr:plannedRev.length ? comb("cr") : null, p0:comb0("p0"), a0:comb0("a0"), r0:comb0("r0"), n:rows.length, used:use.length, weighted:anyW, plan:use.some(function(r){return r.o.pt > 0})};
 }
 function seriesBlock(k, items, D, months, cx, withButtons){
   var sp = seriesProg(items, D, months); if (!sp) return "";
   var li = lastDone(months), a_ = li >= 0 ? sp.ca[li] : 0, p_ = li >= 0 ? sp.cp[li] : 0;
   return '<div data-chart="' + esc(k) + ' - cumulative progress" style="border:1px solid var(--line);border-radius:4px;padding:10px"><b>' + esc(k) + '</b> <span class="mute">' + items.length + ' items</span>' +
-    lineSvg(months, sp.cp, sp.ca, cx, sp.plan, {w:420, h:230, ymax:100, base:null, unit:"%", ref:null, ytitle:"Progress of the series (%)", fmt:function(v){return Math.round(v) + "%"}, label:"Cumulative progress of " + k}) +
+    lineSvg(months, sp.cp, sp.ca, cx, sp.plan, {cr:sp.cr, p0:sp.p0, a0:sp.a0, r0:sp.r0, w:420, h:230, ymax:100, base:null, unit:"%", ref:null, ytitle:"Progress of the series (%)", fmt:function(v){return Math.round(v) + "%"}, label:"Cumulative progress of " + k}) + '<p class="mute" style="font-size:12px;margin:4px 0 0">' + legendHtml() + '</p>' +
     '<div style="font-size:13px">' + (li >= 0 ? 'End of ' + mlabel(months[li]) + ': ' : '') + 'Actual <b>' + a_.toFixed(1) + '%</b>' + (sp.plan ? ' &nbsp; Planned <b>' + p_.toFixed(1) + '%</b> &nbsp; ' + (a_ - p_ >= 0 ? '<span style="color:var(--green)">' + (a_ - p_).toFixed(1) + ' points ahead</span>' : '<span style="color:var(--red)">' + (p_ - a_).toFixed(1) + ' points behind</span>') : '') + '</div>' +
     '<p class="mute" style="font-size:12px;margin:4px 0 0">' + (sp.weighted ? 'Each item counts in proportion to its value (BoQ quantity x rate)' + (sp.used < sp.n ? '; ' + (sp.n - sp.used) + ' items without a rate are left out' : '') + '.' : 'No rates are loaded for these items, so every item counts equally.') + '</p>' + '<p style="margin:6px 0 0" class="nochart"><button class="ghost" data-chartprint="one">Print or save as PDF</button> <button class="ghost" data-chartpng="1">Save as image</button></p>' +
     (withButtons ? '<p style="margin:8px 0 0"><button class="ghost" data-itser="' + esc(k) + '">Charts for every item in this series</button></p><label>Chart for one item<select data-itpick="' + esc(k) + '"><option value="">Choose an item</option>' + items.map(function(b){return '<option value="' + b.id + '">' + esc(b.item_no) + ' ' + esc(b.description.slice(0, 40)) + '</option>'}).join("") + '</select></label>' : '') + '</div>';
@@ -602,27 +648,28 @@ function itemsView(){
     '<p style="margin:12px 0 0">' + [["series", "Progress by series"], ["cum", "Cumulative, every item"], ["month", "One month, every item"], ["item", "One item in detail"], ["steps", "Steps and layers by chainage"]].map(function(m){return '<button class="' + (itMode === m[0] ? "" : "ghost") + '" data-itmode="' + m[0] + '">' + m[1] + '</button> '}).join("") + '</p>' +
     (itMode !== "steps" ? '<p style="margin:10px 0 0"><button class="ghost" data-chartprint="all">Print all charts (PDF)</button></p>' : '') +
     (hidden ? '<p class="mute">' + hidden + ' items have neither a plan nor approved work yet, so they are not shown.</p>' : '') + '</section>';
+  if (itMode !== "steps") h += rangeBar();
   if (itMode === "steps") return h + stepsMatrix();
   if (itMode === "series"){
     var ks = sel ? [sel] : ser;
     return h + '<section><h2>Progress of each series</h2><p class="mute">A series is a group of bill items, for example Drainage. Each chart is the series\' cumulative progress as a percentage of its BoQ quantities, planned compared to actual. Use the buttons under a chart to see the charts of the items in that series.</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:12px">' + ks.map(function(k){return seriesBlock(k, all.filter(function(b){return seriesOf(b) === k}), D, months, cx, true)}).join("") + '</div></section>';
   }
   if (!list.length) return h + '<section><p class="mute">Nothing to show yet. Load the planned monthly quantities (BoQ tab) and approve RFIs with quantities.</p></section>';
-  var legend = '<p class="mute" style="margin:6px 0 0"><span style="color:var(--green)">&#9632;</span> Actual &nbsp; <span style="color:var(--steel)">&#9632;</span> Planned</p>';
+  var legend = '<p class="mute" style="margin:6px 0 0">' + legendHtml() + '</p>';
   if (itMode === "cum"){
     var rows = list.map(function(b){
       var o = D.d[b.id], c = itCum(o, months), base = b.qty > 0 ? b.qty : o.pt, li = lastDone(months);
       if (!base) return null;
       var cpp = c.cp.map(function(v){return v / base * 100}), cap = c.ca.map(function(v){return v / base * 100}), ap = li >= 0 ? cap[li] : 0, pp = li >= 0 ? cpp[li] : 0;
-      return {b:b, o:o, cpp:cpp, cap:cap, cq:c.cp, aq:c.ca, ap:ap, pp:pp, gap:ap - pp, plan:o.pt > 0, base:base, li:li};
+      return {b:b, o:o, c:c, cpp:cpp, cap:cap, cq:c.cp, aq:c.ca, ap:ap, pp:pp, gap:ap - pp, plan:o.pt > 0, base:base, li:li};
     }).filter(Boolean).sort(function(a, c){return (a.plan ? 0 : 1) - (c.plan ? 0 : 1) || a.gap - c.gap});
     var shown = rows.slice(0, itLimit);
     if (sel) h += '<section><h2>Series progress</h2>' + seriesBlock(sel, list, D, months, cx, false) + '</section>';
     h += '<section><h2>Cumulative progress of each bill item</h2><p class="mute">Each chart is in the item\'s own unit and quantity, with the BoQ quantity as the red dotted line. Items are sorted with the furthest behind plan first. The dotted line is today. The dots and the figures under each chart are for the last completed month (' + (lastDone(months) >= 0 ? mlabel(months[lastDone(months)]) : "none yet") + '). Hover over or tap a month for its figures, or click an item name to open it in detail.</p>' + legend +
       '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px;margin-top:10px">' + shown.map(function(r){
-        var ymax = Math.max(r.base, Math.max.apply(null, r.aq.concat(r.cq)));
-        return '<div data-chart="' + esc(r.b.item_no) + ' ' + esc(r.b.description.slice(0, 60)) + ' - cumulative quantity (' + esc(r.b.unit) + ')" style="border:1px solid var(--line);border-radius:4px;padding:8px"><a href="#" data-itopen="' + r.b.id + '"><b>' + esc(r.b.item_no) + '</b></a> <span class="mute">' + esc(r.b.road === BOTH ? "Both roads" : r.b.road.replace(/^Road (\d).*/, "Road $1")) + '</span><div class="mute" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + esc(r.b.description) + '">' + esc(r.b.description) + '</div>' +
-          lineSvg(months, r.cq, r.aq, cx, r.plan, {w:300, h:200, ymax:ymax, small:true, base:r.base, unit:r.b.unit, ref:r.base, ytitle:"Quantity (" + r.b.unit + ")", fmt:function(v){return num(+Number(v).toPrecision(4))}, label:"Cumulative quantity for item " + r.b.item_no + " in " + r.b.unit}) +
+        var ymax = Math.max(r.base, Math.max.apply(null, r.aq.concat(r.cq, r.c.cr || [])));
+        return '<div data-chart="' + esc(r.b.item_no) + ' ' + esc(r.b.description.slice(0, 60)) + ' - cumulative quantity (' + esc(r.b.unit) + ')" style="border:1px solid var(--line);border-radius:4px;padding:8px"><a href="#" data-itopen="' + r.b.id + '"><b>' + esc(r.b.item_no) + '</b></a> <span class="mute">' + esc(r.b.road === BOTH ? "Both roads" : r.b.road) + '</span><div class="mute" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + esc(r.b.description) + '">' + esc(r.b.description) + '</div>' +
+          lineSvg(months, r.cq, r.aq, cx, r.plan, {cr:r.c.cr, p0:r.c.p0, a0:r.c.a0, r0:r.c.r0, w:300, h:200, ymax:ymax, small:true, base:r.base, unit:r.b.unit, ref:r.base, ytitle:"Quantity (" + r.b.unit + ")", fmt:function(v){return num(+Number(v).toPrecision(4))}, label:"Cumulative quantity for item " + r.b.item_no + " in " + r.b.unit}) +
           '<div style="font-size:13px">' + (r.li >= 0 ? 'End of ' + MON[+months[r.li].slice(5, 7) - 1] + ': ' : '') + 'Actual <b>' + q4(r.li >= 0 ? r.aq[r.li] : 0) + ' ' + esc(r.b.unit) + '</b> (' + r.ap.toFixed(0) + '%)' + (r.plan ? ' &nbsp; Plan <b>' + q4(r.li >= 0 ? r.cq[r.li] : 0) + ' ' + esc(r.b.unit) + '</b> (' + r.pp.toFixed(0) + '%) &nbsp; <span style="color:' + (r.gap < -5 ? "var(--red)" : "var(--green)") + '">' + (r.gap >= 0 ? "+" : "") + r.gap.toFixed(0) + ' pts</span>' : ' &nbsp; <span class="mute">no plan</span>') + '</div>' + '<p style="margin:6px 0 0" class="nochart"><button class="ghost" data-chartprint="one">Print or save as PDF</button> <button class="ghost" data-chartpng="1">Save as image</button></p>' + '</div>'}).join("") + '</div>' +
       '<p class="mute">Showing ' + shown.length + ' of ' + rows.length + ' items.</p>' + (rows.length > shown.length ? '<p><button class="ghost" data-itmore="1">Show 24 more</button></p>' : '') + '</section>';
   } else if (itMode === "month"){
@@ -633,18 +680,18 @@ function itemsView(){
       '<p class="mute">Bars show the month\'s quantity as a % of each item\'s BoQ quantity, so items with different units can sit on one chart. The figures beside each bar are the real quantities.</p>' +
       (rows2.length ? '<div style="margin-top:8px">' + rows2.map(function(r){
         var pw = r.base ? r.p / r.base * 100 / mxp * 100 : 0, aw = r.base ? r.a / r.base * 100 / mxp * 100 : 0;
-        return '<div style="display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line)"><div><b>' + esc(r.b.item_no) + '</b><br><span class="mute" style="font-size:12px">' + esc(r.b.road === BOTH ? "Both roads" : r.b.road.replace(/^Road (\d).*/, "Road $1")) + '</span></div><div>' +
+        return '<div style="display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line)"><div><b>' + esc(r.b.item_no) + '</b><br><span class="mute" style="font-size:12px">' + esc(r.b.road === BOTH ? "Both roads" : r.b.road) + '</span></div><div>' +
           '<div style="display:flex;align-items:center;gap:8px"><div style="height:10px;width:' + pw + '%;min-width:' + (r.p ? 2 : 0) + 'px;background:var(--steel)"></div><span style="font-size:13px">' + (r.p ? num(r.p) + ' ' + esc(r.b.unit) : '0') + '</span></div>' +
           '<div style="display:flex;align-items:center;gap:8px;margin-top:3px"><div style="height:10px;width:' + aw + '%;min-width:' + (r.a ? 2 : 0) + 'px;background:var(--green)"></div><span style="font-size:13px">' + (r.a ? num(r.a) + ' ' + esc(r.b.unit) : '0') + '</span></div></div></div>'}).join("") + '</div>' : '<p class="mute">No planned or approved quantities in this month for the items in view.</p>') + '</section>';
   } else {
     var cur = list.filter(function(b){return b.id === itItem})[0] || list[0], o = D.d[cur.id], c = itCum(o, months), base = cur.qty > 0 ? cur.qty : o.pt;
-    var ymax = Math.max(base, c.cp[c.cp.length - 1], c.ca[c.ca.length - 1], 1);
+    var ymax = Math.max(base, c.cp[c.cp.length - 1], c.ca[c.ca.length - 1], c.cr ? c.cr[c.cr.length - 1] : 0, 1);
     h += '<section><h2>One item in detail</h2><label>Bill item<select data-it="item">' + list.map(function(b){return '<option value="' + b.id + '"' + (b.id === cur.id ? " selected" : "") + '>' + esc(b.item_no) + ' (' + esc(b.road === BOTH ? "Both roads" : b.road.replace(/^Road (\d).*/, "Road $1")) + ') ' + esc(b.description.slice(0, 50)) + '</option>'}).join("") + '</select></label>' +
       '<p><b>' + esc(cur.description) + '</b><br><span class="mute">BoQ quantity ' + (cur.qty ? num(cur.qty) : "none") + ' ' + esc(cur.unit) + '. Planned in total ' + num(o.pt) + '. Approved to date ' + num(o.at) + '.</span></p>' + legend +
       (function(){var li = lastDone(months); if (li < 0) return ""; var a_ = c.ca[li], p_ = c.cp[li]; return '<p style="margin:8px 0"><b>End of ' + mlabel(months[li]) + ':</b> actual ' + q4(a_) + ' ' + esc(cur.unit) + (base ? ' (' + pctTxt(a_ / base * 100) + ')' : '') + (o.pt > 0 ? ', planned ' + q4(p_) + ' ' + esc(cur.unit) + (base ? ' (' + pctTxt(p_ / base * 100) + ')' : '') + ', ' + (a_ >= p_ ? 'ahead by ' : 'behind by ') + q4(Math.abs(a_ - p_)) + ' ' + esc(cur.unit) : '') + '.</p>'})() +
       '<p class="mute" style="margin:0">Hover over or tap any month on the charts for its figures.</p>' +
-      '<div data-chart="' + esc(cur.item_no) + ' ' + esc(cur.description.slice(0, 60)) + ' - cumulative quantity (' + esc(cur.unit) + ')"><h2 style="font-size:18px;margin-top:12px">Cumulative quantity (' + esc(cur.unit) + ')</h2>' + lineSvg(months, c.cp, c.ca, cx, o.pt > 0, {w:700, h:300, base:base, unit:cur.unit, ref:base, ytitle:"Quantity (" + cur.unit + ")", ymax:ymax, fmt:function(v){return num(+v.toPrecision(3))}, label:"Cumulative quantity for item " + cur.item_no}) + '<p style="margin:6px 0 0" class="nochart"><button class="ghost" data-chartprint="one">Print or save as PDF</button> <button class="ghost" data-chartpng="1">Save as image</button></p>' + '</div>' +
-      '<div data-chart="' + esc(cur.item_no) + ' ' + esc(cur.description.slice(0, 60)) + ' - quantity in each month (' + esc(cur.unit) + ')"><h2 style="font-size:18px;margin-top:12px">Quantity in each month (' + esc(cur.unit) + ')</h2>' + barSvg(months, o.pm, o.am, cur.unit) + '<p style="margin:6px 0 0" class="nochart"><button class="ghost" data-chartprint="one">Print or save as PDF</button> <button class="ghost" data-chartpng="1">Save as image</button></p>' + '</div>' +
+      '<div data-chart="' + esc(cur.item_no) + ' ' + esc(cur.description.slice(0, 60)) + ' - cumulative quantity (' + esc(cur.unit) + ')"><h2 style="font-size:18px;margin-top:12px">Cumulative quantity (' + esc(cur.unit) + ')</h2>' + lineSvg(months, c.cp, c.ca, cx, o.pt > 0, {cr:c.cr, p0:c.p0, a0:c.a0, r0:c.r0, w:700, h:300, base:base, unit:cur.unit, ref:base, ytitle:"Quantity (" + cur.unit + ")", ymax:ymax, fmt:function(v){return num(+v.toPrecision(3))}, label:"Cumulative quantity for item " + cur.item_no}) + '<p style="margin:6px 0 0" class="nochart"><button class="ghost" data-chartprint="one">Print or save as PDF</button> <button class="ghost" data-chartpng="1">Save as image</button></p>' + '</div>' +
+      '<div data-chart="' + esc(cur.item_no) + ' ' + esc(cur.description.slice(0, 60)) + ' - quantity in each month (' + esc(cur.unit) + ')"><h2 style="font-size:18px;margin-top:12px">Quantity in each month (' + esc(cur.unit) + ')</h2>' + barSvg(months, o.pm, o.am, cur.unit, plannedRev.length ? o.rm : null) + '<p style="margin:6px 0 0" class="nochart"><button class="ghost" data-chartprint="one">Print or save as PDF</button> <button class="ghost" data-chartpng="1">Save as image</button></p>' + '</div>' +
       '<details style="margin-top:8px"><summary>Month by month table</summary><div class="scroll"><table style="min-width:480px"><thead><tr><th>Month</th><th>Planned</th><th>Actual</th><th>Planned cumulative</th><th>Actual cumulative</th></tr></thead><tbody>' +
       months.map(function(k, j){var fu = cx.ci >= 0 && j > cx.ci; return '<tr><td>' + MON[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4) + '</td><td>' + num(o.pm[k] || 0) + '</td><td>' + (fu ? '-' : num(o.am[k] || 0)) + '</td><td>' + num(c.cp[j]) + '</td><td>' + (fu ? '-' : num(c.ca[j])) + '</td></tr>'}).join("") + '</tbody></table></div></details></section>';
   }
@@ -674,7 +721,7 @@ function readLogo(file){
 }
 function dash(){
   var h = projCard() + (newLetters().length ? '<section style="border-left:4px solid var(--yellow)"><b>' + newLetters().length + ' new letter' + (newLetters().length === 1 ? "" : "s") + ' for ' + esc(me.party) + '.</b> <button class="ghost" data-tab="comm">Open Communications</button></section>' : '') + timeCard();
-  if (isFinance()) h += progCard("Physical progress", true, "of the physical works: each item weighted by its share of contract value times its % complete (capped at 100% per item, general items and dayworks excluded)") +
+  if (isFinance()) h += rangeBar() + progCard("Physical progress", true, "of the physical works: each item weighted by its share of contract value times its % complete (capped at 100% per item, general items and dayworks excluded)") +
     progCard("Financial progress", false, "of the contract value earned: approved quantity times rate divided by the contract value (overruns and the switched-on general items and dayworks included)") + '<section><h2 style="font-size:18px">Include in financial progress</h2>' + switches() + '</section>' + valueCard();
   else h += '<section><p class="mute">Physical and financial progress are shown to finance roles (admin, editor, resident engineer).</p></section>';
   return h + dashBase();
@@ -843,6 +890,7 @@ function rfiStatusText(r){return r.provisional && r.status !== "returned" ? (r.s
 function rfiFiltered(){
   var toks = rfiQ.toLowerCase().split(/\s+/).filter(Boolean);
   return rfis.filter(function(r){
+    if ((rfiM0 || rfiM1) && !inMR(mkey(r.date_submitted || ""), rfiM0, rfiM1)) return false;
     if (rfiFilter === "review" && !(r.status === "pending" && !r.awaiting)) return false;
     if (rfiFilter === "docs" && !(r.status === "pending" && r.awaiting)) return false;
     if (rfiFilter === "approved" && r.status !== "approved") return false;
@@ -903,7 +951,7 @@ function rfiView(){
       '<td>' + rfiItems(r).map(function(it){return '<b>' + itemText(it) + '</b>' + (it.qty != null && it.qty !== "" ? ' <span class="rfi-meta">' + (r.provisional ? "tests pending, " : "") + num(it.qty) + ' ' + esc(it.unit) + '</span>' : '')}).join("<br>") + (rfiItems(r).length ? '<br>' : '') + esc(r.work_description) + (r.remarks ? '<br><span class="rfi-meta">Remarks: ' + esc(r.remarks) + '</span>' : '') + '</td><td>' + hist + fhtml + act + '</td></tr>';
   }).join("");
   return aeView() + (canRaise() ? rfiForm() : '') + '<section><h2>RFI register</h2><p class="mute">Approval order: ' + LEVEL_NAME.join(" then ") + '. The Inspector records the state of the works and approves once they are completed. The Surveyor confirms the measurement sheet, the Laboratory Technician the test results, the Materials Engineer the materials side, the Measurements / Deputy Resident Engineer the measurements and quantities, and the Resident Engineer gives the final approval. Every reviewer still approves every RFI. For items that need no measurement sheet or test results, the RFI simply does not wait for those attachments. A rejection returns the RFI, which is then resubmitted as a new lettered RFI. The Laboratory Technician can give provisional approval while tests are still being made; the RFI moves on, is marked "tests pending", and its quantity only counts once the Laboratory Technician confirms it with the test results.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;margin:10px 0"><label>Search<input type="search" data-rfiq="1" placeholder="RFI number, bill item, chainage, description, name..." value="' + esc(rfiQ) + '"></label>' +
-    '<label>Show<select data-rfifilter="1">' + [["", "All RFIs"], ["mine", "Waiting for me"], ["review", "With a reviewer"], ["docs", "Waiting for documents"], ["prov", "Approved, tests pending"], ["approved", "Approved"], ["returned", "Returned"]].map(function(o){return '<option value="' + o[0] + '"' + (rfiFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
+    (function(){var q = {}; rfis.forEach(function(r){if (r.date_submitted) q[mkey(r.date_submitted)] = 1}); var ks = Object.keys(q).sort(), o = function(sel){return '<option value="">Any</option>' + ks.map(function(k){return '<option value="' + k + '"' + (k === sel ? " selected" : "") + '>' + mlabel(k) + '</option>'}).join("")}; return '<label>Submitted from<select data-rfim="from">' + o(rfiM0) + '</select></label><label>Submitted to<select data-rfim="to">' + o(rfiM1) + '</select></label>'})() + '<label>Show<select data-rfifilter="1">' + [["", "All RFIs"], ["mine", "Waiting for me"], ["review", "With a reviewer"], ["docs", "Waiting for documents"], ["prov", "Approved, tests pending"], ["approved", "Approved"], ["returned", "Returned"]].map(function(o){return '<option value="' + o[0] + '"' + (rfiFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
     '<p style="margin:0 0 8px"><button class="ghost" data-printlist="1">Print shown RFIs (' + list.filter(function(r){return r.status !== "pending"}).length + ')</button> <span class="mute">Uses the search and filter above. Each RFI prints on its own page.</span></p><p class="mute" style="margin:0 0 6px">' + (list.length ? 'Showing ' + ((rfiPage - 1) * PAGE + 1) + ' to ' + Math.min(rfiPage * PAGE, list.length) + ' of ' + list.length + ' RFIs' + (list.length < rfis.length ? ' (filtered from ' + rfis.length + ')' : '') : '0 RFIs') + '</p>' +
     '<div class="scroll"><table><thead><tr><th>No.</th><th>Date</th><th>Location</th><th>Works</th><th>Approvals</th></tr></thead><tbody>' +
     (rows || '<tr><td colspan="5" class="mute">' + (rfis.length ? "No RFIs match your search." : "No RFIs yet.") + '</td></tr>') + '</tbody></table></div>' +
@@ -929,8 +977,8 @@ function pdate(s){
 }
 function mapRoadName(x){
   var l = String(x || "").toLowerCase().trim(); if (!l) return "";
-  if (/bweyo|^bbn$|^road\s*1\b/.test(l)) return ROADS[0];
-  if (/konko|^kn$|^road\s*2\b/.test(l)) return ROADS[1];
+  if (/bwe|^bbn$|^road\s*1\b/.test(l)) return ROADS[0];
+  if (/kik|konko|^kn$|^road\s*2\b/.test(l)) return ROADS[1];
   return ROADS.filter(function(r){return r.toLowerCase() === l})[0] || "";
 }
 function mapSide(x){
@@ -1135,7 +1183,7 @@ async function printRfis(list){
     var f = files[i]; if (!isPdf.test(f.file_name || f.path)) continue;
     try{var u = await sb.storage.from("rfi-files").createSignedUrl(f.path, 3600); if (u.data){var pgs = await pdfPages(u.data.signedUrl); if (pgs.length) got[f.path] = pgs}}catch(x){}
   }
-  var css = "body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#000;margin:0}.pg{page-break-after:always;padding:6px}.pg:last-child{page-break-after:auto}h1{font-size:18px;margin:0 0 10px}.st{float:right;font-size:13px;border:2px solid #000;padding:2px 8px}h2{font-size:13px;margin:14px 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #444;padding:4px 6px;text-align:left;vertical-align:top}th{background:#eee}.kv th{width:17%}.pj th,.pj td{font-size:11px;padding:2px 5px}.sg{height:42px}.m{color:#555}.ap img{max-width:100%;max-height:235mm;border:1px solid #888}@page{size:A4;margin:12mm}";
+  var css = "body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#000;margin:0}.pg{page-break-after:always;padding:6px}.pg:last-child{page-break-after:auto}h1{font-size:18px;margin:0 0 10px}.st{float:right;font-size:13px;border:2px solid #000;padding:2px 8px}h2{font-size:13px;margin:14px 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #444;padding:4px 6px;text-align:left;vertical-align:top}th{background:#eee}.kv th{width:17%}.pj th,.pj td{font-size:11px;padding:2px 5px}.sg{height:42px}.m{color:#555}.ap img{max-width:100%;max-height:235mm;border:1px solid #888}@page{size:A4;margin:0}body{padding:12mm}";
   var body = sheets.map(function(a){return a.map(function(x){return printSheet(x.r, got, x.note) + attachPages(x.r, got)}).join("")}).join("");
   w.document.open();
   w.document.write("<!doctype html><html><head><meta charset='utf-8'><title>RFI print</title><style>" + css + "</style></head><body>" + body + "<script>window.onload=function(){setTimeout(function(){window.print()},400)}<\/script></body></html>");
@@ -1408,8 +1456,8 @@ function drawView(){
 
 // ===== Reports and printouts =====
 var rpt = {};
-var PRINT_CSS = ":root{--green:#2e7d4f;--steel:#2f5d7c;--red:#c8412b;--ink:#000;--mute:#555;--line:#ccc;--surface:#fff}body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#000;margin:0}.pg{page-break-after:always;padding:6px}.pg:last-child{page-break-after:auto}h1{font-size:18px;margin:0 0 8px}h2{font-size:14px;margin:12px 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #444;padding:3px 5px;text-align:left;vertical-align:top}th{background:#eee}.sm{font-size:10.5px}.m{color:#555}.ap img{max-width:100%;max-height:230mm;border:1px solid #888}.hit{display:none}svg{max-width:100%;height:auto}.it{page-break-after:always}.it:last-child{page-break-after:auto}@page{size:A4;margin:12mm}";
-var CHART_HEX = {"--green":"#2e7d4f", "--steel":"#2f5d7c", "--red":"#c8412b", "--ink":"#1b2430", "--mute":"#555555", "--line":"#cccccc", "--surface":"#ffffff", "--bg":"#ffffff"};
+var PRINT_CSS = ":root{--rev:#c26a00;--green:#2e7d4f;--steel:#2f5d7c;--red:#c8412b;--ink:#000;--mute:#555;--line:#ccc;--surface:#fff}body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#000;margin:0}.pg{page-break-after:always;padding:6px}.pg:last-child{page-break-after:auto}h1{font-size:18px;margin:0 0 8px}h2{font-size:14px;margin:12px 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #444;padding:3px 5px;text-align:left;vertical-align:top}th{background:#eee}.sm{font-size:10.5px}.m{color:#555}.ap img{max-width:100%;max-height:230mm;border:1px solid #888}.hit{display:none}svg{max-width:100%;height:auto}.it{page-break-after:always}.it:last-child{page-break-after:auto}@page{size:A4;margin:0}body{padding:12mm}";
+var CHART_HEX = {"--rev":"#c26a00", "--green":"#2e7d4f", "--steel":"#2f5d7c", "--red":"#c8412b", "--ink":"#1b2430", "--mute":"#555555", "--line":"#cccccc", "--surface":"#ffffff", "--bg":"#ffffff"};
 function chartClone(el){
   var c = el.cloneNode(true);
   [].forEach.call(c.querySelectorAll("button,select,label,.nochart,.hit"), function(x){x.remove()});
@@ -1420,9 +1468,9 @@ function printCharts(which, from){
   var els = which === "one" ? [from.closest("[data-chart]")] : [].slice.call(app.querySelectorAll("[data-chart]"));
   els = els.filter(Boolean); if (!els.length){msg = "There are no charts on this page to print."; draw(); return}
   var one = which === "one" || els.length === 1 || itMode === "item";
-  var sub = [itRoad ? itRoad : "All roads", itSeries ? itSeries : "", tab === "items" ? ({series:"Progress by series", cum:"Cumulative progress of each item", month:"One month", item:"One item in detail"}[itMode] || "") : "Dashboard"].filter(Boolean).join(" | ");
+  var sub = [chFrom || chTo ? "Months: " + mrText(chFrom, chTo) : "", itRoad ? itRoad : "All roads", itSeries ? itSeries : "", tab === "items" ? ({series:"Progress by series", cum:"Cumulative progress of each item", month:"One month", item:"One item in detail"}[itMode] || "") : "Dashboard"].filter(Boolean).join(" | ");
   openPrint("Charts", false, async function(){
-    return '<div class="pg">' + projBlock() + '<h1>' + (which === "one" ? esc(els[0].getAttribute("data-chart")) : "Progress charts") + '</h1><p class="m">' + esc(sub) + '. Printed ' + fd(iso(T)) + '. Planned compared to actual; the figures are for the last completed month.</p>' +
+    return '<div class="pg">' + projBlock() + '<h1>' + (which === "one" ? esc(els[0].getAttribute("data-chart")) : "Progress charts") + '</h1><p class="m">' + esc(sub) + '. Planned compared to actual; the figures are for the last completed month.</p>' +
       '<div style="display:grid;grid-template-columns:' + (one ? "1fr" : "1fr 1fr") + ';gap:10px">' + els.map(function(e){var c = chartClone(e); if (c.firstElementChild && /^(B|A)$/.test(c.firstElementChild.tagName)) c.firstElementChild.remove(); return '<div style="border:1px solid #999;padding:6px;break-inside:avoid;page-break-inside:avoid"><b>' + esc(e.getAttribute("data-chart")) + '</b>' + c.innerHTML + '</div>'}).join("") + '</div></div>';
   });
 }
@@ -1450,7 +1498,7 @@ async function openPrint(title, landscape, build){
   var body = "";
   try{body = await build()}catch(x){w.document.open(); w.document.write("<p style='font-family:Arial'>Could not prepare this printout: " + esc(x.message || x) + "</p>"); w.document.close(); return}
   w.document.open();
-  w.document.write("<!doctype html><html><head><meta charset='utf-8'><title>" + esc(title) + "</title><style>" + PRINT_CSS + (landscape ? "@page{size:A4 landscape;margin:10mm}" : "") + "</style></head><body>" + body + "<script>window.onload=function(){setTimeout(function(){window.print()},400)}<\/script></body></html>");
+  w.document.write("<!doctype html><html><head><meta charset='utf-8'><title>" + esc(title) + "</title><style>" + PRINT_CSS + (landscape ? "@page{size:A4 landscape;margin:0}body{padding:10mm}" : "") + "</style></head><body>" + body + "<script>window.onload=function(){setTimeout(function(){window.print()},400)}<\/script></body></html>");
   w.document.close();
 }
 async function loadGot(files, bucket){
@@ -1473,17 +1521,17 @@ function filePagesHtml(f, head, got){
 function rfiMonthKey(r){return mkey(finalDate(r) || r.date_submitted || iso(T))}
 function billsOfRfi(r){return rfiItems(r).map(function(it){return esc(it.bill_item) + (it.stage ? " (" + esc(it.stage) + ")" : "") + (it.layer ? " (layer " + esc(it.layer) + ")" : "")}).join(", ")}
 function selFiles(kind){
-  var pre = kind === "measurement" ? "m" : "t", bi = rpt[pre + "Bill"] || "", mo = rpt[pre + "Month"] || "", byId = {}; rfis.forEach(function(r){byId[r.id] = r});
+  var pre = kind === "measurement" ? "m" : "t", bi = rpt[pre + "Bill"] || "", m0 = rpt[pre + "MonthFrom"] || "", m1 = rpt[pre + "MonthTo"] || "", byId = {}; rfis.forEach(function(r){byId[r.id] = r});
   return rfiFiles.filter(function(f){return f.kind === kind}).map(function(f){return {f:f, r:byId[f.rfi_id]}}).filter(function(x){
     if (!x.r) return false;
     if (bi && !rfiItems(x.r).some(function(i){return nk(i.bill_item) === nk(bi)})) return false;
-    if (mo && rfiMonthKey(x.r) !== mo) return false; return true;
+    if (!inMR(rfiMonthKey(x.r), m0, m1)) return false; return true;
   }).sort(function(a, b){return rfiCmp(a.r, b.r) || ((a.f.uploaded_at || "") < (b.f.uploaded_at || "") ? -1 : 1)});
 }
-function filterText(kind){var pre = kind === "measurement" ? "m" : "t", t = []; if (rpt[pre + "Bill"]) t.push("Bill item " + rpt[pre + "Bill"]); if (rpt[pre + "Month"]) t.push("Month " + mlabel(rpt[pre + "Month"])); return t.length ? t.join(", ") : "All"}
+function filterText(kind){var pre = kind === "measurement" ? "m" : "t", t = []; if (rpt[pre + "Bill"]) t.push("Bill item " + rpt[pre + "Bill"]); if (rpt[pre + "MonthFrom"] || rpt[pre + "MonthTo"]) t.push("Months " + mrText(rpt[pre + "MonthFrom"], rpt[pre + "MonthTo"])); return t.length ? t.join(", ") : "All"}
 function fileListBody(kind){
   var list = selFiles(kind), nmk = kind === "measurement" ? "Measurement sheets" : "Test results";
-  return '<div class="pg">' + projBlock() + '<h1>List of ' + nmk.toLowerCase() + '</h1><p class="m">Selection: ' + esc(filterText(kind)) + '. ' + list.length + ' file' + (list.length === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '.</p>' +
+  return '<div class="pg">' + projBlock() + '<h1>List of ' + nmk.toLowerCase() + '</h1><p class="m">Selection: ' + esc(filterText(kind)) + '. ' + list.length + ' file' + (list.length === 1 ? "" : "s") + '.</p>' +
     '<table class="sm"><thead><tr><th>No.</th><th>File</th><th>RFI</th><th>Date submitted</th><th>Road, side and chainage</th><th>Bill items</th><th>RFI status</th><th>Uploaded</th></tr></thead><tbody>' +
     (list.map(function(x, i){return '<tr><td>' + (i + 1) + '</td><td>' + esc(x.f.file_name) + '</td><td>' + rno(x.r) + '</td><td>' + fd(x.r.date_submitted) + '</td><td>' + esc(x.r.road) + ', ' + esc(x.r.road_side) + '<br>' + chain(x.r) + '</td><td>' + billsOfRfi(x.r) + '</td><td>' + esc(rfiStatusText(x.r)) + '</td><td>' + (x.f.uploaded_at ? pdt(x.f.uploaded_at, true) : "") + '</td></tr>'}).join("") || '<tr><td colspan="8" class="m">No files match.</td></tr>') + '</tbody></table></div>';
 }
@@ -1494,18 +1542,18 @@ async function filesBody(list, kind, cover){
   return h + list.map(function(x){return filePagesHtml(x.f, fileHead(x), got)}).join("");
 }
 function rfiRegBody(){
-  var st = rpt.rStatus || "", rd = rpt.rRoad || "", d0 = rpt.rFrom || "", d1 = rpt.rTo || "", toks = (rpt.rText || "").toLowerCase().split(/\s+/).filter(Boolean);
+  var st = rpt.rStatus || "", rd = rpt.rRoad || "", m0 = rpt.rMonthFrom || "", m1 = rpt.rMonthTo || "", toks = (rpt.rText || "").toLowerCase().split(/\s+/).filter(Boolean);
   var list = rfis.filter(function(r){
     if (rd && r.road !== rd) return false;
     if (st === "approved" && r.status !== "approved") return false; if (st === "returned" && r.status !== "returned") return false;
     if (st === "pending" && r.status !== "pending") return false; if (st === "prov" && !(r.provisional && r.status !== "returned")) return false;
-    if (d0 && (r.date_submitted || "") < d0) return false; if (d1 && (r.date_submitted || "") > d1) return false;
+    if ((m0 || m1) && !inMR(mkey(r.date_submitted || ""), m0, m1)) return false;
     if (toks.length){var hay = [r.ref_no, r.road, r.road_side, r.work_description, rfiItems(r).map(function(i){return i.bill_item}).join(" "), rfiLocs(r).map(function(l){return l.from + " " + (l.to || "")}).join(" ")].join(" ").toLowerCase(); if (!toks.every(function(t){return hay.indexOf(t) > -1})) return false}
     return true;
   }).sort(rfiCmp);
-  var sel = [rpt.rStatus ? {approved:"Approved", returned:"Rejected", pending:"In approval", prov:"Approved, tests pending"}[rpt.rStatus] : "", rd, d0 ? "from " + fd(d0) : "", d1 ? "to " + fd(d1) : "", rpt.rText ? 'containing "' + rpt.rText + '"' : ""].filter(Boolean).join(", ") || "All RFIs";
+  var sel = [rpt.rStatus ? {approved:"Approved", returned:"Rejected", pending:"In approval", prov:"Approved, tests pending"}[rpt.rStatus] : "", rd, (m0 || m1) ? "submitted " + mrText(m0, m1) : "", rpt.rText ? 'containing "' + rpt.rText + '"' : ""].filter(Boolean).join(", ") || "All RFIs";
   function ap(r, n){var e = (r.history || []).filter(function(h){return h.level === n && (h.decision === "approve" || h.decision === "reject")}).pop(); return e ? (e.decision === "reject" ? "Rejected " : "") + pdt(e.at, true) : ""}
-  return '<div class="pg">' + projBlock() + '<h1>RFI register</h1><p class="m">Selection: ' + esc(sel) + '. ' + list.length + ' RFI' + (list.length === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '.</p>' +
+  return '<div class="pg">' + projBlock() + '<h1>RFI register</h1><p class="m">Selection: ' + esc(sel) + '. ' + list.length + ' RFI' + (list.length === 1 ? "" : "s") + '.</p>' +
     '<table class="sm"><thead><tr><th>RFI No.</th><th>Date submitted</th><th>Submitted by</th><th>Road and side</th><th>Chainages</th><th>Bill items and quantities</th><th>Status</th><th>Inspector</th><th>Surveyor</th><th>Lab. Tech.</th><th>Materials Eng.</th><th>Deputy Res. Eng.</th><th>Resident Eng.</th></tr></thead><tbody>' +
     (list.map(function(r){
       var rj = (r.history || []).filter(function(h){return h.decision === "reject"})[0];
@@ -1513,38 +1561,38 @@ function rfiRegBody(){
 }
 function dirOk(l, pa, dir){if (!pa) return true; var f = l.from_party === pa, t = (l.to_parties || []).indexOf(pa) > -1; return dir === "from" ? f : dir === "to" ? t : (f || t)}
 function selLetters(){
-  var sj = (rpt.cSubject || "").toLowerCase().trim(), pa = rpt.cParty || "", mo = rpt.cMonth || "";
+  var sj = (rpt.cSubject || "").toLowerCase().trim(), pa = rpt.cParty || "", m0 = rpt.cMonthFrom || "", m1 = rpt.cMonthTo || "";
   return letters.filter(function(l){
     if (sj && (String(l.subject) + " " + String(l.notes || "")).toLowerCase().indexOf(sj) < 0) return false;
     if (!dirOk(l, pa, rpt.cDir)) return false;
-    if (mo && mkey(l.letter_date) !== mo) return false; return true;
+    if (!inMR(mkey(l.letter_date), m0, m1)) return false; return true;
   }).sort(function(a, b){return (a.letter_date < b.letter_date ? -1 : a.letter_date > b.letter_date ? 1 : 0) || (a.created_at < b.created_at ? -1 : 1)});
 }
 function lettersRegister(list){
   var byId = {}; letters.forEach(function(l){byId[l.id] = l});
-  var sel = [rpt.cSubject ? 'subject containing "' + rpt.cSubject + '"' : "", rpt.cParty ? (rpt.cDir === "from" ? "sent by " : rpt.cDir === "to" ? "addressed to " : "party ") + rpt.cParty : "", rpt.cMonth ? mlabel(rpt.cMonth) : ""].filter(Boolean).join(", ") || "All communications";
-  return '<div class="pg">' + projBlock() + '<h1>Communications register</h1><p class="m">Selection: ' + esc(sel) + '. ' + list.length + ' letter' + (list.length === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '.</p>' +
+  var sel = [rpt.cSubject ? 'subject containing "' + rpt.cSubject + '"' : "", rpt.cParty ? (rpt.cDir === "from" ? "sent by " : rpt.cDir === "to" ? "addressed to " : "party ") + rpt.cParty : "", (rpt.cMonthFrom || rpt.cMonthTo) ? mrText(rpt.cMonthFrom, rpt.cMonthTo) : ""].filter(Boolean).join(", ") || "All communications";
+  return '<div class="pg">' + projBlock() + '<h1>Communications register</h1><p class="m">Selection: ' + esc(sel) + '. ' + list.length + ' letter' + (list.length === 1 ? "" : "s") + '.</p>' +
     '<table class="sm"><thead><tr><th>No.</th><th>Date</th><th>From</th><th>Reference</th><th>To</th><th>Subject</th><th>In reply to</th></tr></thead><tbody>' +
     (list.map(function(l, i){var p = l.in_reply_to ? byId[l.in_reply_to] : null; return '<tr><td>' + (i + 1) + '</td><td>' + fd(l.letter_date) + '</td><td>' + esc(l.from_party) + '</td><td>' + esc(l.ref_no) + '</td><td>' + esc((l.to_parties || []).join(", ")) + '</td><td>' + esc(l.subject) + '</td><td>' + (p ? esc(p.ref_no) : "") + '</td></tr>'}).join("") || '<tr><td colspan="7" class="m">No letters match.</td></tr>') + '</tbody></table></div>';
 }
 function chainRegister(){
-  var sj = (rpt.cSubject || "").toLowerCase().trim(), pa = rpt.cParty || "", mo = rpt.cMonth || "", withSum = rpt.cSum !== "0";
+  var sj = (rpt.cSubject || "").toLowerCase().trim(), pa = rpt.cParty || "", m0 = rpt.cMonthFrom || "", m1 = rpt.cMonthTo || "", withSum = rpt.cSum !== "0";
   var byId = {}, kids = {}; letters.forEach(function(l){byId[l.id] = l});
   letters.forEach(function(l){if (l.in_reply_to && byId[l.in_reply_to]) (kids[l.in_reply_to] = kids[l.in_reply_to] || []).push(l)});
   function dsort(a, b){return (a.letter_date < b.letter_date ? -1 : a.letter_date > b.letter_date ? 1 : 0) || ((a.created_at || "") < (b.created_at || "") ? -1 : 1)}
   function match(l){
     if (sj && (String(l.subject) + " " + String(l.notes || "")).toLowerCase().indexOf(sj) < 0) return false;
     if (!dirOk(l, pa, rpt.cDir)) return false;
-    if (mo && mkey(l.letter_date) !== mo) return false; return true;
+    if (!inMR(mkey(l.letter_date), m0, m1)) return false; return true;
   }
   function flat(l, depth, out, seen, num){if (seen[l.id]) return; seen[l.id] = 1; var chron = (kids[l.id] || []).slice().sort(dsort); out.push({l:l, d:depth, num:num || "1", nk:chron.length}); var ks = chron.slice(); if (lSort !== "old") ks.reverse(); ks.forEach(function(k){flat(k, depth + 1, out, seen, (num || "1") + "." + (chron.indexOf(k) + 1))})}
   var roots = letters.filter(function(l){return !l.in_reply_to || !byId[l.in_reply_to]}).sort(dsort), chains = [];
   roots.forEach(function(r){var out = []; flat(r, 0, out, {}); if (out.some(function(x){return match(x.l)})) chains.push(out)});
   if (lSort !== "old") chains.reverse();
   var n = 0; chains.forEach(function(c){n += c.length});
-  var sel = [rpt.cSubject ? 'subject containing "' + rpt.cSubject + '"' : "", rpt.cParty ? (rpt.cDir === "from" ? "sent by " : rpt.cDir === "to" ? "addressed to " : "party ") + rpt.cParty : "", rpt.cMonth ? mlabel(rpt.cMonth) : ""].filter(Boolean).join(", ") || "All communications";
+  var sel = [rpt.cSubject ? 'subject containing "' + rpt.cSubject + '"' : "", rpt.cParty ? (rpt.cDir === "from" ? "sent by " : rpt.cDir === "to" ? "addressed to " : "party ") + rpt.cParty : "", (rpt.cMonthFrom || rpt.cMonthTo) ? mrText(rpt.cMonthFrom, rpt.cMonthTo) : ""].filter(Boolean).join(", ") || "All communications";
   var keep = "-webkit-print-color-adjust:exact;print-color-adjust:exact";
-  var h = '<div class="pg">' + projBlock() + '<h1>Communications register by conversation</h1><p class="m">Selection: ' + esc(sel) + '. ' + chains.length + ' conversation' + (chains.length === 1 ? "" : "s") + ', ' + n + ' letter' + (n === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '. Conversations are listed ' + (lSort === "old" ? "earliest first" : "latest first") + '. Each reply is indented under the letter it answers; the colour at the left shows the party that wrote it.</p><p style="' + keep + '">' +
+  var h = '<div class="pg">' + projBlock() + '<h1>Communications register by conversation</h1><p class="m">Selection: ' + esc(sel) + '. ' + chains.length + ' conversation' + (chains.length === 1 ? "" : "s") + ', ' + n + ' letter' + (n === 1 ? "" : "s") + '. Conversations are listed ' + (lSort === "old" ? "earliest first" : "latest first") + '. Each reply is indented under the letter it answers; the colour at the left shows the party that wrote it.</p><p style="' + keep + '">' +
     PARTY_LIST.map(function(q){return '<span style="display:inline-block;background:' + pcol(q) + ';color:#fff;border-radius:8px;padding:1px 7px;margin-right:5px;font-size:10px;font-weight:bold;' + keep + '">' + esc(q) + '</span>'}).join("") + '</p>';
   chains.forEach(function(c, i){
     h += '<div style="margin:10px 0 0;padding-top:6px;border-top:1px solid #000"><b>Conversation ' + (i + 1) + ': ' + esc(c[0].l.subject) + '</b> <span class="m">(' + c.length + ' letter' + (c.length === 1 ? "" : "s") + ')</span></div>';
@@ -1573,15 +1621,15 @@ function progressBody(){
     var o = D.d[b.id], c = itCum(o, months), base = b.qty > 0 ? b.qty : o.pt, a = li >= 0 ? c.ca[li] : 0, p = li >= 0 ? c.cp[li] : 0;
     return {b:b, o:o, c:c, base:base, a:a, p:p};
   });
-  var h = '<div class="pg">' + projBlock() + '<h1>Bill items progress report</h1><p class="m">Progress as at the ' + esc(asAt) + '. ' + (road ? esc(road) + '. ' : 'All roads. ') + rows.length + ' bill item' + (rows.length === 1 ? "" : "s") + '. Printed ' + fd(iso(T)) + '. Quantities are approved quantities, counted in the month of final approval.</p>' +
+  var h = '<div class="pg">' + projBlock() + '<h1>Bill items progress report</h1><p class="m">Progress as at the ' + esc(asAt) + '. ' + (chFrom || chTo ? 'Months shown: ' + esc(mrText(chFrom, chTo)) + '. ' : '') + (road ? esc(road) + '. ' : 'All roads. ') + rows.length + ' bill item' + (rows.length === 1 ? "" : "s") + '. Quantities are approved quantities, counted in the month of final approval.</p>' +
     '<table class="sm"><thead><tr><th>Bill item</th><th>Road</th><th>Description</th><th>Unit</th><th>BoQ quantity</th><th>Planned to date</th><th>Actual to date</th><th>Planned %</th><th>Actual %</th><th>Difference (qty)</th></tr></thead><tbody>' +
-    rows.map(function(r){return '<tr><td>' + esc(r.b.item_no) + '</td><td>' + esc(r.b.road === BOTH ? "Both" : r.b.road.replace(/^Road (\d).*/, "Road $1")) + '</td><td>' + esc(r.b.description) + '</td><td>' + esc(r.b.unit) + '</td><td>' + q4(r.base) + '</td><td>' + (r.o.pt > 0 ? q4(r.p) : "-") + '</td><td>' + q4(r.a) + '</td><td>' + (r.o.pt > 0 && r.base ? pctTxt(r.p / r.base * 100) : "-") + '</td><td>' + (r.base ? pctTxt(r.a / r.base * 100) : "-") + '</td><td>' + (r.o.pt > 0 ? q4(r.a - r.p) : "-") + '</td></tr>'}).join("") + '</tbody></table></div>';
+    rows.map(function(r){return '<tr><td>' + esc(r.b.item_no) + '</td><td>' + esc(r.b.road === BOTH ? "Both" : r.b.road) + '</td><td>' + esc(r.b.description) + '</td><td>' + esc(r.b.unit) + '</td><td>' + q4(r.base) + '</td><td>' + (r.o.pt > 0 ? q4(r.p) : "-") + '</td><td>' + q4(r.a) + '</td><td>' + (r.o.pt > 0 && r.base ? pctTxt(r.p / r.base * 100) : "-") + '</td><td>' + (r.base ? pctTxt(r.a / r.base * 100) : "-") + '</td><td>' + (r.o.pt > 0 ? q4(r.a - r.p) : "-") + '</td></tr>'}).join("") + '</tbody></table></div>';
   rows.forEach(function(r){
     var first = -1, last = -1; months.forEach(function(k, j){if ((r.o.pm[k] || 0) || (r.o.am[k] || 0)){if (first < 0) first = j; last = j}});
-    var ymax = Math.max(r.base, Math.max.apply(null, r.c.ca.concat(r.c.cp)), 1);
+    var ymax = Math.max(r.base, Math.max.apply(null, r.c.ca.concat(r.c.cp, r.c.cr || [])), 1);
     h += '<div class="pg it">' + projBlock() + '<h1 style="font-size:16px">' + esc(r.b.item_no) + ' - ' + esc(r.b.description) + '</h1><p class="m">' + esc(r.b.road === BOTH ? "Both roads" : r.b.road) + ' | Unit: ' + esc(r.b.unit) + ' | BoQ quantity: ' + q4(r.base) + ' | Planned in total: ' + q4(r.o.pt) + ' | Approved to date: ' + q4(r.o.at) + '</p>' +
-      lineSvg(months, r.c.cp, r.c.ca, cx, r.o.pt > 0, {w:720, h:290, base:r.base, unit:r.b.unit, ref:r.base, ytitle:"Cumulative quantity (" + r.b.unit + ")", ymax:ymax, fmt:function(v){return num(+Number(v).toPrecision(4))}, label:"Cumulative quantity of " + r.b.item_no}) +
-      '<p class="m" style="margin:2px 0">Green solid: actual cumulative. Blue dashed: planned cumulative. Red dotted: BoQ quantity. The dots mark the last completed month.</p>' +
+      lineSvg(months, r.c.cp, r.c.ca, cx, r.o.pt > 0, {cr:r.c.cr, p0:r.c.p0, a0:r.c.a0, r0:r.c.r0, w:720, h:290, base:r.base, unit:r.b.unit, ref:r.base, ytitle:"Cumulative quantity (" + r.b.unit + ")", ymax:ymax, fmt:function(v){return num(+Number(v).toPrecision(4))}, label:"Cumulative quantity of " + r.b.item_no}) +
+      '<p class="m" style="margin:2px 0">Green solid: actual cumulative. Blue dashed: initial plan. ' + (plannedRev.length ? 'Orange dash-dot: revised plan (actual progress up to ' + mlabel(revStart) + ', then the new plan). ' : '') + 'Red dotted: BoQ quantity. The dots mark the last completed month.</p>' +
       '<table class="sm"><thead><tr><th>Month</th><th>Planned in month</th><th>Actual in month</th><th>Planned cumulative</th><th>Actual cumulative</th><th>Actual % of BoQ</th></tr></thead><tbody>' +
       (first < 0 ? '<tr><td colspan="6" class="m">No plan or approved quantity yet.</td></tr>' : months.slice(first, Math.max(last, cx.ci) + 1).map(function(k, jj){var j = first + jj, fu = cx.ci >= 0 && j > cx.ci;
         return '<tr><td>' + mlabel(k) + '</td><td>' + (r.o.pm[k] ? q4(r.o.pm[k]) : "-") + '</td><td>' + (fu ? "-" : r.o.am[k] ? q4(r.o.am[k]) : "-") + '</td><td>' + (r.o.pt > 0 ? q4(r.c.cp[j]) : "-") + '</td><td>' + (fu ? "-" : q4(r.c.ca[j])) + '</td><td>' + (fu || !r.base ? "-" : pctTxt(r.c.ca[j] / r.base * 100)) + '</td></tr>'}).join("")) + '</tbody></table></div>';
@@ -1639,29 +1687,35 @@ function printFile(fid){
   var f = rfiFiles.filter(function(x){return x.id === fid})[0], r = f && rfis.filter(function(x){return x.id === f.rfi_id})[0]; if (!f || !r) return;
   openPrint(f.file_name, false, function(){return filesBody([{f:f, r:r}], f.kind, false)});
 }
+function mrText(a, b){return a && b ? mlabel(a) + " to " + mlabel(b) : a ? "from " + mlabel(a) : b ? "up to " + mlabel(b) : ""}
+function inMR(k, a, b){return (!a || k >= a) && (!b || k <= b)}
+function mrSel(key, title, keys){
+  var ks = Object.keys(keys).sort(), o = function(sel){return '<option value="">Any</option>' + ks.map(function(k){return '<option value="' + k + '"' + (k === sel ? " selected" : "") + '>' + mlabel(k) + '</option>'}).join("")};
+  return '<label>' + title + ' from<select data-rpt="' + key + 'From">' + o(rpt[key + "From"] || "") + '</select></label><label>' + title + ' to<select data-rpt="' + key + 'To">' + o(rpt[key + "To"] || "") + '</select></label>';
+}
 function rptSel(key, label, opts_, val){return '<label>' + label + '<select data-rpt="' + key + '">' + opts_.map(function(o){return '<option value="' + esc(o[0]) + '"' + ((rpt[key] || "") === o[0] ? " selected" : "") + '>' + esc(o[1]) + '</option>'}).join("") + '</select></label>'}
 function rptView(){
   var byId = {}; rfis.forEach(function(r){byId[r.id] = r});
   function kindOpts(kind){
     var bi = {}, mo = {}; rfiFiles.filter(function(f){return f.kind === kind}).forEach(function(f){var r = byId[f.rfi_id]; if (!r) return; rfiItems(r).forEach(function(i){if (i.bill_item) bi[nk(i.bill_item)] = 1}); mo[rfiMonthKey(r)] = 1});
-    return {bi:[["", "All bill items"]].concat(Object.keys(bi).sort().map(function(k){return [k, k]})), mo:[["", "All months"]].concat(Object.keys(mo).sort().map(function(k){return [k, mlabel(k)]}))};
+    return {bi:[["", "All bill items"]].concat(Object.keys(bi).sort().map(function(k){return [k, k]})), mk:mo};
   }
   var cm = {}; letters.forEach(function(l){cm[mkey(l.letter_date)] = 1});
   function fileBlock(kind, pre, title, listBtn, allBtn){var o = kindOpts(kind);
-    return '<section><h2>' + title + '</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px">' + rptSel(pre + "Bill", "Bill item", o.bi) + rptSel(pre + "Month", "Month (of the RFI\'s approval, or submission if not yet approved)", o.mo) + '</div>' +
+    return '<section><h2>' + title + '</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px">' + rptSel(pre + "Bill", "Bill item", o.bi) + mrSel(pre + "Month", "Month (of the RFI\'s approval, or submission if not yet approved)", o.mk) + '</div>' +
       '<p style="margin:10px 0 0"><button data-rptgo="' + listBtn + '">Print the list</button> <button data-rptgo="' + allBtn + '">Print all as one document</button></p><p class="mute">To print one file, use its Print button in the ' + (kind === "measurement" ? "Measurement sheets" : "Test results") + ' tab. PDF and image files are printed in full; other file types are listed only.</p></section>'}
   return '<section><h2>Reports and printouts</h2><p class="mute">Each printout opens in a new window and starts the print dialog; choose "Save as PDF" there to keep a copy. The project details and logos are on every page. If nothing opens, allow pop-ups for this site.</p></section>' +
     '<section><h2>RFI register</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:12px">' +
     rptSel("rStatus", "Status", [["", "All"], ["approved", "Approved"], ["returned", "Rejected"], ["pending", "In approval"], ["prov", "Approved, tests pending"]]) + rptSel("rRoad", "Road", [["", "All roads"]].concat(ROADS.map(function(r){return [r, r]}))) +
-    '<label>Submitted from<input type="date" data-rpt="rFrom" value="' + esc(rpt.rFrom || "") + '"></label><label>Submitted to<input type="date" data-rpt="rTo" value="' + esc(rpt.rTo || "") + '"></label><label>Contains<input data-rpt="rText" placeholder="bill item, chainage..." value="' + esc(rpt.rText || "") + '"></label></div>' +
+    mrSel("rMonth", "Submitted", (function(){var q = {}; rfis.forEach(function(r){if (r.date_submitted) q[mkey(r.date_submitted)] = 1}); return q})()) + '<label>Contains<input data-rpt="rText" placeholder="bill item, chainage..." value="' + esc(rpt.rText || "") + '"></label></div>' +
     '<p style="margin:10px 0 0"><button data-rptgo="rfireg">Print the RFI register</button></p></section>' +
     fileBlock("measurement", "m", "Measurement sheets", "mlist", "mall") + fileBlock("tests", "t", "Test results", "tlist", "tall") +
     '<section><h2>Communications</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px"><label>Subject contains<input data-rpt="cSubject" placeholder="word in the subject" value="' + esc(rpt.cSubject || "") + '"></label>' +
-    rptSel("cParty", "Party", [["", "All parties"]].concat(PARTY_LIST.map(function(q){return [q, q]}))) + rptSel("cDir", "Letters", [["", "sent or received by the party"], ["from", "sent by the party"], ["to", "addressed to the party"]]) + rptSel("cMonth", "Month of the letter", [["", "All months"]].concat(Object.keys(cm).sort().map(function(k){return [k, mlabel(k)]}))) + '</div>' +
+    rptSel("cParty", "Party", [["", "All parties"]].concat(PARTY_LIST.map(function(q){return [q, q]}))) + rptSel("cDir", "Letters", [["", "sent or received by the party"], ["from", "sent by the party"], ["to", "addressed to the party"]]) + mrSel("cMonth", "Letters", cm) + '</div>' +
     '<label style="max-width:260px;margin-top:8px">Show the summary of contents<select data-rpt="cSum"><option value="1"' + (rpt.cSum !== "0" ? " selected" : "") + '>Yes</option><option value="0"' + (rpt.cSum === "0" ? " selected" : "") + '>No, subjects only</option></select></label>' +
     '<p style="margin:10px 0 0"><button data-rptgo="commchain">Print register with replies</button> <button data-rptgo="commreg">Print the register only</button> <button data-rptgo="comm">Print register and the letters</button></p><p class="mute">Letters are printed oldest first, each with its reference, parties, subject and the letter itself.</p></section>' +
     '<section><h2>Bill items progress report</h2><p class="mute">A summary table of every bill item, then one page per item with its cumulative plot (planned against actual, in the item\'s own unit) and the month-by-month quantities.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px">' +
-    rptSel("pRoad", "Road", [["", "All roads"]].concat(ROADS.concat([BOTH]).map(function(r){return [r, r]}))) + rptSel("pAll", "Items", [["", "Only items with a plan or approved work"], ["1", "Every bill item"]]) + '</div>' +
+    '<label>Months from<select data-chr="from"><option value="">First month</option>' + monthList(planKeys()).map(function(k){return '<option value="' + k + '"' + (k === chFrom ? " selected" : "") + '>' + mlabel(k) + '</option>'}).join("") + '</select></label><label>Months to<select data-chr="to"><option value="">Last month</option>' + monthList(planKeys()).map(function(k){return '<option value="' + k + '"' + (k === chTo ? " selected" : "") + '>' + mlabel(k) + '</option>'}).join("") + '</select></label>' + rptSel("pRoad", "Road", [["", "All roads"]].concat(ROADS.concat([BOTH]).map(function(r){return [r, r]}))) + rptSel("pAll", "Items", [["", "Only items with a plan or approved work"], ["1", "Every bill item"]]) + '</div>' +
     '<p style="margin:10px 0 0"><button data-rptgo="prog">Print the progress report</button></p></section>' + bulkBlock();
 }
 function histExport(){
@@ -2019,7 +2073,7 @@ function readBoq(f){
   var rd = new FileReader();
   rd.onload = function(){
     var p = parseBoq(parseCsv(String(rd.result))); imp = {file:f.name, parsed:p, map:{}, dup:"last"};
-    p.headings.forEach(function(x, i){imp.map[i] = /both/i.test(x) ? BOTH : /bweyo/i.test(x) ? ROADS[0] : /k[a-z]*konko/i.test(x) ? ROADS[1] : ""});
+    p.headings.forEach(function(x, i){imp.map[i] = /both/i.test(x) ? BOTH : /bwe/i.test(x) ? ROADS[0] : /kik|k[a-z]*konko/i.test(x) ? ROADS[1] : ""});
     draw();
   };
   rd.readAsText(f);
@@ -2082,25 +2136,46 @@ function plannedTemplate(){
   bills.filter(function(b){return b.in_latest && b.qty > 0 && !extraKind(b)}).forEach(function(b){rows.push([b.road, b.item_no, b.description, b.unit || "", b.qty])});
   dl("planned-monthly-quantities.csv", rows);
 }
+var rpStart = mkey(iso(T));
 function plannedView(){
-  var h = '<section><h2>Planned monthly quantities</h2><p class="mute">These drive the planned S-curves on the Dashboard. Download the template (one row per BoQ item, one column per month), type the quantity you plan to complete in each month, save as <b>CSV UTF-8</b> and upload it. Loading a file <b>replaces the whole plan</b>, so the file should contain everything. ' + (planned.length ? 'A plan is loaded now (' + planned.length + ' entries).' : 'No plan is loaded yet.') + '</p>' +
-    '<p><button class="ghost" data-pltpl="1">Download the template</button></p><input type="file" id="plfile" accept=".csv,text/csv">';
-  if (!plimp) return h + '</section>';
-  h += '<h2 style="margin-top:16px">Preview: ' + esc(plimp.file) + '</h2>';
-  if (plimp.err) return h + '<p class="err">' + esc(plimp.err) + '</p><p><button class="ghost" data-plcancel="1">Cancel</button></p></section>';
+  var h = '<section><h2>Initial plan: planned monthly quantities</h2><p class="mute">The plan as first submitted. It drives the planned S-curves on the Dashboard. Download the template (one row per BoQ item, one column per month), type the quantity you plan to complete in each month and upload it as an <b>Excel (.xlsx)</b> or <b>CSV UTF-8</b> file. Loading a file <b>replaces the initial plan</b>, so it should contain everything. ' + (planned.length ? 'An initial plan is loaded now (' + planned.length + ' entries).' : 'No initial plan is loaded yet.') + '</p>' +
+    '<p><button class="ghost" data-pltpl="1">Download the template</button></p><input type="file" id="plfile" accept=".xlsx,.xls,.csv,text/csv">';
+  if (plimp && plimp.ver !== 1) h += planPreview();
+  h += '</section><section><h2>Revised plan</h2><p class="mute">The contractor\'s updated work programme. The charts show three lines: the initial plan (kept as submitted), this revised plan, and the actual progress. The revised line follows the actual progress up to the month before the start month below, then continues with the quantities in this file, so the file needs the months from the start month onwards. Use the same layout as the template, as an Excel (.xlsx) or CSV file. ' + (plannedRev.length ? 'A revised plan is loaded now (' + plannedRev.length + ' entries, from ' + mlabel(revStart) + ').' : 'No revised plan is loaded yet.') + '</p>' +
+    '<label style="max-width:260px">The revised plan starts in<select data-rpstart="1">' + monthList(planKeys().concat([rpStart])).map(function(k){return '<option value="' + k + '"' + (k === rpStart ? " selected" : "") + '>' + mlabel(k) + '</option>'}).join("") + '</select></label>' +
+    '<p style="margin-top:8px"><input type="file" id="plfile2" accept=".xlsx,.xls,.csv,text/csv"></p>' + (plannedRev.length ? '<p><button class="ghost" data-rpdel="1">Remove the revised plan</button></p>' : '');
+  if (plimp && plimp.ver === 1) h += planPreview();
+  return h + '</section>';
+}
+function planPreview(){
+  var h = '<h2 style="margin-top:16px">Preview: ' + esc(plimp.file) + (plimp.ver === 1 ? ' (revised plan, from ' + esc(mlabel(plimp.start || rpStart)) + ')' : ' (initial plan)') + '</h2>';
+  if (plimp.err) return h + '<p class="err">' + esc(plimp.err) + '</p><p><button class="ghost" data-plcancel="1">Cancel</button></p>';
   h += '<div class="stats"><div class="stat"><b>' + plimp.items + '</b><small>BoQ items planned</small></div><div class="stat"><b>' + plimp.entries.length + '</b><small>monthly entries</small></div><div class="stat"><b>' + esc(plimp.range) + '</b><small>months covered</small></div><div class="stat ' + (plimp.errs.length ? "bad" : "good") + '"><b>' + plimp.errs.length + '</b><small>problems to fix</small></div></div>';
   if (plimp.errs.length) h += '<ul class="hist">' + plimp.errs.slice(0, 40).map(function(x){return '<li>' + esc(x) + '</li>'}).join("") + (plimp.errs.length > 40 ? '<li>and ' + (plimp.errs.length - 40) + ' more</li>' : '') + '</ul>';
   if (plimp.warn.length) h += '<p class="mute"><b>Check these (they will still load):</b></p><ul class="hist">' + plimp.warn.slice(0, 30).map(function(x){return '<li>' + esc(x) + '</li>'}).join("") + (plimp.warn.length > 30 ? '<li>and ' + (plimp.warn.length - 30) + ' more</li>' : '') + '</ul>';
-  return h + '<p style="margin-top:12px"><button data-plapply="1"' + (plimp.errs.length || !plimp.entries.length ? " disabled" : "") + '>Replace the plan with this file</button> <button class="ghost" data-plcancel="1">Cancel</button></p></section>';
+  return h + '<p style="margin-top:12px"><button data-plapply="1"' + (plimp.errs.length || !plimp.entries.length ? " disabled" : "") + '>' + (plimp.ver === 1 ? 'Load as the revised plan' : 'Replace the initial plan with this file') + '</button> <button class="ghost" data-plcancel="1">Cancel</button></p>';
 }
-function readPlan(f){
+async function readPlan(f, ver){
+  if (/\.xlsx?$/i.test(f.name)){
+    try{
+      await loadXlsx();
+      var wb = XLSX.read(await f.arrayBuffer(), {type:"array", cellDates:true}), ws = wb.Sheets[wb.SheetNames[0]];
+      var grid = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, cellDates:true, defval:""});
+      planRows(grid.map(function(r){return r.map(function(v){return v instanceof Date ? ldate(v) : v == null ? "" : String(v)})}), f.name, ver);
+    } catch(e){plimp = {file:f.name, ver:ver, err:"Could not read the file: " + (e.message || e)}; draw()}
+    return;
+  }
   var rd = new FileReader();
-  rd.onload = function(){
-    var rows = parseCsv(String(rd.result)), errs = [], warn = [], ent = {};
+  rd.onload = function(){planRows(parseCsv(String(rd.result)), f.name, ver)};
+  rd.readAsText(f, "utf-8");
+}
+function planRows(rows, fname, ver){
+  {
+    var errs = [], warn = [], ent = {};
     var hd = (rows[0] || []).map(function(x){return String(x).trim()}), lo = hd.map(function(x){return x.toLowerCase()});
     var ri = lo.indexOf("road"), ii = lo.findIndex(function(x){return /^(item|item no|item no\.|bill item)$/.test(x)}), mi = lo.indexOf("month"), qi = lo.findIndex(function(x){return /^(quantity|qty|planned quantity)$/.test(x)});
     var mcols = []; hd.forEach(function(x, i){var k = parseMonth(x); if (k) mcols.push({i:i, k:k})});
-    if (ii < 0 || (!mcols.length && (mi < 0 || qi < 0))){plimp = {file:f.name, err:'The file needs an "Item no" column and either month columns (like Jun 2026) or "Month" and "Quantity" columns. Use the downloaded template.'}; draw(); return}
+    if (ii < 0 || (!mcols.length && (mi < 0 || qi < 0))){plimp = {file:fname, ver:ver, err:'The file needs an "Item no" column and either month columns (like Jun 2026) or "Month" and "Quantity" columns. Use the downloaded template.'}; draw(); return}
     function road(v, item, line){
       var t = String(v || "").trim();
       if (!t){var c = bills.filter(function(b){return b.item_no === nk(item)}); if (c.length === 1) return c[0].road; errs.push("Row " + line + ": road is blank and item " + item + " is on " + (c.length ? "several roads" : "no road")); return null}
@@ -2127,17 +2202,22 @@ function readPlan(f){
     warn = warn.filter(function(x, i, a){return a.indexOf(x) === i});
     var list = Object.keys(ent).map(function(k){var a = k.split("|"); return {road:a[0], item_no:a[1], month:a[2] + "-01", qty:ent[k]}});
     var items = {}, tot = {}; list.forEach(function(x){var ik = x.road + "|" + x.item_no; items[ik] = 1; tot[ik] = (tot[ik] || 0) + x.qty});
-    Object.keys(tot).forEach(function(ik){var a = ik.split("|"), b = bills.filter(function(x){return x.road === a[0] && x.item_no === a[1]})[0]; if (b && b.qty && Math.abs(tot[ik] - b.qty) / b.qty > 0.005) warn.push("Item " + b.item_no + " (" + b.road + "): planned months add up to " + num(tot[ik]) + " but the BoQ quantity is " + num(b.qty))});
+    if (ver !== 1) Object.keys(tot).forEach(function(ik){var a = ik.split("|"), b = bills.filter(function(x){return x.road === a[0] && x.item_no === a[1]})[0]; if (b && b.qty && Math.abs(tot[ik] - b.qty) / b.qty > 0.005) warn.push("Item " + b.item_no + " (" + b.road + "): planned months add up to " + num(tot[ik]) + " but the BoQ quantity is " + num(b.qty))});
     var mk = list.map(function(x){return mkey(x.month)}).sort();
-    plimp = {file:f.name, entries:list, errs:errs, warn:warn, items:Object.keys(items).length, range:mk.length ? mk[0] + " to " + mk[mk.length - 1] : "none"};
+    if (ver === 1) list = list.filter(function(x){return mkey(x.month) >= rpStart});
+    plimp = {file:fname, ver:ver, start:rpStart, entries:list, errs:errs, warn:warn, items:Object.keys(items).length, range:mk.length ? mk[0] + " to " + mk[mk.length - 1] : "none"};
     draw();
-  };
-  rd.readAsText(f, "utf-8");
+  }
+}
+async function delRevised(){
+  if (!confirm("Remove the revised plan? The initial plan is not changed.")) return;
+  var rr = await sb.rpc("replace_planned", {p:[], p_version:1, p_start:null}); if (rr.error){alert(rr.error.message); return}
+  await loadAll(); draw();
 }
 async function applyPlan(){
-  var r = await sb.rpc("replace_planned", {p:plimp.entries});
+  var v = plimp.ver === 1 ? 1 : 0, r = await sb.rpc("replace_planned", {p:plimp.entries, p_version:v, p_start:v ? plimp.start + "-01" : null});
   if (r.error){plimp.err = r.error.message; draw(); return}
-  var n = r.data; plimp = null; await loadAll(); draw(); alert("Plan loaded: " + n + " monthly entries.");
+  var n = r.data; plimp = null; await loadAll(); draw(); alert((v ? "Revised plan" : "Plan") + " loaded: " + n + " monthly entries.");
 }
 function boqView(){
   var road = boqRoad || ROADS[0], dm = doneMap(), fin = isFinance(), list = bills.filter(function(b){return b.road === road});
@@ -2300,6 +2380,7 @@ app.addEventListener("click", function(e){
   else if (b.dataset.pltpl){plannedTemplate()}
   else if (b.dataset.plapply){b.disabled = true; applyPlan()}
   else if (b.dataset.plcancel){plimp = null; draw()}
+  else if (b.dataset.rpdel){delRevised()}
   else if (b.dataset.qtylist){qtyList(b.dataset.qtylist === "all")}
   else if (b.dataset.qtyapply){b.disabled = true; applyQty()}
   else if (b.dataset.qtycancel){qimp = null; draw()}
@@ -2339,7 +2420,9 @@ app.addEventListener("change", function(e){
   if (t.dataset.lcfgto){LCFG.to = LCFG.to.filter(function(x){return x !== t.dataset.lcfgto}); if (t.checked) LCFG.to.push(t.dataset.lcfgto)}
   if (t.id === "lfile" && t.files[0]) readLetters(t.files[0]);
   if (t.id === "qtyfile" && t.files[0]) readQty(t.files[0]);
-  if (t.id === "plfile" && t.files[0]) readPlan(t.files[0]);
+  if (t.id === "plfile" && t.files[0]) readPlan(t.files[0], 0);
+  if (t.id === "plfile2" && t.files[0]) readPlan(t.files[0], 1);
+  if (t.dataset.rpstart !== undefined){rpStart = t.value; return}
   if (t.dataset.map !== undefined){imp.map[t.dataset.map] = t.value; draw()}
   if (t.dataset.dup){imp.dup = t.value; draw()}
   if (t.name === "chainage_from" || t.name === "chainage_to") t.value = fmtCh(t.value);
@@ -2357,6 +2440,8 @@ app.addEventListener("change", function(e){
     })();
   }
   if (t.dataset.bulkfiles !== undefined){bulkFiles = [].slice.call(t.files); draw()}
+  if (t.dataset.rfim !== undefined){if (t.dataset.rfim === "from") rfiM0 = t.value; else rfiM1 = t.value; if (rfiM0 && rfiM1 && rfiM0 > rfiM1){var sw2 = rfiM0; rfiM0 = rfiM1; rfiM1 = sw2} rfiPage = 1; draw(); return}
+  if (t.dataset.chr !== undefined){if (t.dataset.chr === "from") chFrom = t.value; else chTo = t.value; if (chFrom && chTo && chFrom > chTo){var sw = chFrom; chFrom = chTo; chTo = sw} draw(); return}
   if (t.dataset.rpt !== undefined){rpt[t.dataset.rpt] = t.value; if (t.dataset.rpt === "bKind" && bulkFiles.length) draw()}
   if (t.dataset.lparty !== undefined){lParty = t.value; lPage = 1; draw()}
   if (t.dataset.ldir !== undefined){lDir = t.value; lPage = 1; draw()}
