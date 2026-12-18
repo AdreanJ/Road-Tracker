@@ -25,7 +25,7 @@ nav button.on{background:var(--yellow);border-color:var(--yellow);color:#1b2430}
 .lnum{display:inline-block;min-width:26px;text-align:center;border:1px solid var(--mute);border-radius:4px;padding:0 5px;font-size:12px;font-weight:bold;color:var(--mute)}
 .lpill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:bold;color:#fff}
 @media (min-width:760px){
-  main{max-width:1360px;display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:18px;row-gap:0;align-items:start}
+  main{max-width:none;padding-left:24px;padding-right:24px;display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:18px;row-gap:0;align-items:start}
   main>*{grid-column:2}
   main>header{grid-column:1/-1}
   main>nav{grid-column:1;grid-row:2/span 200;flex-direction:column;flex-wrap:nowrap;position:sticky;top:10px;align-self:start;max-height:calc(100vh - 20px);overflow-y:auto;margin-bottom:0}
@@ -48,8 +48,8 @@ img,canvas,video,iframe{max-width:100%}
 pre,code{white-space:pre-wrap;overflow-wrap:anywhere}
 td input,td select,td textarea{min-width:0!important;max-width:100%}
 td input[type=number]{width:100%;max-width:130px}
-button:not(.lhead){white-space:nowrap;max-width:100%}
-@media (max-width:480px){button:not(.lhead){white-space:normal}}
+button{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+button.lhead{display:block;width:100%}
 @media (max-width:759px),(max-width:1199px){table.stk{display:block}table.stk thead{display:none}table.stk tbody,table.stk tr,table.stk td{display:block;width:100%}table.stk tr{border:1px solid var(--line);border-radius:6px;margin:0 0 10px;padding:4px 8px}table.stk td{border-bottom:1px solid var(--line);padding:6px 4px}table.stk td:last-child{border-bottom:0}table.stk td[data-label]::before,table.nstk td[data-label]::before{content:attr(data-label);display:block;font-size:12px;font-weight:600;color:var(--mute)}table.stk td[colspan]{font-weight:600}}
 @media (max-width:759px){table.nstk{display:block}table.nstk thead{display:none}table.nstk tbody,table.nstk tr,table.nstk td{display:block;width:100%}table.nstk tr{border:1px solid var(--line);border-radius:6px;margin:0 0 10px;padding:4px 8px}table.nstk td{border-bottom:1px solid var(--line);padding:6px 4px}table.nstk td:last-child{border-bottom:0}table.stk td[data-label]::before,table.nstk td[data-label]::before{content:attr(data-label);display:block;font-size:12px;font-weight:600;color:var(--mute)}}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
