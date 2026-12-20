@@ -24,7 +24,28 @@ nav button.on{background:var(--yellow);border-color:var(--yellow);color:#1b2430}
 .lchain>.lcard{position:relative}
 .lnum{display:inline-block;min-width:26px;text-align:center;border:1px solid var(--mute);border-radius:4px;padding:0 5px;font-size:12px;font-weight:bold;color:var(--mute)}
 .lpill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:bold;color:#fff}
+
+nav button .ni{display:none}
+nav .railbtn{display:none}
+.nbadge{color:var(--red);font-weight:bold;margin-left:2px}
+nav button .ni svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.tl{position:relative;margin:8px 0 0 8px;border-left:2px solid var(--line)}
+.tlm{font:700 18px "Barlow Condensed",sans-serif;margin:18px 0 4px -8px;background:var(--surface);display:inline-block;padding:0 8px 0 6px;position:relative}
+.tle{position:relative;padding:5px 0 5px 20px}
+.tle::before{content:"";position:absolute;left:-7px;top:12px;width:12px;height:12px;border-radius:50%;background:var(--c,#6b7280);border:2px solid var(--surface)}
+.tle .td{font-size:12px;color:var(--mute)}
+.tle .tk{display:inline-block;font-size:11px;font-weight:700;border-radius:9px;padding:0 7px;color:#fff;background:var(--c,#6b7280);margin-right:6px}
+.chip{display:inline-flex;align-items:center;gap:6px}
+.netsvg text{font-size:10px;fill:var(--mute);pointer-events:none}
+.netsvg .netn{cursor:pointer}
 @media (min-width:760px){
+  main.rail{grid-template-columns:60px minmax(0,1fr)}
+  main.rail>nav button .nl{display:none}
+  main.rail>nav button.railbtn{font-size:16px}
+  main.rail>nav button{text-align:center;padding-left:0;padding-right:0}
+  main>nav button .ni{display:inline-block;margin-right:8px}
+  main>nav .railbtn{display:block}
+  main.rail>nav button .ni{margin-right:0}
   main.nonav{grid-template-columns:minmax(0,1fr)}
   main.nonav>*{grid-column:1}
   main{max-width:none;padding-left:24px;padding-right:24px;display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:18px;row-gap:0;align-items:start}
@@ -323,13 +344,16 @@ function authView(){
     '<p><button class="ghost" data-mode="' + (up ? "in" : "up") + '">' + (up ? "I already have an account" : "Create an account") + '</button></p></section></div>';
 }
 
+var NAV_ICO = {dash:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>', items:'<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>', time:'<path d="M12 3v18"/><circle cx="12" cy="7" r="2"/><circle cx="12" cy="16" r="2"/><path d="M14 7h6M4 16h6"/>', net:'<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8 7l8 1M7 8l2 8M17 10l-7 7"/>', rfi:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>', appr:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>', meas:'<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>', tests:'<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>', comm:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>', draw:'<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>', rpt:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 17v-4M12 17v-7M15 17v-2"/>', task:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>', boq:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M9 4v16"/>', users:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.7 4 2.5 4 6"/>'};
+function navIco(k){return '<span class="ni"><svg viewBox="0 0 24 24" aria-hidden="true">' + (NAV_ICO[k] || "") + '</svg></span>'}
+var navRail = false; try{navRail = localStorage.getItem("navrail") === "1"}catch(e){}
 var navHide = false; try{navHide = localStorage.getItem("navhide") === "1"}catch(e){}
 function head(){
-  var tabs = [["dash", "Dashboard"], ["items", "Items"], ["rfi", "RFIs"], ["appr", "Approved works"], ["meas", "Measurement sheets"], ["tests", "Test results"], ["comm", "Communications"], ["draw", "Drawings"], ["rpt", "Reports"], ["task", "Tasks"], ["boq", "BoQ"]];
+  var tabs = [["dash", "Dashboard"], ["items", "Items"], ["time", "Timeline"], ["net", "Letter network"], ["rfi", "RFIs"], ["appr", "Approved works"], ["meas", "Measurement sheets"], ["tests", "Test results"], ["comm", "Communications"], ["draw", "Drawings"], ["rpt", "Reports"], ["task", "Tasks"], ["boq", "BoQ"]];
   if (isRole("admin")) tabs.push(["users", "Users"]);
   var waiting = member() ? rfis.filter(function(r){return myTurn(r) || needsDocs(r)}).length : 0;
   return '<header><h1>Road project tracker</h1><div>' + (member() ? '<button class="ghost" data-navtoggle="1">' + (navHide ? "&#9776; Show tabs" : "&#9776; Hide tabs") + '</button> ' : "") + '<span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
-    (member() && !navHide ? '<nav>' + tabs.map(function(t){return '<button class="' + (tab === t[0] ? "on" : "") + '" data-tab="' + t[0] + '">' + t[1] + (t[0] === "rfi" && waiting ? " (" + waiting + " for you)" : "") + (t[0] === "comm" && newLetters().length ? " (" + newLetters().length + " new)" : "") + '</button>'}).join("") + '</nav>' : '') +
+    (member() && !navHide ? '<nav><button class="ghost railbtn" data-navrail="1" title="' + (navRail ? "Show tab names" : "Shrink tabs to icons") + '">' + (navRail ? "&raquo;" : "&laquo; Collapse") + '</button>' + tabs.map(function(t){var cnt = (t[0] === "rfi" && waiting ? " (" + waiting + " for you)" : "") + (t[0] === "comm" && newLetters().length ? " (" + newLetters().length + " new)" : ""); return '<button class="' + (tab === t[0] ? "on" : "") + '" data-tab="' + t[0] + '" title="' + esc(t[1] + cnt) + '">' + navIco(t[0]) + '<span class="nl">' + t[1] + cnt + '</span>' + (cnt && navRail ? '<span class="nbadge">&bull;</span>' : '') + '</button>'}).join("") + '</nav>' : '') +
     (msg ? '<div class="err" role="alert">' + esc(msg) + '</div>' : '');
 }
 
@@ -2286,12 +2310,96 @@ function usersView(){
       ROLES.map(function(r){return '<option value="' + r + '"' + (p.role === r ? " selected" : "") + '>' + label(r) + '</option>'}).join("") + '</select></td><td><select data-party="' + p.id + '"><option value="">Not set</option>' + PARTY_LIST.map(function(q){return '<option' + (p.party === q ? " selected" : "") + '>' + q + '</option>'}).join("") + '</select></td></tr>'}).join("") + '</tbody></table></div></section>';
 }
 
+var tlK = {rfi:true, letter:true, prog:true}, netParty = "", netAll = false, netSel = "";
+function dLong(d){var x = String(d).slice(0, 10); return +x.slice(8, 10) + " " + MON[+x.slice(5, 7) - 1] + " " + x.slice(0, 4)}
+function timeEvents(){
+  var ev = [];
+  rfis.forEach(function(r){
+    var nm_ = r.ref_no || "RFI-" + pad(r.rfi_no), what = (r.work_description || "").slice(0, 110);
+    if (r.date_submitted) ev.push({d:r.date_submitted, k:"rfi", c:"#2f5d7c", tag:"RFI submitted", t:nm_, x:what + (r.raised_by_name ? " (by " + r.raised_by_name + ")" : ""), rfi:r});
+    if (r.status === "approved"){var fd = finalDate(r); if (fd && fd !== r.date_submitted) ev.push({d:fd, k:"rfi", c:"#2e7d4f", tag:"RFI approved", t:nm_, x:what, rfi:r})}
+  });
+  letters.forEach(function(l){
+    if (!l.letter_date) return;
+    ev.push({d:l.letter_date, k:"letter", c:pcol(l.from_party), tag:l.from_party || "Letter", t:(l.ref_no || "Letter") + ": " + (l.subject || ""), x:"To " + ((l.to_parties || []).join(", ") || "not recorded") + (l.in_reply_to ? " (reply)" : ""), let:l});
+  });
+  try{
+    var D = itemData(), months = D.months, li = lastDone(months), all = bills.filter(function(b){var o = D.d[b.id]; return o.pt > 0 || o.at > 0}), sm = {}, ser = [];
+    all.forEach(function(b){var k = seriesOf(b); if (!sm[k]){sm[k] = []; ser.push(k)} sm[k].push(b)});
+    ser.forEach(function(k){
+      var sp = seriesProg(sm[k], D, months); if (!sp) return;
+      [25, 50, 75, 100].forEach(function(th){
+        var ja = -1, jp = -1; sp.ca.forEach(function(v, j){if (ja < 0 && j <= li && v >= th - 0.05) ja = j}); sp.cp.forEach(function(v, j){if (jp < 0 && v >= th - 0.05) jp = j});
+        if (ja >= 0) ev.push({d:months[ja] + "-28", mo:true, k:"prog", c:"#c26a00", tag:"Progress", t:k + " reached " + th + "%", x:"Actual, " + mlabel(months[ja]) + (sp.plan ? (jp >= 0 ? "; planned for " + mlabel(months[jp]) : "") : "")});
+      });
+    });
+  }catch(e){}
+  return ev;
+}
+function timeView(){
+  var ev = timeEvents().filter(function(e){return tlK[e.k]}), a = chFrom || "0000-00", z = chTo || "9999-99";
+  ev = ev.filter(function(e){var m = mkey(e.d); return m >= a && m <= z});
+  ev.sort(function(x, y){return x.d < y.d ? 1 : x.d > y.d ? -1 : 0});
+  var chk = function(k, lab, col){return '<label class="chip" style="flex-direction:row;font-size:14px;color:var(--ink)"><input type="checkbox" style="width:auto" data-tlk="' + k + '"' + (tlK[k] ? " checked" : "") + '><span style="color:' + col + '">&#9679;</span> ' + lab + '</label>'};
+  var h = '<section><h2>Timeline</h2><p class="mute">Everything that happened on the project, newest first: RFIs submitted and approved, letters sent, and the months when each series reached 25, 50, 75 and 100 percent of its BoQ quantities. Choose the months below.</p><div style="display:flex;gap:18px;flex-wrap:wrap">' + chk("rfi", "RFIs", "#2f5d7c") + chk("letter", "Letters", "#b45309") + chk("prog", "Progress milestones", "#c26a00") + '</div></section>' + rangeBar();
+  if (!ev.length) return h + '<section><p class="mute">Nothing in these months.</p></section>';
+  var out = '', cur = '';
+  ev.forEach(function(e){
+    var m = mkey(e.d);
+    if (m !== cur){if (cur) out += '</div>'; cur = m; out += '<div class="tl"><div class="tlm">' + mlabel(m) + '</div>'}
+    out += '<div class="tle" style="--c:' + e.c + '"><span class="td">' + (e.mo ? mlabel(m) : dLong(e.d)) + '</span><br><span class="tk">' + esc(e.tag) + '</span><b>' + esc(e.t) + '</b>' + (e.x ? '<div class="mute" style="font-size:13px">' + esc(e.x) + '</div>' : '') + (e.let ? ' <button class="ghost" data-netopen="' + e.let.id + '">Open letter</button>' : '') + (e.rfi ? ' <button class="ghost" data-tab="rfi">RFIs tab</button>' : '') + '</div>';
+  });
+  return h + '<section><p class="mute" style="margin-top:0">' + ev.length + ' events</p>' + out + '</div></section>';
+}
+function netView(){
+  var byId = {}; letters.forEach(function(l){byId[l.id] = l});
+  var kids = {}; letters.forEach(function(l){if (l.in_reply_to && byId[l.in_reply_to]) (kids[l.in_reply_to] = kids[l.in_reply_to] || []).push(l)});
+  var roots = letters.filter(function(l){return !l.in_reply_to || !byId[l.in_reply_to]}).sort(function(x, y){return (x.letter_date || "") < (y.letter_date || "") ? -1 : 1});
+  function tree(r){var n = 0; (function w(x){n++; (kids[x.id] || []).forEach(w)})(r); return n}
+  var shown = roots.filter(function(r){return (netAll || (kids[r.id] || []).length) && (!netParty || (function f(x){return x.from_party === netParty || (x.to_parties || []).indexOf(netParty) > -1 || (kids[x.id] || []).some(f)})(r))});
+  var h = '<section><h2>Letter network</h2><p class="mute">Each dot is a letter, coloured by who sent it. Lines join a letter to the letter it answers. Left to right is the letter date. Press a dot to read it.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;align-items:end"><label>Show threads involving<select data-netp="1"><option value="">Everyone</option>' + PARTY_LIST.map(function(q){return '<option' + (q === netParty ? " selected" : "") + '>' + esc(q) + '</option>'}).join("") + '</select></label><label class="chip" style="flex-direction:row;color:var(--ink)"><input type="checkbox" style="width:auto" data-netall="1"' + (netAll ? " checked" : "") + '> Include letters with no replies</label></div><p class="mute" style="margin:8px 0 0">' + Object.keys(PARTY_COL).filter(function(k){return k !== "Other"}).map(function(k){return '<span style="color:' + PARTY_COL[k] + '">&#9679;</span> ' + k}).join(" &nbsp; ") + '</p></section>';
+  if (!shown.length) return h + '<section><p class="mute">No letter threads to show. Letters that answer other letters appear here as branches.</p></section>';
+  var nodes = [], edges = [], row = 0, dmin = "9999", dmax = "0000";
+  shown.forEach(function(r){(function w(x){if (x.letter_date){if (x.letter_date < dmin) dmin = x.letter_date; if (x.letter_date > dmax) dmax = x.letter_date} (kids[x.id] || []).forEach(w)})(r)});
+  var t0 = Date.parse(dmin + "T00:00:00Z"), t1 = Date.parse(dmax + "T00:00:00Z"), W = 1000, L = 40, R = 140, span = Math.max(t1 - t0, 86400000), RH = 30, T0 = 34;
+  function X(d){return L + (Date.parse((d || dmin) + "T00:00:00Z") - t0) / span * (W - L - R)}
+  shown.forEach(function(r){
+    (function lay(x, px){
+      var xx = Math.max(X(x.letter_date), px == null ? 0 : px + 80), ks = (kids[x.id] || []).slice().sort(function(a, c){return (a.letter_date || "") < (c.letter_date || "") ? -1 : 1}), ys = [], me_ = {l:x, x:xx, y:0};
+      nodes.push(me_);
+      ks.forEach(function(k){var kn = lay(k, xx); ys.push(kn.y); edges.push([me_, kn])});
+      me_.y = ks.length ? (ys[0] + ys[ys.length - 1]) / 2 : row++;
+      return me_;
+    })(r, null);
+    row += 0.7;
+  });
+  var maxX = 0; nodes.forEach(function(n){if (n.x > maxX) maxX = n.x}); var VW = Math.max(W, maxX + R), H = T0 + Math.ceil(row) * RH + 20, many = nodes.length > 70;
+  var svg = '<svg class="netsvg" viewBox="0 0 ' + VW + ' ' + H + '" width="100%" role="img" aria-label="Network of letters joined by replies">';
+  var y0 = new Date(t0), m_ = new Date(Date.UTC(y0.getUTCFullYear(), y0.getUTCMonth(), 1)), step = span > 400 * 86400000 ? 3 : 1;
+  for (var i = 0; m_.getTime() <= t1 + 86400000; i++){
+    if (m_.getTime() >= t0 - 86400000 && i % step === 0){var gx = L + (m_.getTime() - t0) / span * (W - L - R); svg += '<line x1="' + gx + '" x2="' + gx + '" y1="' + (T0 - 8) + '" y2="' + H + '" style="stroke:var(--line);stroke-width:1"/><text x="' + (gx + 3) + '" y="14">' + MON[m_.getUTCMonth()] + " " + String(m_.getUTCFullYear()).slice(2) + '</text>'}
+    m_ = new Date(Date.UTC(m_.getUTCFullYear(), m_.getUTCMonth() + 1, 1));
+  }
+  var ny = function(n){return T0 + n.y * RH + 10};
+  edges.forEach(function(e){var a = e[0], b = e[1], x1 = a.x, y1 = ny(a), x2 = b.x, y2 = ny(b), mx = (x1 + x2) / 2; svg += '<path d="M' + x1 + ' ' + y1 + ' C' + mx + ' ' + y1 + ' ' + mx + ' ' + y2 + ' ' + x2 + ' ' + y2 + '" style="fill:none;stroke:' + pcol(b.l.from_party) + ';stroke-width:1.6;opacity:.7"/>'});
+  nodes.forEach(function(n){
+    var l = n.l, sel = l.id === netSel, tip = [(l.ref_no || "Letter") + " - " + (l.letter_date || ""), l.subject || "", "From " + (l.from_party || "?") + " to " + ((l.to_parties || []).join(", ") || "?")].join("|");
+    svg += '<circle class="hit netn" data-netnode="' + l.id + '" data-tip="' + esc(tip) + '" cx="' + n.x + '" cy="' + ny(n) + '" r="' + (sel ? 9 : 6.5) + '" style="fill:' + pcol(l.from_party) + ';stroke:' + (sel ? "var(--ink)" : "var(--surface)") + ';stroke-width:' + (sel ? 3 : 2) + '" tabindex="0"/>';
+    if (!many || sel) svg += '<text x="' + (n.x + 11) + '" y="' + (ny(n) + 3.5) + '">' + esc((l.ref_no || "").slice(0, 22)) + '</text>';
+  });
+  svg += '</svg>';
+  h += '<section>' + svg + '<p class="mute" style="margin:6px 0 0">' + nodes.length + ' letters in ' + shown.length + ' threads.</p></section>';
+  var sl = byId[netSel];
+  if (sl) h += '<section style="border-left:5px solid ' + pcol(sl.from_party) + '"><b>' + esc(sl.ref_no || "Letter") + '</b> <span class="mute">' + esc(dLong(sl.letter_date || "")) + '</span><div>' + esc(sl.subject || "") + '</div><div class="mute">From ' + esc(sl.from_party || "?") + ' to ' + esc((sl.to_parties || []).join(", ") || "not recorded") + (sl.in_reply_to && byId[sl.in_reply_to] ? '. Replies to ' + esc(byId[sl.in_reply_to].ref_no || "an earlier letter") : "") + (kids[sl.id] ? '. ' + kids[sl.id].length + ' repl' + (kids[sl.id].length === 1 ? "y" : "ies") : "") + '</div><p style="margin:8px 0 0"><button data-netopen="' + sl.id + '">Open in Communications</button></p></section>';
+  return h;
+}
+
 function draw(){
   var app = document.getElementById("app");
   if (!me){app.innerHTML = authView(); return}
   if (!member()){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
-  app.classList.toggle("nonav", navHide);
-  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, boq:boqView, users:usersView}[tab] || dash)(); labelTables();
+  app.classList.toggle("nonav", navHide); app.classList.toggle("rail", navRail && !navHide);
+  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, time:timeView, net:netView, boq:boqView, users:usersView}[tab] || dash)(); labelTables();
   var rf = app.querySelector('form[data-form="rfi"]'); if (rf) formHints(rf);
 }
 
@@ -2307,8 +2415,10 @@ app.addEventListener("click", function(e){
     });
     return;
   }
+  var nn = e.target.closest("[data-netnode]"); if (nn){netSel = nn.dataset.netnode; draw(); return}
   var io = e.target.closest("[data-itopen]"); if (io){e.preventDefault(); itMode = "item"; itItem = io.dataset.itopen; draw(); window.scrollTo(0, 0); return}
   var b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.netopen){var q = b.dataset.netopen, g = 0, byq = {}; letters.forEach(function(l){byq[l.id] = l}); lopen[q] = true; var cu = byq[q]; while (cu && cu.in_reply_to && g++ < 60){lfold[cu.in_reply_to] = true; lopen[cu.in_reply_to] = true; cu = byq[cu.in_reply_to]} tab = "comm"; draw(); window.scrollTo(0, 0); return}
   if (b.dataset.tab){tab = b.dataset.tab; msg = ""; editing = null; draw()}
   else if (b.dataset.mode){mode = b.dataset.mode; msg = ""; draw()}
   else if (b.dataset.out){sb.auth.signOut()}
@@ -2358,6 +2468,7 @@ app.addEventListener("click", function(e){
   }
   else if (b.dataset.rfipage){rfiPage += +b.dataset.rfipage; draw(); var rg = app.querySelector('[data-rfiq]'); if (rg) rg.scrollIntoView()}
   else if (b.dataset.lsort){lSort = lSort === "old" ? "new" : "old"; lPage = 1; draw()}
+  else if (b.dataset.navrail){navRail = !navRail; try{localStorage.setItem("navrail", navRail ? "1" : "0")}catch(e){} draw()}
   else if (b.dataset.navtoggle){navHide = !navHide; try{localStorage.setItem("navhide", navHide ? "1" : "0")}catch(e){} draw()}
   else if (b.dataset.delfile){delAttach("rfi", b.dataset.delfile)}
   else if (b.dataset.dellet){delAttach("let", b.dataset.dellet)}
@@ -2446,6 +2557,9 @@ app.addEventListener("change", function(e){
   }
   if (t.dataset.bulkfiles !== undefined){bulkFiles = [].slice.call(t.files); draw()}
   if (t.dataset.rfim !== undefined){if (t.dataset.rfim === "from") rfiM0 = t.value; else rfiM1 = t.value; if (rfiM0 && rfiM1 && rfiM0 > rfiM1){var sw2 = rfiM0; rfiM0 = rfiM1; rfiM1 = sw2} rfiPage = 1; draw(); return}
+  if (t.dataset.tlk !== undefined){tlK[t.dataset.tlk] = t.checked; draw(); return}
+  if (t.dataset.netp !== undefined){netParty = t.value; netSel = ""; draw(); return}
+  if (t.dataset.netall !== undefined){netAll = t.checked; netSel = ""; draw(); return}
   if (t.dataset.chr !== undefined){if (t.dataset.chr === "from") chFrom = t.value; else chTo = t.value; if (chFrom && chTo && chFrom > chTo){var sw = chFrom; chFrom = chTo; chTo = sw} draw(); return}
   if (t.dataset.rpt !== undefined){rpt[t.dataset.rpt] = t.value; if (t.dataset.rpt === "bKind" && bulkFiles.length) draw()}
   if (t.dataset.lparty !== undefined){lParty = t.value; lPage = 1; draw()}
