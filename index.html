@@ -520,10 +520,10 @@ function sChart(c){
     hit += '<rect class="hit" x="' + X(j) + '" y="' + Tp + '" width="' + (iw / n) + '" height="' + ih + '" data-tip="' + esc(tip.join("|")) + '"/>';
   });
   g += xAxis(c.months, function(j){return X(j + 0.5)}, iw, H, Tp + ih);
-  function pts(a, upto, st){var o = [X(0) + "," + Y(st || 0)]; for (var j = 0; j <= upto && j < a.length; j++) o.push(X(j + 1) + "," + Y(a[j])); return o.join(" ")}
+  function pts(a, upto, st){var o = [X(0) + "," + Y(st || 0)]; for (var j = 0; j <= upto && j < a.length; j++) o.push(X(j + 0.5) + "," + Y(a[j])); return o.join(" ")}
   var tx = X(Math.max(0, c.ci) + c.frac), mk = "";
   if (li >= 0){
-    var mxp = X(li + 1), right = mxp > W * 0.55, planUp = c.hasPlan && c.cp[li] >= c.ca[li];
+    var mxp = X(li + 0.5), right = mxp > W * 0.55, planUp = c.hasPlan && c.cp[li] >= c.ca[li];
     function lab(y, col, t){return '<text x="' + (mxp + (right ? -8 : 8)) + '" y="' + y + '" text-anchor="' + (right ? "end" : "start") + '" style="fill:' + col + ';font-size:11px;font-weight:bold;paint-order:stroke;stroke:var(--surface);stroke-width:4px">' + t + '</text>'}
     mk += '<circle cx="' + mxp + '" cy="' + Y(c.ca[li]) + '" r="4.5" style="fill:var(--green);stroke:var(--surface);stroke-width:1.5"/>' + lab(Math.min(Y(c.ca[li]) + (planUp ? 15 : -8), Tp + ih - 6), "var(--green)", "Actual " + pctTxt(c.ca[li]));
     if (c.hasPlan) mk += '<circle cx="' + mxp + '" cy="' + Y(c.cp[li]) + '" r="4.5" style="fill:var(--steel);stroke:var(--surface);stroke-width:1.5"/>' + lab(Math.min(Y(c.cp[li]) + (planUp ? -8 : 15), Tp + ih - 6), "var(--steel)", (plannedRev.length ? "Initial plan " : "Plan ") + pctTxt(c.cp[li]));
@@ -620,12 +620,12 @@ function lineSvg(months, cp, ca, cx, hasPlan, o){
     hit += '<rect class="hit" x="' + X(j) + '" y="' + Tp + '" width="' + (iw / n) + '" height="' + ih + '" data-tip="' + esc(tip.join("|")) + '"/>';
   });
   if (!small) g += xAxis(months, function(j){return X(j + 0.5)}, iw, H, Tp + ih);
-  function pts(a, upto, st){var q = [X(0) + "," + Y(st || 0)]; for (var j = 0; j <= upto && j < a.length; j++) q.push(X(j + 1) + "," + Y(a[j])); return q.join(" ")}
+  function pts(a, upto, st){var q = [X(0) + "," + Y(st || 0)]; for (var j = 0; j <= upto && j < a.length; j++) q.push(X(j + 0.5) + "," + Y(a[j])); return q.join(" ")}
   var tx = X(Math.max(0, cx.ci) + cx.frac), mk = "";
   if (o.ytitle) g += '<text transform="rotate(-90 ' + (small ? 9 : 12) + ' ' + (Tp + ih / 2) + ')" x="' + (small ? 9 : 12) + '" y="' + (Tp + ih / 2) + '" text-anchor="middle" style="fill:var(--ink);font-size:' + (small ? 9 : 11) + 'px;font-weight:bold">' + esc(o.ytitle) + '</text>';
   if (o.ref && o.ref > 0 && o.ref <= mx) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(o.ref) + '" y2="' + Y(o.ref) + '" style="stroke:var(--red);stroke-dasharray:1 4;stroke-width:1.5"/><text x="' + (W - R - 2) + '" y="' + (Y(o.ref) - 3) + '" text-anchor="end" style="fill:var(--red);font-size:' + (small ? 8 : 10) + 'px">BoQ quantity ' + q4(o.ref) + '</text>';
   if (li >= 0){
-    var mxp = X(li + 1), right = mxp > W * 0.55;
+    var mxp = X(li + 0.5), right = mxp > W * 0.55;
     function lab(v, y, col, t){return '<text x="' + (mxp + (right ? -7 : 7)) + '" y="' + y + '" text-anchor="' + (right ? "end" : "start") + '" style="fill:' + col + ';font-size:11px;font-weight:bold;paint-order:stroke;stroke:var(--surface);stroke-width:4px">' + t + '</text>'}
     mk += '<circle cx="' + mxp + '" cy="' + Y(ca[li]) + '" r="' + (small ? 3 : 4.5) + '" style="fill:var(--green);stroke:var(--surface);stroke-width:1.5"/>';
     if (hasPlan) mk += '<circle cx="' + mxp + '" cy="' + Y(cp[li]) + '" r="' + (small ? 3 : 4.5) + '" style="fill:var(--steel);stroke:var(--surface);stroke-width:1.5"/>';
