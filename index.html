@@ -27,6 +27,15 @@ nav button.on{background:var(--yellow);border-color:var(--yellow);color:#1b2430}
 
 nav button .ni{display:none}
 nav .railbtn{display:none}
+.menubtn{display:none}
+@media (max-width:759px){
+  .menubtn{display:inline-block}
+  [data-navtoggle]{display:none}
+  main>nav{display:none;flex-direction:column;flex-wrap:nowrap;margin-bottom:12px}
+  main>nav.open{display:flex}
+  main>nav button{text-align:left;width:100%;padding:12px 14px;font-size:16px}
+  main>nav button .ni{display:inline-block;margin-right:10px}
+}
 .nbadge{color:var(--red);font-weight:bold;margin-left:2px}
 nav button .ni svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
 .tl{position:relative;margin:8px 0 0 8px;border-left:2px solid var(--line)}
@@ -175,7 +184,7 @@ function rfiItems(r){var a = r.items; if (Array.isArray(a) && a.length) return a
 function rfiLocs(r){var a = r.locations; if (Array.isArray(a) && a.length) return a; return r.chainage_from ? [{from:r.chainage_from, to:r.chainage_to || null}] : []}
 function billFor(road, item){var k = nk(item); return bills.filter(function(b){return b.item_no === k && b.road === road})[0] || bills.filter(function(b){return b.item_no === k && b.road === BOTH})[0] || null}
 function stagesOf(b){return b ? (stages[b.id] || []) : []}
-function itemCounts(road, it){var b = billFor(road, it.bill_item); if (!b) return true; var s_ = stagesOf(b); if (s_.length) return it.stage === s_[s_.length - 1]; if (b.layers) return Number(it.layer) === b.layers; return true}
+function itemCounts(road, it){var b = billFor(road, it.bill_item); if (!b) return true; var s_ = stagesOf(b); if (s_.length) return it.stage === s_[s_.length - 1]; if (b.layers) return it.final === true || Number(it.layer) === b.layers; return true}
 function chNum(t){t = String(t == null ? "" : t).replace(/\s+/g, ""); var m = /^(\d+)\+(\d+(?:\.\d+)?)$/.exec(t); if (m) return parseInt(m[1], 10) * 1000 + parseFloat(m[2]); return /^\d+(\.\d+)?$/.test(t) ? parseFloat(t) : null}
 function locOverlap(a, b){
   var a0 = chNum(a.from), b0 = chNum(b.from); if (a0 == null || b0 == null) return String(a.from || "") === String(b.from || "");
@@ -346,14 +355,15 @@ function authView(){
 
 var NAV_ICO = {dash:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>', items:'<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>', time:'<path d="M12 3v18"/><circle cx="12" cy="7" r="2"/><circle cx="12" cy="16" r="2"/><path d="M14 7h6M4 16h6"/>', net:'<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8 7l8 1M7 8l2 8M17 10l-7 7"/>', rfi:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>', appr:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>', meas:'<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>', tests:'<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>', comm:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>', draw:'<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>', rpt:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 17v-4M12 17v-7M15 17v-2"/>', task:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>', boq:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M9 4v16"/>', users:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.7 4 2.5 4 6"/>'};
 function navIco(k){return '<span class="ni"><svg viewBox="0 0 24 24" aria-hidden="true">' + (NAV_ICO[k] || "") + '</svg></span>'}
+var navOpen = false;
 var navRail = false; try{navRail = localStorage.getItem("navrail") === "1"}catch(e){}
 var navHide = false; try{navHide = localStorage.getItem("navhide") === "1"}catch(e){}
 function head(){
   var tabs = [["dash", "Dashboard"], ["items", "Items"], ["time", "Timeline"], ["net", "Letter network"], ["rfi", "RFIs"], ["appr", "Approved works"], ["meas", "Measurement sheets"], ["tests", "Test results"], ["comm", "Communications"], ["draw", "Drawings"], ["rpt", "Reports"], ["task", "Tasks"], ["boq", "BoQ"]];
   if (isRole("admin")) tabs.push(["users", "Users"]);
   var waiting = member() ? rfis.filter(function(r){return myTurn(r) || needsDocs(r)}).length : 0;
-  return '<header><h1>Road project tracker</h1><div>' + (member() ? '<button class="ghost" data-navtoggle="1">' + (navHide ? "&#9776; Show tabs" : "&#9776; Hide tabs") + '</button> ' : "") + '<span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
-    (member() && !navHide ? '<nav><button class="ghost railbtn" data-navrail="1" title="' + (navRail ? "Show tab names" : "Shrink tabs to icons") + '">' + (navRail ? "&raquo;" : "&laquo; Collapse") + '</button>' + tabs.map(function(t){var cnt = (t[0] === "rfi" && waiting ? " (" + waiting + " for you)" : "") + (t[0] === "comm" && newLetters().length ? " (" + newLetters().length + " new)" : ""); return '<button class="' + (tab === t[0] ? "on" : "") + '" data-tab="' + t[0] + '" title="' + esc(t[1] + cnt) + '">' + navIco(t[0]) + '<span class="nl">' + t[1] + cnt + '</span>' + (cnt && navRail ? '<span class="nbadge">&bull;</span>' : '') + '</button>'}).join("") + '</nav>' : '') +
+  return '<header><h1>Road project tracker</h1><div>' + (member() ? '<button class="ghost menubtn" data-menu="1" aria-expanded="' + navOpen + '" aria-label="Menu">&#9776; Menu</button> <button class="ghost" data-navtoggle="1">' + (navHide ? "&#9776; Show tabs" : "&#9776; Hide tabs") + '</button> ' : "") + '<span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
+    (member() && !navHide ? '<nav class="' + (navOpen ? "open" : "") + '"><button class="ghost railbtn" data-navrail="1" title="' + (navRail ? "Show tab names" : "Shrink tabs to icons") + '">' + (navRail ? "&raquo;" : "&laquo; Collapse") + '</button>' + tabs.map(function(t){var cnt = (t[0] === "rfi" && waiting ? " (" + waiting + " for you)" : "") + (t[0] === "comm" && newLetters().length ? " (" + newLetters().length + " new)" : ""); return '<button class="' + (tab === t[0] ? "on" : "") + '" data-tab="' + t[0] + '" title="' + esc(t[1] + cnt) + '">' + navIco(t[0]) + '<span class="nl">' + t[1] + cnt + '</span>' + (cnt && navRail ? '<span class="nbadge">&bull;</span>' : '') + '</button>'}).join("") + '</nav>' : '') +
     (msg ? '<div class="err" role="alert">' + esc(msg) + '</div>' : '');
 }
 
@@ -776,7 +786,7 @@ function locRow(l, first){l = l || {}; return '<div class="locrow row" style="di
 function stepCtl(road, item, it){
   var b = billFor(road, item), st = stagesOf(b); it = it || {};
   if (st.length) return '<label>Step<select name="stage"><option value="">Select the step</option>' + st.map(function(n){return '<option value="' + esc(n) + '"' + (it.stage === n ? " selected" : "") + '>' + esc(n) + '</option>'}).join("") + '</select></label>';
-  if (b && b.layers){var o = '<option value="">Select the layer</option>'; for (var i = 1; i <= b.layers; i++) o += '<option value="' + i + '"' + (Number(it.layer) === i ? " selected" : "") + '>Layer ' + i + ' of ' + b.layers + '</option>'; return '<label>Layer<select name="layer">' + o + '</select></label>'}
+  if (b && b.layers){var o = '<option value="">Select the layer</option>'; for (var i = 1; i <= b.layers; i++) o += '<option value="' + i + '"' + (Number(it.layer) === i ? " selected" : "") + '>Layer ' + i + ' of ' + b.layers + '</option>'; return '<label>Layer<select name="layer">' + o + '</select></label> <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" name="final" style="width:auto"' + (it.final ? " checked" : "") + '> Last layer for this section</label>'}
   return '';
 }
 function itemRow(road, it, first){it = it || {}; return '<div class="itmrow row" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:6px"><label style="flex:2;min-width:200px">Bill item (pick or type)<input name="bill_item" list="bi" autocomplete="off" value="' + esc(it.bill_item) + '"></label><span class="stepctl" style="flex:1;min-width:170px">' + stepCtl(road, it.bill_item, it) + '</span>' + (first ? '' : '<button type="button" class="ghost" data-rmrow="1">Remove</button>') + '</div>'}
@@ -784,7 +794,7 @@ function readLocs(f){return [].map.call(f.querySelectorAll(".locrow"), function(
 function readItems(f){return [].map.call(f.querySelectorAll(".itmrow"), function(d){
   var bi = d.querySelector('[name=bill_item]').value.trim(); if (!bi) return null;
   var o = {bill_item:bi}, st = d.querySelector('[name=stage]'), ly = d.querySelector('[name=layer]');
-  if (st && st.value) o.stage = st.value; if (ly && ly.value) o.layer = +ly.value; return o}).filter(Boolean)}
+  if (st && st.value) o.stage = st.value; if (ly && ly.value){o.layer = +ly.value; var fc = d.querySelector('[name=final]'); if (fc && fc.checked) o.final = true} return o}).filter(Boolean)}
 function reqHint(f){
   var road = f.elements.road.value, its = readItems(f); if (!its.length) return "Pick a bill item to see which documents it needs.";
   return its.map(function(i){return i.bill_item + ": " + needsText(road, i.bill_item)}).join(" ");
@@ -850,7 +860,7 @@ function validateRfi(f, self_){
     var b = billFor(road, bi); if (!b) return er.push(tag + bi + " is not in the BoQ for " + (road || "this road") + ".");
     var o = {bill_item:bi}, st = d.querySelector('[name=stage]'), ly = d.querySelector('[name=layer]');
     if (stagesOf(b).length){if (!st || !st.value) return er.push(tag + "choose the step for " + bi + "."); o.stage = st.value}
-    else if (b.layers){if (!ly || !ly.value) return er.push(tag + "choose the layer for " + bi + "."); o.layer = +ly.value}
+    else if (b.layers){if (!ly || !ly.value) return er.push(tag + "choose the layer for " + bi + "."); o.layer = +ly.value; var fc2 = d.querySelector('[name=final]'); if (fc2 && fc2.checked) o.final = true}
     its.push(o);
   });
   if (!f.elements.work_description.value.trim()) er.push("Enter the description of works.");
@@ -1126,13 +1136,13 @@ function printSheet(r, got, prior){
     return es.map(function(h, i){
       var who = h.by_name || (h.by ? nm(h.by) : ""), wl = {commenced:"Works commenced", ongoing:"Works on going", completed:"Works completed", other:"Works: other"}[h.work_status] || "";
       var dec = {approve:"Approved", reject:"Rejected", status:"Work status recorded", provisional:"Provisionally approved (tests pending)", confirm:"Test results confirmed"}[h.decision] || h.decision;
-      return '<tr><td>' + (i ? "" : titles[n - 1]) + '</td><td>' + esc(who) + '</td><td><b>' + dec + '</b><br>' + pdt(h.at, imp && !h.t) + '</td><td>' + esc([wl, h.comment].filter(Boolean).join(". ")) + '</td><td class="sg"></td></tr>'}).join("");
+      return '<tr><td>' + (i ? "" : titles[n - 1]) + '</td><td>' + esc(who) + '</td><td><b style="color:' + (h.decision === "approve" || h.decision === "confirm" ? "#1e7a43" : h.decision === "reject" ? "#c8412b" : "inherit") + '">' + dec + '</b><br>' + pdt(h.at, imp && !h.t) + '</td><td>' + esc([wl, h.comment].filter(Boolean).join(". ")) + '</td><td class="sg"></td></tr>'}).join("");
   }).join("");
   var items = rfiItems(r).map(function(it){return '<tr><td>' + esc(it.bill_item) + '</td><td>' + esc(it.stage || (it.layer ? "Layer " + it.layer : "")) + '</td><td>' + (it.qty != null && it.qty !== "" ? num(it.qty) + ' ' + esc(it.unit) : "") + '</td></tr>'}).join("") || '<tr><td colspan="3" class="m">None recorded</td></tr>';
   var fl = filesOf(r.id);
-  var stat = r.status === "approved" ? (r.provisional ? "APPROVED (TESTS PENDING)" : "APPROVED") : r.status === "returned" ? "REJECTED" : "IN APPROVAL";
+  var stcol = r.status === "approved" ? (r.provisional ? "#b45309" : "#1e7a43") : r.status === "returned" ? "#c8412b" : "#555", stat = r.status === "approved" ? (r.provisional ? "APPROVED (TESTS PENDING)" : "APPROVED") : r.status === "returned" ? "REJECTED" : "IN APPROVAL";
   var ref = hasLater(r) ? laterOf(r) : null, er = earlierOf(r);
-  return '<div class="pg">' + projBlock() + (prior ? '<p class="m" style="margin:0 0 6px"><b>' + esc(prior === true ? "Previous submission (rejected), printed for the record." : prior) + '</b></p>' : '') + '<h1>Request for Inspection ' + rno(r) + ' <span class="st">' + stat + '</span></h1>' +
+  return '<div class="pg">' + projBlock() + (prior ? '<p class="m" style="margin:0 0 6px"><b>' + esc(prior === true ? "Previous submission (rejected), printed for the record." : prior) + '</b></p>' : '') + '<h1>Request for Inspection ' + rno(r) + ' <span class="st" style="color:#fff;background:' + stcol + ';border-color:' + stcol + ';-webkit-print-color-adjust:exact;print-color-adjust:exact">' + stat + '</span></h1>' +
     '<table class="kv"><tr><th>RFI No.</th><td>' + rno(r) + '</td><th>Date submitted</th><td>' + fd(r.date_submitted) + (r.raised_at && (!imp || r.raised_time_known) ? ', ' + pdt(r.raised_at).slice(-5) : '') + '</td></tr>' +
     '<tr><th>Submitted by</th><td>' + esc(r.raised_by_name || nm(r.raised_by)) + '</td><th>Road / side</th><td>' + esc(r.road) + (r.road_side ? ', ' + esc(r.road_side) : '') + '</td></tr>' +
     '<tr><th>Description of works</th><td colspan="3">' + esc(r.work_description) + '</td></tr>' +
@@ -1579,12 +1589,12 @@ function rfiRegBody(){
     return true;
   }).sort(rfiCmp);
   var sel = [rpt.rStatus ? {approved:"Approved", returned:"Rejected", pending:"In approval", prov:"Approved, tests pending"}[rpt.rStatus] : "", rd, (m0 || m1) ? "submitted " + mrText(m0, m1) : "", rpt.rText ? 'containing "' + rpt.rText + '"' : ""].filter(Boolean).join(", ") || "All RFIs";
-  function ap(r, n){var e = (r.history || []).filter(function(h){return h.level === n && (h.decision === "approve" || h.decision === "reject")}).pop(); return e ? (e.decision === "reject" ? "Rejected " : "") + pdt(e.at, true) : ""}
+  function ap(r, n){var e = (r.history || []).filter(function(h){return h.level === n && (h.decision === "approve" || h.decision === "reject")}).pop(); return e ? (e.decision === "reject" ? '<b style="color:#c8412b">Rejected</b> ' : '<span style="color:#1e7a43">Approved</span> ') + pdt(e.at, true) : ""}
   return '<div class="pg">' + projBlock() + '<h1>RFI register</h1><p class="m">Selection: ' + esc(sel) + '. ' + list.length + ' RFI' + (list.length === 1 ? "" : "s") + '.</p>' +
     '<table class="sm"><thead><tr><th>RFI No.</th><th>Date submitted</th><th>Submitted by</th><th>Road and side</th><th>Chainages</th><th>Bill items and quantities</th><th>Status</th><th>Inspector</th><th>Surveyor</th><th>Lab. Tech.</th><th>Materials Eng.</th><th>Deputy Res. Eng.</th><th>Resident Eng.</th></tr></thead><tbody>' +
     (list.map(function(r){
       var rj = (r.history || []).filter(function(h){return h.decision === "reject"})[0];
-      return '<tr><td>' + rno(r) + '</td><td>' + fd(r.date_submitted) + '</td><td>' + esc(r.raised_by_name || nm(r.raised_by)) + '</td><td>' + esc(r.road) + '<br>' + esc(r.road_side) + '</td><td>' + chain(r) + '</td><td>' + rfiItems(r).map(function(it){return esc(lineName(it)) + (it.qty != null && it.qty !== "" ? ' - ' + num(it.qty) + ' ' + esc(it.unit) : '')}).join("<br>") + '<br><span class="m">' + esc(r.work_description) + '</span></td><td>' + esc(rfiStatusText(r)) + (rj && rj.comment ? '<br><span class="m">' + esc(rj.comment) + '</span>' : '') + '</td><td>' + ap(r, 1) + '</td><td>' + ap(r, 2) + '</td><td>' + ap(r, 3) + '</td><td>' + ap(r, 4) + '</td><td>' + ap(r, 5) + '</td><td>' + ap(r, 6) + '</td></tr>'}).join("") || '<tr><td colspan="11" class="m">No RFIs match.</td></tr>') + '</tbody></table></div>';
+      return '<tr><td>' + rno(r) + '</td><td>' + fd(r.date_submitted) + '</td><td>' + esc(r.raised_by_name || nm(r.raised_by)) + '</td><td>' + esc(r.road) + '<br>' + esc(r.road_side) + '</td><td>' + chain(r) + '</td><td>' + rfiItems(r).map(function(it){return esc(lineName(it)) + (it.qty != null && it.qty !== "" ? ' - ' + num(it.qty) + ' ' + esc(it.unit) : '')}).join("<br>") + '<br><span class="m">' + esc(r.work_description) + '</span></td><td><b style="color:' + (r.status === "approved" && !r.provisional ? "#1e7a43" : r.status === "returned" ? "#c8412b" : "#000") + '">' + esc(rfiStatusText(r)) + '</b>' + (rj && rj.comment ? '<br><span class="m">' + esc(rj.comment) + '</span>' : '') + '</td><td>' + ap(r, 1) + '</td><td>' + ap(r, 2) + '</td><td>' + ap(r, 3) + '</td><td>' + ap(r, 4) + '</td><td>' + ap(r, 5) + '</td><td>' + ap(r, 6) + '</td></tr>'}).join("") || '<tr><td colspan="11" class="m">No RFIs match.</td></tr>') + '</tbody></table></div>';
 }
 function dirOk(l, pa, dir){if (!pa) return true; var f = l.from_party === pa, t = (l.to_parties || []).indexOf(pa) > -1; return dir === "from" ? f : dir === "to" ? t : (f || t)}
 function selLetters(){
@@ -1915,7 +1925,7 @@ function aeOpen(id){
   var r = rfis.filter(function(x){return String(x.id) === String(id)})[0]; if (!r) return;
   aed = {id:r.id, ref:r.ref_no || "", date:(r.imported && !r.raised_time_known) ? (r.date_submitted ? r.date_submitted + "T12:00" : "") : (r.raised_at ? lcl(r.raised_at) : (r.date_submitted || "")), odate:"", by:r.raised_by_name || nm(r.raised_by), road:r.road || ROADS[0], side:r.road_side || "", desc:r.work_description || "", rem:r.remarks || "",
     status:r.status, level:r.level || 1, prov:!!r.provisional, reason:"",
-    locs:rfiLocs(r).map(function(l){return [l.from || "", l.to || ""]}), items:rfiItems(r).map(function(i){return [i.bill_item || "", i.stage || "", i.layer || "", i.qty == null ? "" : i.qty, i.unit || ""]}),
+    locs:rfiLocs(r).map(function(l){return [l.from || "", l.to || ""]}), items:rfiItems(r).map(function(i){return [i.bill_item || "", i.stage || "", i.layer || "", i.qty == null ? "" : i.qty, i.unit || "", i.final ? "1" : ""]}),
     hist:(r.history || []).map(function(h){var who = h.by_name || (h.by ? nm(h.by) : ""); return {orig:h, who:who, owho:who, at:lcl(h.at), oat:lcl(h.at), comment:h.comment || ""}})};
   aed.odate = aed.date; aed.timeKnown = !(r.imported && !r.raised_time_known);
   if (!aed.locs.length) aed.locs = [["", ""]]; if (!aed.items.length) aed.items = [["", "", "", "", ""]];
@@ -1927,7 +1937,7 @@ function aeRead(){
   var f = aed; f.ref = v("ae-ref"); f.date = v("ae-date"); f.by = v("ae-by"); f.road = v("ae-road"); f.side = v("ae-side"); f.desc = v("ae-desc"); f.rem = v("ae-rem");
   f.status = v("ae-status"); f.level = +v("ae-level") || 1; f.prov = !!(document.getElementById("ae-prov") || {}).checked; f.reason = v("ae-reason");
   f.locs = f.locs.map(function(_, k){return [v("ae-cf" + k), v("ae-ct" + k)]});
-  f.items = f.items.map(function(_, k){return [v("ae-bi" + k), v("ae-st" + k), v("ae-ly" + k), v("ae-q" + k), v("ae-u" + k)]});
+  f.items = f.items.map(function(_, k){return [v("ae-bi" + k), v("ae-st" + k), v("ae-ly" + k), v("ae-q" + k), v("ae-u" + k), v("ae-fn" + k)]});
   f.hist.forEach(function(h, k){h.who = v("ae-hw" + k); h.at = v("ae-ha" + k); h.comment = v("ae-hc" + k)});
   if (document.getElementById("ae-nl")){f.nl = v("ae-nl"); f.nd = v("ae-nd")}
 }
@@ -1939,7 +1949,7 @@ function aeView(){
     '<label>Road<select id="ae-road">' + ROADS.map(function(x){return '<option' + (x === f.road ? " selected" : "") + '>' + esc(x) + '</option>'}).join("") + '</select></label>' +
     '<label>Road side<select id="ae-side"><option value="">Not recorded</option>' + SIDES.map(function(x){return '<option' + (x === f.side ? " selected" : "") + '>' + x + '</option>'}).join("") + '</select></label></div>';
   h += '<p><b>Chainages</b></p>' + f.locs.map(function(l, k){return '<div class="grid"><label>From<input id="ae-cf' + k + '" value="' + esc(l[0]) + '"></label><label>To<input id="ae-ct' + k + '" value="' + esc(l[1]) + '"></label>' + (f.locs.length > 1 ? '<button class="ghost" data-aedelloc="' + k + '">Remove</button>' : "") + '</div>'}).join("") + '<p><button class="ghost" data-aeaddloc="1">+ Add a chainage</button></p>';
-  h += '<p><b>Bill items</b> <span class="mute">(step and layer only where the item has them)</span></p>' + f.items.map(function(it, k){return '<div class="grid"><label>Bill item<input id="ae-bi' + k + '" value="' + esc(it[0]) + '"></label><label>Step<input id="ae-st' + k + '" value="' + esc(it[1]) + '"></label><label>Layer<input id="ae-ly' + k + '" value="' + esc(it[2]) + '"></label><label>Quantity<input id="ae-q' + k + '" value="' + esc(it[3]) + '"></label><label>Unit<input id="ae-u' + k + '" value="' + esc(it[4]) + '"></label>' + (f.items.length > 1 ? '<button class="ghost" data-aedelitem="' + k + '">Remove</button>' : "") + '</div>'}).join("") + '<p><button class="ghost" data-aeadditem="1">+ Add a bill item</button></p>';
+  h += '<p><b>Bill items</b> <span class="mute">(step and layer only where the item has them)</span></p>' + f.items.map(function(it, k){return '<div class="grid"><label>Bill item<input id="ae-bi' + k + '" value="' + esc(it[0]) + '"></label><label>Step<input id="ae-st' + k + '" value="' + esc(it[1]) + '"></label><label>Layer<input id="ae-ly' + k + '" value="' + esc(it[2]) + '"></label><label>Last layer?<select id="ae-fn' + k + '"><option value="">No</option><option value="1"' + (it[5] === "1" ? " selected" : "") + '>Yes</option></select></label><label>Quantity<input id="ae-q' + k + '" value="' + esc(it[3]) + '"></label><label>Unit<input id="ae-u' + k + '" value="' + esc(it[4]) + '"></label>' + (f.items.length > 1 ? '<button class="ghost" data-aedelitem="' + k + '">Remove</button>' : "") + '</div>'}).join("") + '<p><button class="ghost" data-aeadditem="1">+ Add a bill item</button></p>';
   h += '<label style="display:block">Description of works<textarea id="ae-desc" rows="2" ' + inp + '>' + esc(f.desc) + '</textarea></label><label style="display:block">Comments or remarks by the submitter<textarea id="ae-rem" rows="2" ' + inp + '>' + esc(f.rem) + '</textarea></label>';
   h += '<p><b>Status</b></p><div class="grid"><label>Status<select id="ae-status">' + [["pending", "Still in approval"], ["approved", "Approved"], ["returned", "Returned (rejected)"]].map(function(o){return '<option value="' + o[0] + '"' + (o[0] === f.status ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label>' +
     '<label>With (if in approval) or rejected at<select id="ae-level">' + LEVEL_NAME.map(function(n, i){return '<option value="' + (i + 1) + '"' + (i + 1 === f.level ? " selected" : "") + '>' + n + '</option>'}).join("") + '</select></label>' +
@@ -1955,7 +1965,7 @@ async function aeSave(){
   var d = pdate(f.date.slice(0, 10)); if (d === null){errs.push("the submitted date is not readable"); d = ""}
   var locs = f.locs.filter(function(l){return l[0].trim()}).map(function(l){var o = {from:fmtCh(l[0])}; if (l[1].trim()) o.to = fmtCh(l[1]); return o});
   var items = f.items.filter(function(i){return i[0].trim()}).map(function(i){
-    var o = {bill_item:i[0].trim()}; if (i[1].trim()) o.stage = i[1].trim(); if (String(i[2]).trim()) o.layer = Number(i[2]);
+    var o = {bill_item:i[0].trim()}; if (i[1].trim()) o.stage = i[1].trim(); if (String(i[2]).trim()){o.layer = Number(i[2]); if (i[5] === "1") o.final = true}
     if (String(i[3]).trim() !== ""){var q = pn(i[3]); if (q == null) errs.push("quantity for " + i[0] + " is not a number"); else o.qty = q}
     var u = normUnit(i[4]); if (u) o.unit = u; return o});
   if (f.status === "approved" && !f.hist.some(function(h){return h.orig.decision === "approve"})) errs.push("an approved RFI needs its approval records");
@@ -2419,7 +2429,8 @@ app.addEventListener("click", function(e){
   var io = e.target.closest("[data-itopen]"); if (io){e.preventDefault(); itMode = "item"; itItem = io.dataset.itopen; draw(); window.scrollTo(0, 0); return}
   var b = e.target.closest("button"); if (!b) return;
   if (b.dataset.netopen){var q = b.dataset.netopen, g = 0, byq = {}; letters.forEach(function(l){byq[l.id] = l}); lopen[q] = true; var cu = byq[q]; while (cu && cu.in_reply_to && g++ < 60){lfold[cu.in_reply_to] = true; lopen[cu.in_reply_to] = true; cu = byq[cu.in_reply_to]} tab = "comm"; draw(); window.scrollTo(0, 0); return}
-  if (b.dataset.tab){tab = b.dataset.tab; msg = ""; editing = null; draw()}
+  if (b.dataset.menu){navOpen = !navOpen; draw(); return}
+  if (b.dataset.tab){navOpen = false; tab = b.dataset.tab; msg = ""; editing = null; draw()}
   else if (b.dataset.mode){mode = b.dataset.mode; msg = ""; draw()}
   else if (b.dataset.out){sb.auth.signOut()}
   else if (b.dataset.edit){editing = rfis.filter(function(x){return x.id === b.dataset.edit})[0]; draw(); window.scrollTo(0, 0)}
