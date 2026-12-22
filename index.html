@@ -89,6 +89,71 @@ tbody tr:hover{background:rgba(47,93,124,.07)}
   main.rail>nav button .ni svg{width:22px;height:22px}
 }
 @media (prefers-reduced-motion:reduce){main.enter>*{animation:none!important}*{transition:none!important}}
+
+.ms{display:grid;grid-template-columns:minmax(250px,340px) minmax(0,1fr);gap:16px;align-items:start;margin-top:8px}
+.ml{position:sticky;top:76px;max-height:calc(100vh - 96px);overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.mc{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);padding:8px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface)}
+.mi{padding:10px 12px 10px 12px;border-bottom:1px solid var(--line);border-left:4px solid var(--c,#6b7280);cursor:pointer}
+.mi:hover{background:rgba(47,93,124,.07)}
+.mi.on{background:rgba(47,93,124,.13)}
+.mi .mt{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.mi .mm{font-size:12px;color:var(--mute);text-align:right}
+.mi .ms2{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.mp{min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:14px 18px}
+.mp .mb{display:none;margin:0 0 8px}
+.pf{margin-bottom:12px}.pl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin-bottom:2px}
+.pd{min-width:0;overflow-wrap:anywhere}
+.newbox{padding:10px 14px}.newbox .nbody{margin-top:10px}.newbox .nbody>section{box-shadow:none;margin-bottom:10px}
+@media (max-width:999px){
+  .ms{grid-template-columns:minmax(0,1fr)}
+  .ml{position:static;max-height:none}
+  .ms.sel .ml{display:none}.ms:not(.sel) .mp{display:none}
+  .mp .mb{display:block}
+}
+
+/* Zoho-style layer: top bar, grouped menu, list toolbars, cards, pills. Colours unchanged. */
+body{font:400 14px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",sans-serif}
+button,input,select,textarea{font-family:inherit}
+button{font:600 13px "Segoe UI",system-ui,sans-serif;border-radius:6px;padding:8px 14px}
+h1,h2{font-family:"Segoe UI",system-ui,sans-serif;font-weight:600;letter-spacing:0}
+h1{font-size:19px}h2{font-size:16px;margin-bottom:8px}
+section{border-radius:8px;border-color:#e3e7eb;box-shadow:0 1px 2px rgba(27,36,48,.05);padding:16px 18px}
+main>header{grid-column:1/-1;position:sticky;top:0;z-index:40;background:var(--surface);margin:-16px -16px 16px;padding:10px 16px;border-bottom:1px solid var(--line);box-shadow:0 1px 3px rgba(27,36,48,.08);flex-wrap:nowrap;gap:16px}
+main>header h1{white-space:nowrap;font-size:17px;display:flex;align-items:center;gap:8px}
+main>header h1::before{content:"";width:12px;height:12px;border-radius:3px;background:var(--yellow);display:inline-block}
+.gs{position:relative;flex:1 1 320px;max-width:520px}
+.gs input{width:100%;padding:8px 12px 8px 34px;border:1px solid var(--line);border-radius:18px;background:var(--bg)}
+.gs input:focus{background:var(--surface);outline:2px solid rgba(47,93,124,.35)}
+.gs::before{content:"";position:absolute;left:12px;top:50%;width:9px;height:9px;border:2px solid var(--mute);border-radius:50%;transform:translateY(-70%)}
+.gs::after{content:"";position:absolute;left:23px;top:50%;width:6px;height:2px;background:var(--mute);transform:translateY(5px) rotate(45deg)}
+.gres{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px rgba(27,36,48,.18);max-height:60vh;overflow:auto;z-index:60}
+.gres[hidden]{display:none}
+.gres .gh{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);padding:8px 12px 2px}
+.gres button{display:block;width:100%;text-align:left;background:transparent;color:var(--ink);border:0;border-radius:0;padding:7px 12px;font-weight:400;white-space:normal}
+.gres button:hover{background:rgba(47,93,124,.09)}
+.gres .none{padding:12px;color:var(--mute)}
+.ng{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--mute);margin:10px 4px 2px;font-weight:700;flex-basis:100%}
+@media (min-width:760px){
+  main>header{margin:-16px -24px 16px;padding:10px 24px}
+  main>nav:not(.rail){position:sticky;top:76px;align-self:start}
+  main.rail>nav{top:76px}
+  main.rail>nav .ng{height:1px;background:rgba(255,255,255,.18);margin:6px 6px;font-size:0;width:34px;flex-basis:auto}
+  main:not(.rail)>nav{flex-direction:column;flex-wrap:nowrap;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px}
+  main:not(.rail)>nav button{text-align:left;border:0;background:transparent;border-radius:6px;font-weight:500;padding:9px 12px}
+  main:not(.rail)>nav button:hover{background:rgba(47,93,124,.09)}
+  main:not(.rail)>nav button:not(.on){box-shadow:none}
+  main:not(.rail)>nav button.on{background:rgba(47,93,124,.14);color:var(--steel);box-shadow:inset 3px 0 0 var(--steel);font-weight:700}
+}
+.scroll,section>table,section .scroll{border-radius:8px}
+table{font-size:13.5px}
+th{font-size:11px!important;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);background:#f7f8fa;font-weight:700}
+@media (prefers-color-scheme:dark){th{background:#222d39}}
+td,th{padding:10px 12px}
+tbody tr:hover{background:rgba(47,93,124,.06)}
+.tag{border-radius:999px;padding:2px 10px;font-size:12px}
+.tb{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.tb input[type=search],.tb input:not([type]){max-width:320px}
+button:not(.ghost):not(.on){box-shadow:0 1px 1px rgba(27,36,48,.12)}
 form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:12px;align-items:end}
 label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px}
 input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px;width:100%}
@@ -300,6 +365,41 @@ async function boot(session){
   if (member()) await loadAll();
   draw();
 }
+var msSel = {}, msPick = {};
+function msum(id, t, sub, meta, col){var c = function(x){return String(x == null ? "" : x).replace(/\|/g, "/").replace(/\s+/g, " ").trim()}; return ' data-mid="' + esc(id) + '" data-sum="' + esc([c(t), c(sub).slice(0, 90), c(meta), c(col)].join("|")) + '"'}
+function splitView(){
+  var items = [].slice.call(app.querySelectorAll("[data-mid]")); if (!items.length) return;
+  var kind = tab, first = items[0], isTr = first.tagName === "TR", table = isTr ? first.closest("table") : null;
+  var anchor = isTr ? (table.closest(".scroll") || table) : first, heads = table ? [].map.call(table.querySelectorAll("thead th"), function(h){return h.textContent.trim()}) : [];
+  var sel = items.filter(function(i){return i.dataset.mid === msSel[kind]})[0] || items[0];
+  var wrap = document.createElement("div"); wrap.className = "ms" + (msPick[kind] ? " sel" : "");
+  var lh = items.map(function(it){var q = (it.dataset.sum || "").split("|");
+    return '<div class="mi' + (it === sel ? " on" : "") + '" role="button" tabindex="0" data-msel="' + esc(it.dataset.mid) + '" style="--c:' + esc(q[3] || "#6b7280") + '"><div class="mt"><b>' + esc(q[0]) + '</b><span class="mm">' + esc(q[2]) + '</span></div><div class="ms2">' + esc(q[1]) + '</div></div>'}).join("");
+  wrap.innerHTML = '<div class="ml"><div class="mc">' + items.length + ' shown</div>' + lh + '</div><div class="mp"><p class="mb"><button class="ghost" data-msback="1">&lsaquo; Back to the list</button></p><div class="pd"></div></div>';
+  var pd = wrap.querySelector(".pd"), mark = document.createComment("ms"); anchor.parentNode.insertBefore(mark, anchor);
+  if (isTr){
+    [].forEach.call(sel.children, function(td, i){
+      var d = document.createElement("div"); d.className = "pf"; var lab = heads[i] || "";
+      if (lab){var l = document.createElement("div"); l.className = "pl"; l.textContent = lab; d.appendChild(l)}
+      var b = document.createElement("div"); while (td.firstChild) b.appendChild(td.firstChild); d.appendChild(b); pd.appendChild(d);
+    });
+  } else pd.appendChild(sel);
+  mark.parentNode.insertBefore(wrap, mark); mark.parentNode.removeChild(mark);
+  items.forEach(function(it){if (it !== sel && it.parentNode) it.parentNode.removeChild(it)});
+  if (isTr && anchor.parentNode) anchor.parentNode.removeChild(anchor);
+  var host = wrap; while (host && host.parentNode !== app) host = host.parentNode;
+  if (host){
+    var kids_ = [].slice.call(app.children), hi = kids_.indexOf(host), pre = kids_.slice(0, hi).filter(function(n){return n.tagName === "SECTION"}).slice(1);
+    if (pre.length){
+      var nb = document.createElement("section"), opn = newOpen[kind] || !!(editing || replyTo || led || limp || hform || aed || imp || himp);
+      nb.className = "newbox"; nb.innerHTML = '<button class="ghost" data-newtoggle="1">' + (opn ? "&minus; Hide" : "&#65291; New, import and edit tools") + '</button><div class="nbody"' + (opn ? "" : " hidden") + '></div>';
+      var nbd = nb.querySelector(".nbody"); pre.forEach(function(n){nbd.appendChild(n)}); app.insertBefore(nb, host);
+    }
+  }
+  var ml = wrap.querySelector(".ml"); if (ml && msScroll[kind]) ml.scrollTop = msScroll[kind];
+}
+var msScroll = {}, newOpen = {};
+
 function labelTables(){
   [].forEach.call(document.querySelectorAll("#app table"), function(t){
     var hs = [].map.call(t.querySelectorAll("thead th"), function(h){return h.textContent.trim()}); if (!hs.length) return;
@@ -387,8 +487,8 @@ function head(){
   var tabs = [["dash", "Dashboard"], ["items", "Items"], ["time", "Timeline"], ["net", "Letter network"], ["rfi", "RFIs"], ["appr", "Approved works"], ["meas", "Measurement sheets"], ["tests", "Test results"], ["comm", "Communications"], ["draw", "Drawings"], ["rpt", "Reports"], ["task", "Tasks"], ["boq", "BoQ"]];
   if (isRole("admin")) tabs.push(["users", "Users"]);
   var waiting = member() ? rfis.filter(function(r){return myTurn(r) || needsDocs(r)}).length : 0;
-  return '<header><h1>Road project tracker</h1><div>' + (member() ? '<button class="ghost menubtn" data-menu="1" aria-expanded="' + navOpen + '" aria-label="Menu">&#9776; Menu</button> <button class="ghost" data-navtoggle="1">' + (navHide ? "&#9776; Show tabs" : "&#9776; Hide tabs") + '</button> ' : "") + '<span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
-    (member() && !navHide ? '<nav class="' + (navOpen ? "open" : "") + '"><button class="ghost railbtn" data-navrail="1" title="' + (navRail ? "Show tab names" : "Shrink tabs to icons") + '">' + (navRail ? "&raquo;" : "&laquo; Collapse") + '</button>' + tabs.map(function(t){var cnt = (t[0] === "rfi" && waiting ? " (" + waiting + " for you)" : "") + (t[0] === "comm" && newLetters().length ? " (" + newLetters().length + " new)" : ""); return '<button class="' + (tab === t[0] ? "on" : "") + '" data-tab="' + t[0] + '" title="' + esc(t[1] + cnt) + '">' + navIco(t[0]) + '<span class="nl">' + t[1] + cnt + '</span>' + (cnt && navRail ? '<span class="nbadge">&bull;</span>' : '') + '</button>'}).join("") + '</nav>' : '') +
+  return '<header><h1>Road project tracker</h1>' + (member() ? '<div class="gs"><input data-gs="1" id="gsearch" autocomplete="off" placeholder="Search RFIs, letters, bill items (press / )"><div class="gres" id="gres" hidden></div></div>' : '') + '<div style="white-space:nowrap">' + (member() ? '<button class="ghost menubtn" data-menu="1" aria-expanded="' + navOpen + '" aria-label="Menu">&#9776; Menu</button> <button class="ghost" data-navtoggle="1">' + (navHide ? "&#9776; Show tabs" : "&#9776; Hide tabs") + '</button> ' : "") + '<span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
+    (member() && !navHide ? '<nav class="' + (navOpen ? "open" : "") + '"><button class="ghost railbtn" data-navrail="1" title="' + (navRail ? "Show tab names" : "Shrink tabs to icons") + '">' + (navRail ? "&raquo;" : "&laquo; Collapse") + '</button>' + tabs.map(function(t){var gh = {dash:"Overview", rfi:"Approvals", comm:"Documents", task:"Manage"}[t[0]], cnt = (t[0] === "rfi" && waiting ? " (" + waiting + " for you)" : "") + (t[0] === "comm" && newLetters().length ? " (" + newLetters().length + " new)" : ""); return (gh ? '<div class="ng">' + gh + '</div>' : '') + '<button class="' + (tab === t[0] ? "on" : "") + '" data-tab="' + t[0] + '" title="' + esc(t[1] + cnt) + '">' + navIco(t[0]) + '<span class="nl">' + t[1] + cnt + '</span>' + (cnt && navRail ? '<span class="nbadge">&bull;</span>' : '') + '</button>'}).join("") + '</nav>' : '') +
     (msg ? '<div class="err" role="alert">' + esc(msg) + '</div>' : '');
 }
 
@@ -1007,7 +1107,7 @@ function rfiView(){
     var lt = r.status === "returned" ? laterOf(r) : null, er = earlierOf(r);
     if (lt) act += '<div class="rfi-meta">Resubmitted as ' + rno(lt) + '</div>';
     if (er) act += '<div class="rfi-meta">Resubmission of ' + rno(er) + '</div>';
-    return '<tr><td>' + rno(r) + '<br><span class="tag t-' + (isProv ? "behind" : r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + st + '</span>' + (dp.length ? '<br><span class="tag t-behind">Repeat: already approved as ' + dp.slice(0, 3).map(rno).join(", ") + '</span>' : '') + (r.imported ? '<br><span class="rfi-meta">Imported record</span>' : '') + (r.edited_at ? '<br><span class="rfi-meta">Edited by ' + esc(r.edited_by_name || "admin") + ', ' + fd(r.edited_at) + '</span>' : '') + '</td>' +
+    return '<tr' + msum(r.id, rno(r), (r.work_description || "") + " " + loc(r).replace(/<[^>]+>/g, ""), fd(r.date_submitted).replace(/<[^>]+>/g, "") + " - " + st, isProv ? "#b45309" : r.status === "pending" ? "#2f5d7c" : r.status === "returned" ? "#c8412b" : "#2e7d4f") + '><td>' + rno(r) + '<br><span class="tag t-' + (isProv ? "behind" : r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + st + '</span>' + (dp.length ? '<br><span class="tag t-behind">Repeat: already approved as ' + dp.slice(0, 3).map(rno).join(", ") + '</span>' : '') + (r.imported ? '<br><span class="rfi-meta">Imported record</span>' : '') + (r.edited_at ? '<br><span class="rfi-meta">Edited by ' + esc(r.edited_by_name || "admin") + ', ' + fd(r.edited_at) + '</span>' : '') + '</td>' +
       '<td>' + fd(r.date_submitted) + '<br><span class="rfi-meta">by ' + esc(r.raised_by_name || nm(r.raised_by)) + '</span></td>' +
       '<td><b>' + loc(r) + '</b><br>' + chain(r) + '</td>' +
       '<td>' + rfiItems(r).map(function(it){return '<b>' + itemText(it) + '</b>' + (it.qty != null && it.qty !== "" ? ' <span class="rfi-meta">' + (r.provisional ? "tests pending, " : "") + num(it.qty) + ' ' + esc(it.unit) + '</span>' : '')}).join("<br>") + (rfiItems(r).length ? '<br>' : '') + esc(r.work_description) + (r.remarks ? '<br><span class="rfi-meta">Remarks: ' + esc(r.remarks) + '</span>' : '') + '</td><td>' + hist + fhtml + act + '</td></tr>';
@@ -1275,7 +1375,7 @@ function docsView(kind){
   }).sort(function(a, b){return (b.f.uploaded_at || "") < (a.f.uploaded_at || "") ? -1 : 1});
   var pages = Math.max(1, Math.ceil(list.length / PAGE)); if (docPage > pages) docPage = pages;
   var rows = list.slice((docPage - 1) * PAGE, docPage * PAGE).map(function(x){var r = x.r;
-    return '<tr><td><a href="#" data-file="' + esc(x.f.path) + '">' + esc(x.f.file_name) + '</a><br><span class="rfi-meta">Uploaded ' + (x.f.uploaded_at ? fmt(ms(x.f.uploaded_at)) : "") + ' by ' + esc(nm(x.f.uploaded_by)) + '</span></td><td><button class="ghost" data-printfile="' + x.f.id + '">Print</button>' + delBtn("delfile", x.f.id) + '</td><td>' + (r ? rno(r) + '<br><span class="tag t-' + (r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + esc(rfiStatusText(r)) + '</span>' : "RFI removed") + '</td>' +
+    return '<tr' + msum(x.f.id, x.f.file_name, r ? rno(r) + " " + (r.road || "") : "", x.f.uploaded_at ? fmt(ms(x.f.uploaded_at)) : "", kind === "tests" ? "#0e7490" : "#2f5d7c") + '><td><a href="#" data-file="' + esc(x.f.path) + '">' + esc(x.f.file_name) + '</a><br><span class="rfi-meta">Uploaded ' + (x.f.uploaded_at ? fmt(ms(x.f.uploaded_at)) : "") + ' by ' + esc(nm(x.f.uploaded_by)) + '</span></td><td><button class="ghost" data-printfile="' + x.f.id + '">Print</button>' + delBtn("delfile", x.f.id) + '</td><td>' + (r ? rno(r) + '<br><span class="tag t-' + (r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + esc(rfiStatusText(r)) + '</span>' : "RFI removed") + '</td>' +
       '<td>' + (r ? esc(r.road) + (r.road_side ? ", " + esc(r.road_side) : "") + '<br>' + chain(r) : "") + '</td><td>' + (r ? rfiItems(r).map(itemText).join("<br>") : "") + '</td></tr>'}).join("");
   return '<section><h2>' + title + '</h2><p class="mute">Every ' + (kind === "measurement" ? "measurement sheet" : "set of test results") + ' attached to an RFI, newest first. Click a file name to open it. New files are attached from the RFI register. Each file has a Print button; lists and combined documents are in the Reports tab.</p>' +
     '<label style="max-width:420px">Search<input type="search" data-docq="1" placeholder="File name, RFI number, bill item, chainage..." value="' + esc(docQ) + '"></label>' +
@@ -1491,7 +1591,7 @@ function commView(){
   h += '<section><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;margin-bottom:8px"><label>Search<input type="search" data-lq="1" placeholder="Reference, subject, party..." value="' + esc(lQ) + '"></label>' +
     '<p style="margin:0 0 8px"><button class="ghost" data-rptgo="commchain">Print the register by conversation</button></p><label>Party<select data-lparty="1"><option value="">All parties</option>' + PARTY_LIST.map(function(q){return '<option' + (lParty === q ? " selected" : "") + '>' + q + '</option>'}).join("") + '</select></label><label>Letters<select data-ldir="1">' + [["any", "sent or received by the party"], ["from", "sent by the party"], ["to", "addressed to the party"]].map(function(o){return '<option value="' + o[0] + '"' + (lDir === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label><label>Show<select data-lfilter="1">' + [["", "All letters"], ["mine", "Addressed to my party"], ["new", "New for me"]].map(function(o){return '<option value="' + o[0] + '"' + (lFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
     '<p style="margin:0 0 6px"><button data-lsort="1">' + (lSort === "old" ? "Earliest first (switch)" : "Latest first (switch)") + '</button></p><p style="margin:0 0 6px">' + PARTY_LIST.map(function(q){return '<span class="lpill" style="background:' + pcol(q) + ';margin-right:6px">' + q + '</span>'}).join("") + '<button class="ghost" data-lall="open">Open all</button> <button class="ghost" data-lall="close">Close all</button></p><p class="mute" style="margin:0">' + roots.length + ' conversation' + (roots.length === 1 ? "" : "s") + ', ' + (lSort === "old" ? "earliest" : "latest") + ' first. Replies sit under the letter they answer. Press the branch button under a letter to open its replies.</p>' +
-    (roots.slice((lPage - 1) * 15, lPage * 15).map(function(r){return render(r, 0, "1")}).join("") || '<p class="mute">No letters recorded yet.</p>') + pager(lPage, roots.length, 15, "lpage") + '</section>';
+    (roots.slice((lPage - 1) * 15, lPage * 15).map(function(r, ri){var nd = desc(r); if (r.id === msSel.comm || (ri === 0 && !roots.slice((lPage - 1) * 15, lPage * 15).some(function(z){return z.id === msSel.comm}))) lopen[r.id] = true; return '<div' + msum(r.id, r.ref_no, r.subject, fd(r.letter_date) + (nd ? " - " + nd + " repl" + (nd === 1 ? "y" : "ies") : ""), pcol(r.from_party)) + '>' + render(r, 0, "1") + '</div>'}).join("") || '<p class="mute">No letters recorded yet.</p>') + pager(lPage, roots.length, 15, "lpage") + '</section>';
   return h;
 }
 // ===== Drawings =====
@@ -1507,7 +1607,7 @@ function drawView(){
   var shown = list.slice(0, drLimit);
   h += '<section><p class="mute" style="margin-top:0">' + list.length + ' drawing' + (list.length === 1 ? "" : "s") + '</p>' + (shown.map(function(d){
     var rv = revsOf(d), cur = rv[0];
-    return '<div style="border:1px solid var(--line);border-radius:4px;padding:10px;margin-top:8px"><div><b>' + esc(d.drawing_no) + '</b> ' + esc(d.title) + (d.category ? ' <span class="tag t-wait">' + esc(d.category) + '</span>' : '') + (d.road ? ' <span class="rfi-meta">' + esc(d.road) + '</span>' : '') + '</div>' +
+    return '<div' + msum(d.id, d.drawing_no, d.title, cur ? "Rev " + cur.rev + ", " + fd(cur.rev_date) : "No revisions", "#2f5d7c") + ' style="border:1px solid var(--line);border-radius:4px;padding:10px;margin-top:8px"><div><b>' + esc(d.drawing_no) + '</b> ' + esc(d.title) + (d.category ? ' <span class="tag t-wait">' + esc(d.category) + '</span>' : '') + (d.road ? ' <span class="rfi-meta">' + esc(d.road) + '</span>' : '') + '</div>' +
       '<div class="rfi-meta">' + (cur ? 'Current: revision <b>' + esc(cur.rev) + '</b>, ' + fd(cur.rev_date) + (cur.description ? ' - ' + esc(cur.description) : '') : 'No revisions yet') + ' &nbsp;|&nbsp; ' + rv.length + ' revision' + (rv.length === 1 ? "" : "s") + '</div>' +
       (cur && cur.path ? '<div style="margin-top:4px"><a href="#" data-pfile="' + esc(cur.path) + '">Open current drawing (' + esc(cur.file_name) + ')</a></div>' : '') +
       '<details style="margin-top:6px"><summary>Revision history and amendments</summary><div class="scroll"><table style="min-width:520px"><thead><tr><th>Rev</th><th>Date</th><th>Amendment</th><th>File</th><th></th></tr></thead><tbody>' +
@@ -2458,7 +2558,7 @@ function draw(){
   if (!me){app.innerHTML = authView(); return}
   if (!member()){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
   app.classList.toggle("nonav", navHide); app.classList.toggle("rail", navRail && !navHide);
-  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, time:timeView, net:netView, boq:boqView, users:usersView}[tab] || dash)(); labelTables();
+  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, time:timeView, net:netView, boq:boqView, users:usersView}[tab] || dash)(); labelTables(); if (/^(rfi|meas|tests|comm|draw)$/.test(tab)) splitView();
   var rf = app.querySelector('form[data-form="rfi"]'); if (rf) formHints(rf);
   if (lastTabAnim !== tab){lastTabAnim = tab; app.classList.add("enter"); clearTimeout(enterT); enterT = setTimeout(function(){app.classList.remove("enter")}, 1100)}
 }
@@ -2476,6 +2576,11 @@ app.addEventListener("click", function(e){
     });
     return;
   }
+  if (!e.target.closest(".gs")){var gb = document.getElementById("gres"); if (gb) gb.hidden = true}
+  var nt_ = e.target.closest("[data-newtoggle]"); if (nt_){newOpen[tab] = !newOpen[tab]; draw(); return}
+  var ms_ = e.target.closest("[data-msel]"); if (ms_){var ml_ = app.querySelector(".ml"); if (ml_) msScroll[tab] = ml_.scrollTop; msSel[tab] = ms_.dataset.msel; msPick[tab] = true; draw(); window.scrollTo(0, 0); return}
+  var mb_ = e.target.closest("[data-msback]"); if (mb_){msPick[tab] = false; draw(); return}
+  var gg = e.target.closest("[data-gsgo]"); if (gg){gsGo(gg.dataset.gsgo); return}
   var nn = e.target.closest("[data-netnode]"); if (nn){netSel = nn.dataset.netnode; draw(); return}
   var io = e.target.closest("[data-itopen]"); if (io){e.preventDefault(); itMode = "item"; itItem = io.dataset.itopen; draw(); window.scrollTo(0, 0); return}
   var b = e.target.closest("button"); if (!b) return;
@@ -2660,7 +2765,29 @@ app.addEventListener("mousemove", function(e){var h = e.target.closest && e.targ
 app.addEventListener("mouseleave", hideTip);
 app.addEventListener("click", function(e){var h = e.target.closest && e.target.closest(".hit"); if (h) showTip(h.dataset.tip, e.clientX, e.clientY); else hideTip()});
 var rfiTimer = null;
+function gsRun(q){
+  var toks = String(q || "").toLowerCase().split(/\s+/).filter(Boolean), box = document.getElementById("gres"); if (!box) return;
+  if (!toks.length){box.hidden = true; box.innerHTML = ""; return}
+  function hit(h){h = h.toLowerCase(); return toks.every(function(t){return h.indexOf(t) > -1})}
+  var r1 = rfis.filter(function(r){return hit([r.ref_no, "rfi " + r.rfi_no, r.work_description, r.raised_by_name, r.road, r.chainage_from, r.chainage_to, rfiItems(r).map(lineName).join(" ")].join(" "))}).slice(0, 6),
+      l1 = letters.filter(function(l){return hit([l.ref_no, l.subject, l.from_party, (l.to_parties || []).join(" "), l.notes].join(" "))}).slice(0, 6),
+      b1 = bills.filter(function(b){return hit([b.item_no, b.description].join(" "))}).slice(0, 6), h = "";
+  if (r1.length) h += '<div class="gh">RFIs</div>' + r1.map(function(r){return '<button data-gsgo="rfi:' + r.id + '"><b>' + rno(r) + '</b> <span class="mute">' + esc(String(r.work_description || "").slice(0, 70)) + '</span></button>'}).join("");
+  if (l1.length) h += '<div class="gh">Letters</div>' + l1.map(function(l){return '<button data-gsgo="let:' + l.id + '"><b>' + esc(l.ref_no) + '</b> <span class="mute">' + esc(String(l.subject || "").slice(0, 70)) + '</span></button>'}).join("");
+  if (b1.length) h += '<div class="gh">Bill items</div>' + b1.map(function(b){return '<button data-gsgo="bill:' + b.id + '"><b>' + esc(b.item_no) + '</b> <span class="mute">' + esc(String(b.description || "").slice(0, 70)) + ' (' + esc(b.road) + ')</span></button>'}).join("");
+  box.innerHTML = h || '<div class="none">Nothing found.</div>'; box.hidden = false;
+}
+function gsGo(v){
+  var k = v.split(":")[0], id = v.slice(k.length + 1);
+  if (k === "rfi"){var r = rfis.filter(function(x){return x.id === id})[0]; tab = "rfi"; rfiQ = r ? (r.ref_no || String(r.rfi_no)) : ""; rfiPage = 1}
+  else if (k === "let"){var l = letters.filter(function(x){return x.id === id})[0]; tab = "comm"; lQ = l ? l.ref_no : ""; lPage = 1}
+  else {tab = "boq"}
+  navOpen = false; draw(); window.scrollTo(0, 0);
+}
+document.addEventListener("keydown", function(e){if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test((e.target.tagName || ""))){var g = document.getElementById("gsearch"); if (g){e.preventDefault(); g.focus()}} if (e.key === "Escape"){var b = document.getElementById("gres"); if (b) b.hidden = true}});
+
 app.addEventListener("input", function(e){
+  if (e.target.dataset && e.target.dataset.gs !== undefined){gsRun(e.target.value); return}
   if (e.target.form && e.target.form.dataset && e.target.form.dataset.form === "rfi") revealForm(e.target.form);
   var t = e.target, key = t.dataset.rfiq !== undefined ? "rfiq" : t.dataset.docq !== undefined ? "docq" : t.dataset.lq !== undefined ? "lq" : t.dataset.drq !== undefined ? "drq" : "";
   if (!key) return;
