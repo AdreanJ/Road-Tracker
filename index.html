@@ -90,6 +90,24 @@ tbody tr:hover{background:rgba(47,93,124,.07)}
 }
 @media (prefers-reduced-motion:reduce){main.enter>*{animation:none!important}*{transition:none!important}}
 
+.gth{margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.gts{font-size:20px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.gtm{margin-top:6px;color:var(--mute);font-size:13px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.gm{border:1px solid var(--line);border-radius:8px;margin-bottom:8px;background:var(--surface);overflow:hidden}
+.gm.open{box-shadow:0 2px 8px rgba(27,36,48,.1)}
+.gmh{display:flex;gap:12px;align-items:center;padding:10px 12px;cursor:pointer}
+.gmh:hover{background:rgba(47,93,124,.06)}
+.gav{flex:none;width:36px;height:36px;border-radius:50%;background:var(--c);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+.gmw{flex:1;min-width:0}
+.gsn{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gm.open .gsn{display:none}
+.gmd{flex:none;font-size:12.5px;color:var(--mute);white-space:nowrap}
+.gmb{display:none;padding:2px 14px 14px 60px;border-top:1px solid var(--line)}
+.gm.open .gmb{display:block}
+.gm.open .gmh{border-left:4px solid var(--c)}
+.gre{font-size:12.5px;color:var(--mute);background:var(--bg);border-radius:10px;padding:1px 8px;margin-left:6px}
+@media (max-width:600px){.gmb{padding-left:14px}.gmd{font-size:11.5px}}
+
 .ms{display:grid;grid-template-columns:minmax(250px,340px) minmax(0,1fr);gap:16px;align-items:start;margin-top:8px}
 .ml{position:sticky;top:76px;max-height:calc(100vh - 96px);overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
 .mc{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);padding:8px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface)}
@@ -1557,6 +1575,27 @@ async function ledSave(){
   if (u.error){msg = /duplicate|unique/i.test(u.error.message) ? "Another letter from " + f.from + " already has the reference " + f.ref.trim() + "." : "Could not save: " + u.error.message; draw(); window.scrollTo(0, 0); return}
   led = null; msg = ""; await loadAll(); await relinkReplies(); await loadAll(); draw();
 }
+
+var gmOpen = {};
+function threadView(root, all, byId){
+  var msgs = all.slice().sort(function(a, b){return (a.letter_date < b.letter_date ? -1 : a.letter_date > b.letter_date ? 1 : 0) || ((a.created_at || "") < (b.created_at || "") ? -1 : 1)});
+  var last = msgs[msgs.length - 1], parts = {}; msgs.forEach(function(m){parts[m.from_party] = 1});
+  var h = '<div class="gth"><div class="gts">' + esc(root.subject) + '</div><div class="gtm">' + msgs.length + ' message' + (msgs.length === 1 ? "" : "s") + ' &nbsp;' + Object.keys(parts).map(function(q){return '<span class="lpill" style="background:' + pcol(q) + '">' + esc(q) + '</span>'}).join(" ") +
+    ' &nbsp;<button class="ghost" data-gmall="open" data-gmroot="' + root.id + '">Expand all</button> <button class="ghost" data-gmall="close" data-gmroot="' + root.id + '">Collapse all</button></div></div>';
+  msgs.forEach(function(l){
+    var par = l.in_reply_to ? byId[l.in_reply_to] : null, isNew = !l.imported && mineLetter(l) && !lreads[l.id] && l.posted_by !== me.id, col = pcol(l.from_party);
+    var open = gmOpen[l.id] !== undefined ? gmOpen[l.id] : (l === last || isNew);
+    var snip = String(l.notes || l.subject || "").replace(/\s+/g, " ").slice(0, 140);
+    h += '<div class="gm' + (open ? " open" : "") + '" style="--c:' + col + '"><div class="gmh" data-gmt="' + l.id + '"><span class="gav">' + esc(String(l.from_party || "?").charAt(0)) + '</span><div class="gmw"><div class="gmn"><b>' + esc(l.from_party) + '</b> <span class="mute">to ' + (esc((l.to_parties || []).join(", ")) || "not stated") + '</span></div><div class="gsn">' + esc(l.ref_no) + ' - ' + esc(snip) + '</div></div><div class="gmd">' + (isNew ? '<span class="tag t-behind">New</span> ' : '') + (l.path ? '&#128206; ' : '') + fd(l.letter_date) + '</div></div>' +
+      '<div class="gmb"><div><b>' + esc(l.ref_no) + '</b>' + (par ? ' <span class="gre">&#8617; In reply to <b>' + esc(par.ref_no) + '</b> (' + esc(par.from_party) + ', ' + fd(par.letter_date) + ')</span>' : '') + '</div>' +
+      (l.subject !== root.subject ? '<div class="mute">Subject: ' + esc(l.subject) + '</div>' : '') +
+      (l.notes ? '<div style="white-space:pre-line;margin-top:6px">' + esc(l.notes) + '</div>' : '<div class="mute" style="margin-top:6px">No summary recorded.</div>') + (!par && l.reply_ref ? '<div class="rfi-meta">Refers to: ' + esc(l.reply_ref) + '</div>' : '') +
+      '<div class="rfi-meta" style="margin-top:6px">Recorded by ' + esc(nm(l.posted_by)) + '</div>' +
+      '<div style="margin-top:8px">' + (l.path ? '<a href="#" data-pfile="' + esc(l.path) + '" data-letter="' + l.id + '">Open letter (' + esc(l.file_name) + ')</a>' + delBtn("dellet", l.id) : '<span class="mute">No letter file attached.</span>' + ((me && (l.posted_by === me.id || isRole("admin"))) ? ' <input type="file" data-lfor="' + l.id + '"> <button class="ghost" data-lattach="' + l.id + '">Attach letter</button>' : '')) +
+      '<div class="row" style="margin-top:8px">' + (canRaise() || isRole("resident_engineer") ? '<button data-reply="' + l.id + '">&#8617; Reply</button> ' : '') + (isNew ? '<button class="ghost" data-lread="' + l.id + '">Mark as read</button> ' : '') + ((isRole("admin") || (me && l.posted_by === me.id)) ? '<button class="ghost" data-ledit="' + l.id + '">Edit</button> ' : '') + (isRole("admin") ? '<button class="ghost" data-ldel="' + l.id + '">Delete</button>' : '') + '</div></div></div></div>';
+  });
+  return h;
+}
 function commView(){
   var byId = {}; letters.forEach(function(l){byId[l.id] = l});
   var kids = {}; letters.forEach(function(l){if (l.in_reply_to && byId[l.in_reply_to]) (kids[l.in_reply_to] = kids[l.in_reply_to] || []).push(l)});
@@ -1602,8 +1641,8 @@ function commView(){
   }
   h += '<section><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;margin-bottom:8px"><label>Search<input type="search" data-lq="1" placeholder="Reference, subject, party..." value="' + esc(lQ) + '"></label>' +
     '<p style="margin:0 0 8px"><button class="ghost" data-rptgo="commchain">Print the register by conversation</button></p><label>Party<select data-lparty="1"><option value="">All parties</option>' + PARTY_LIST.map(function(q){return '<option' + (lParty === q ? " selected" : "") + '>' + q + '</option>'}).join("") + '</select></label><label>Letters<select data-ldir="1">' + [["any", "sent or received by the party"], ["from", "sent by the party"], ["to", "addressed to the party"]].map(function(o){return '<option value="' + o[0] + '"' + (lDir === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label><label>Show<select data-lfilter="1">' + [["", "All letters"], ["mine", "Addressed to my party"], ["new", "New for me"]].map(function(o){return '<option value="' + o[0] + '"' + (lFilter === o[0] ? " selected" : "") + '>' + o[1] + '</option>'}).join("") + '</select></label></div>' +
-    '<p style="margin:0 0 6px"><button data-lsort="1">' + (lSort === "old" ? "Earliest first (switch)" : "Latest first (switch)") + '</button></p><p style="margin:0 0 6px">' + PARTY_LIST.map(function(q){return '<span class="lpill" style="background:' + pcol(q) + ';margin-right:6px">' + q + '</span>'}).join("") + '<button class="ghost" data-lall="open">Open all</button> <button class="ghost" data-lall="close">Close all</button></p><p class="mute" style="margin:0">' + roots.length + ' conversation' + (roots.length === 1 ? "" : "s") + ', ' + (lSort === "old" ? "earliest" : "latest") + ' first. Replies sit under the letter they answer. Press the branch button under a letter to open its replies.</p>' +
-    (roots.slice((lPage - 1) * 15, lPage * 15).map(function(r, ri){var nd = desc(r); if (r.id === msSel.comm || (ri === 0 && !roots.slice((lPage - 1) * 15, lPage * 15).some(function(z){return z.id === msSel.comm}))) lopen[r.id] = true; return '<div' + msum(r.id, r.ref_no, r.subject, fd(r.letter_date) + (nd ? " - " + nd + " repl" + (nd === 1 ? "y" : "ies") : ""), pcol(r.from_party)) + '>' + render(r, 0, "1") + '</div>'}).join("") || '<p class="mute">No letters recorded yet.</p>') + pager(lPage, roots.length, 15, "lpage") + '</section>';
+    '<p style="margin:0 0 6px"><button data-lsort="1">' + (lSort === "old" ? "Earliest first (switch)" : "Latest first (switch)") + '</button></p><p style="margin:0 0 6px">' + PARTY_LIST.map(function(q){return '<span class="lpill" style="background:' + pcol(q) + ';margin-right:6px">' + q + '</span>'}).join("") + '</p><p class="mute" style="margin:0">' + roots.length + ' conversation' + (roots.length === 1 ? "" : "s") + ', ' + (lSort === "old" ? "earliest" : "latest") + ' first. Each conversation opens on the right with its letters in date order, like an email thread. Press a letter to open or close it.</p>' +
+    (roots.slice((lPage - 1) * 15, lPage * 15).map(function(r, ri){var nd = desc(r); if (r.id === msSel.comm || (ri === 0 && !roots.slice((lPage - 1) * 15, lPage * 15).some(function(z){return z.id === msSel.comm}))) lopen[r.id] = true; return '<div' + msum(r.id, r.ref_no, r.subject, fd(r.letter_date) + (nd ? " - " + nd + " repl" + (nd === 1 ? "y" : "ies") : ""), pcol(r.from_party)) + '>' + threadView(r, [r].concat(allKids(r)), byId) + '</div>'}).join("") || '<p class="mute">No letters recorded yet.</p>') + pager(lPage, roots.length, 15, "lpage") + '</section>';
   return h;
 }
 // ===== Drawings =====
@@ -2593,6 +2632,8 @@ app.addEventListener("click", function(e){
     return;
   }
   if (!e.target.closest(".gs")){var gb = document.getElementById("gres"); if (gb) gb.hidden = true}
+  var gt_ = e.target.closest("[data-gmt]"); if (gt_){var gm_ = gt_.parentNode, gid = gt_.dataset.gmt, on_ = !gm_.classList.contains("open"); gm_.classList.toggle("open", on_); gmOpen[gid] = on_; return}
+  var ga_ = e.target.closest("[data-gmall]"); if (ga_){var sy2 = window.scrollY; [].forEach.call(ga_.closest(".pd").querySelectorAll(".gm"), function(g){var on2 = ga_.dataset.gmall === "open"; g.classList.toggle("open", on2); gmOpen[g.querySelector("[data-gmt]").dataset.gmt] = on2}); return}
   var nt_ = e.target.closest("[data-newtoggle]"); if (nt_){newOpen[tab] = !newOpen[tab]; draw(); return}
   var ms_ = e.target.closest("[data-msel]"); if (ms_){var ml_ = app.querySelector(".ml"); if (ml_) msScroll[tab] = ml_.scrollTop; msSel[tab] = ms_.dataset.msel; msPick[tab] = true; var sy_ = window.scrollY; draw(); window.scrollTo(0, window.innerWidth < 1000 ? 0 : sy_); return}
   var mb_ = e.target.closest("[data-msback]"); if (mb_){msPick[tab] = false; draw(); return}
@@ -2600,7 +2641,7 @@ app.addEventListener("click", function(e){
   var nn = e.target.closest("[data-netnode]"); if (nn){netSel = nn.dataset.netnode; draw(); return}
   var io = e.target.closest("[data-itopen]"); if (io){e.preventDefault(); itMode = "item"; itItem = io.dataset.itopen; draw(); window.scrollTo(0, 0); return}
   var b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.netopen){var q = b.dataset.netopen, g = 0, byq = {}; letters.forEach(function(l){byq[l.id] = l}); lopen[q] = true; var cu = byq[q]; while (cu && cu.in_reply_to && g++ < 60){lfold[cu.in_reply_to] = true; lopen[cu.in_reply_to] = true; cu = byq[cu.in_reply_to]} tab = "comm"; draw(); window.scrollTo(0, 0); return}
+  if (b.dataset.netopen){var q = b.dataset.netopen, g = 0, byq = {}; letters.forEach(function(l){byq[l.id] = l}); lopen[q] = true; gmOpen[q] = true; var cu = byq[q]; while (cu && cu.in_reply_to && g++ < 60){lfold[cu.in_reply_to] = true; lopen[cu.in_reply_to] = true; cu = byq[cu.in_reply_to]} msSel.comm = cu ? cu.id : q; msPick.comm = true; lQ = ""; lParty = ""; lPage = 1; tab = "comm"; draw(); window.scrollTo(0, 0); return}
   if (b.dataset.menu){navOpen = !navOpen; draw(); return}
   if (b.dataset.tab){navOpen = false; tab = b.dataset.tab; msg = ""; editing = null; draw()}
   else if (b.dataset.mode){mode = b.dataset.mode; msg = ""; draw()}
