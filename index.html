@@ -404,7 +404,7 @@ function splitView(){
   var sel = items.filter(function(i){return i.dataset.mid === msSel[kind]})[0] || items[0];
   var wrap = document.createElement("div"); wrap.className = "ms" + (msPick[kind] ? " sel" : "");
   var lh = items.map(function(it){var q = (it.dataset.sum || "").split("|");
-    return '<div class="mi' + (it === sel ? " on" : "") + '" role="button" tabindex="0" data-msel="' + esc(it.dataset.mid) + '" style="--c:' + esc(q[3] || "#6b7280") + '"><div class="mt"><b>' + esc(q[0]) + '</b>' + (q[4] ? '<span class="stx" style="background:' + ({"Approved":"#cfe9d8", "Rejected":"#f6d2cb", "Provisionally approved":"#cfe0f4", "In approval":"#fbe7a1"}[q[4]] || "#e3e7eb") + ';color:' + ({"Approved":"#17613a", "Rejected":"#9a2d1b", "Provisionally approved":"#174b80", "In approval":"#5c4300"}[q[4]] || "#1b2430") + '">' + esc(q[4]) + '</span>' : '') + '</div><div class="mm">' + esc(q[2]) + '</div><div class="ms2">' + esc(q[1]) + '</div></div>'}).join("");
+    return '<div class="mi' + (it === sel ? " on" : "") + '" role="button" tabindex="0" data-msel="' + esc(it.dataset.mid) + '" style="--c:' + esc(q[3] || "#6b7280") + '"><div class="mt"><b>' + esc(q[0]) + '</b>' + (q[4] ? '<span class="stx" style="background:' + ({"Approved":"#cfe9d8", "Rejected":"#f6d2cb", "Provisionally approved":"#cfe0f4", "In approval":"#fbe7a1", "Minutes issued":"#cfe9d8", "Draft minutes":"#fbe7a1"}[q[4]] || "#e3e7eb") + ';color:' + ({"Approved":"#17613a", "Rejected":"#9a2d1b", "Provisionally approved":"#174b80", "In approval":"#5c4300", "Minutes issued":"#17613a", "Draft minutes":"#5c4300"}[q[4]] || "#1b2430") + '">' + esc(q[4]) + '</span>' : '') + '</div><div class="mm">' + esc(q[2]) + '</div><div class="ms2">' + esc(q[1]) + '</div></div>'}).join("");
   wrap.innerHTML = '<div class="ml"><div class="mc">' + items.length + ' shown</div>' + lh + '</div><div class="mp"><p class="mb"><button class="ghost" data-msback="1">&lsaquo; Back to the list</button></p><div class="pd"></div></div>';
   var pd = wrap.querySelector(".pd"), mark = document.createComment("ms"); anchor.parentNode.insertBefore(mark, anchor);
   if (isTr){
@@ -477,8 +477,12 @@ async function loadAll(){
     sb.from("letter_reads").select("letter_id"),
     fetchAll("drawings", "drawing_no"),
     fetchAll("drawing_revisions", "rev_date"),
-    sb.from("plan_meta").select("*")
+    sb.from("plan_meta").select("*"),
+    fetchAll("meetings", "meeting_date"),
+    fetchAll("meeting_actions", "created_at"),
+    fetchAll("meeting_files", "uploaded_at")
   ]);
+  meetings = (a[15] && a[15].data) || []; mActions = (a[16] && a[16].data) || []; mFiles = (a[17] && a[17].data) || [];
   letters = a[10].data || []; lreads = {}; ((a[11] && a[11].data) || []).forEach(function(x){lreads[x.letter_id] = 1}); drawings = a[12].data || []; revs = a[13].data || [];
   var pi = a[9] && a[9].data;
   if (pi){PARTIES.forEach(function(k){PROJECT[k[0]] = pi[k[0]] || ""}); PROJECT.name = pi.name || ""; PROJECT.logos = pi.logos || {}; if (pi.start_date) PROJECT_START = pi.start_date; if (pi.end_date) PROJECT_END = pi.end_date}
@@ -508,13 +512,13 @@ function authView(){
     '<p><button class="ghost" data-mode="' + (up ? "in" : "up") + '">' + (up ? "I already have an account" : "Create an account") + '</button></p></section></div>';
 }
 
-var NAV_ICO = {dash:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>', items:'<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>', time:'<path d="M12 3v18"/><circle cx="12" cy="7" r="2"/><circle cx="12" cy="16" r="2"/><path d="M14 7h6M4 16h6"/>', net:'<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8 7l8 1M7 8l2 8M17 10l-7 7"/>', rfi:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>', appr:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>', meas:'<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>', tests:'<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>', comm:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>', draw:'<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>', rpt:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 17v-4M12 17v-7M15 17v-2"/>', task:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>', boq:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M9 4v16"/>', users:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.7 4 2.5 4 6"/>'};
+var NAV_ICO = {meet:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M13 14h3M8 17h3"/>',dash:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>', items:'<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>', time:'<path d="M12 3v18"/><circle cx="12" cy="7" r="2"/><circle cx="12" cy="16" r="2"/><path d="M14 7h6M4 16h6"/>', net:'<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8 7l8 1M7 8l2 8M17 10l-7 7"/>', rfi:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>', appr:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>', meas:'<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>', tests:'<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>', comm:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>', draw:'<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>', rpt:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 17v-4M12 17v-7M15 17v-2"/>', task:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>', boq:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M9 4v16"/>', users:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.7 4 2.5 4 6"/>'};
 function navIco(k){return '<span class="ni"><svg viewBox="0 0 24 24" aria-hidden="true">' + (NAV_ICO[k] || "") + '</svg></span>'}
 var navOpen = false;
 var navRail = false; try{navRail = localStorage.getItem("navrail") !== "0"}catch(e){}
 var navHide = false;
 function head(){
-  var tabs = [["dash", "Dashboard"], ["items", "Items"], ["time", "Timeline"], ["net", "Letter network"], ["rfi", "RFIs"], ["appr", "Approved works"], ["meas", "Measurement sheets"], ["tests", "Test results"], ["comm", "Communications"], ["draw", "Drawings"], ["rpt", "Reports"], ["task", "Tasks"], ["boq", "BoQ"]];
+  var tabs = [["dash", "Dashboard"], ["items", "Items"], ["time", "Timeline"], ["net", "Letter network"], ["rfi", "RFIs"], ["appr", "Approved works"], ["meas", "Measurement sheets"], ["tests", "Test results"], ["comm", "Communications"], ["draw", "Drawings"], ["meet", "Meetings"], ["rpt", "Reports"], ["task", "Tasks"], ["boq", "BoQ"]];
   if (isRole("admin")) tabs.push(["users", "Users"]);
   var waiting = member() ? rfis.filter(function(r){return myTurn(r) || needsDocs(r)}).length : 0;
   return '<header><h1>Road project tracker</h1>' + (member() ? '<div class="gs"><input data-gs="1" id="gsearch" autocomplete="off" placeholder="Search RFIs, letters, bill items (press / )"><div class="gres" id="gres" hidden></div></div>' : '') + '<div style="white-space:nowrap">' + (member() ? '<button class="ghost menubtn" data-menu="1" aria-expanded="' + navOpen + '" aria-label="Menu">&#9776; Menu</button> ' : "") + '<span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
@@ -1645,6 +1649,85 @@ function commView(){
     (roots.slice((lPage - 1) * 15, lPage * 15).map(function(r, ri){var nd = desc(r); if (r.id === msSel.comm || (ri === 0 && !roots.slice((lPage - 1) * 15, lPage * 15).some(function(z){return z.id === msSel.comm}))) lopen[r.id] = true; var lat = [r].concat(allKids(r)).sort(function(x, y){return (x.letter_date < y.letter_date ? -1 : x.letter_date > y.letter_date ? 1 : 0) || ((x.created_at || "") < (y.created_at || "") ? -1 : 1)}).pop(); return '<div' + msum(r.id, r.ref_no, lat.subject, fd(r.letter_date) + (nd ? " - " + nd + " repl" + (nd === 1 ? "y" : "ies") : ""), pcol(r.from_party)) + '>' + threadView(r, [r].concat(allKids(r)), byId) + '</div>'}).join("") || '<p class="mute">No letters recorded yet.</p>') + pager(lPage, roots.length, 15, "lpage") + '</section>';
   return h;
 }
+
+// ===== Meetings, inspections and minutes =====
+var meetings = [], mActions = [], mFiles = [], mEd = null, mKindF = "", mQ = "";
+var MKIND = {progress:"Progress meeting", technical:"Technical meeting", site:"Site meeting", inspection:"Site inspection", other:"Other"};
+var MCOL = {progress:"#2f5d7c", technical:"#0e7490", site:"#b45309", inspection:"#2e7d4f", other:"#6b7280"};
+function canMeet(){return isRole("contributor", "editor", "admin", "resident_engineer", "inspector", "surveyor", "material_engineer", "materials_engineer", "deputy_resident_engineer")}
+function mOwn(m){return !!me && (isRole("admin") || m.posted_by === me.id)}
+function mFilesOf(id){return mFiles.filter(function(f){return f.meeting_id === id}).sort(function(a, b){return (a.uploaded_at || "") < (b.uploaded_at || "") ? -1 : 1})}
+function mActsOf(id){return mActions.filter(function(a){return a.meeting_id === id}).sort(function(a, b){return (a.created_at || "") < (b.created_at || "") ? -1 : 1})}
+function mForm(m){
+  var e = m || {}, k = e.kind || "progress";
+  return '<section><h2>' + (m ? 'Edit ' + esc(e.title) : 'Record a meeting or inspection') + '</h2><form class="grid" data-form="meeting"><input type="hidden" name="id" value="' + esc(e.id || "") + '">' +
+    '<label>Type<select name="kind">' + Object.keys(MKIND).map(function(x){return '<option value="' + x + '"' + (x === k ? " selected" : "") + '>' + MKIND[x] + '</option>'}).join("") + '</select></label>' +
+    '<label>Title<input name="title" required value="' + esc(e.title || "") + '" placeholder="e.g. Progress meeting no. 12"></label>' +
+    '<label>Date<input type="date" name="meeting_date" required value="' + esc(e.meeting_date || iso(T)) + '"></label>' +
+    '<label>Time (optional)<input type="time" name="start_time" value="' + esc(e.start_time || "") + '"></label>' +
+    '<label>Venue (optional)<input name="venue" value="' + esc(e.venue || "") + '"></label>' +
+    '<label>Minutes reference (optional)<input name="ref_no" value="' + esc(e.ref_no || "") + '" placeholder="e.g. PM/012"></label>' +
+    '<label>Road (optional)<select name="road"><option value="">All / not specific</option>' + ROADS.map(function(r){return '<option' + (r === e.road ? " selected" : "") + '>' + esc(r) + '</option>'}).join("") + '</select></label>' +
+    '<label>Next meeting (optional)<input type="date" name="next_meeting" value="' + esc(e.next_meeting || "") + '"></label>' +
+    '<label style="grid-column:1/-1">Attendees (one per line: name, organisation)<textarea name="attendees" rows="4" style="width:100%">' + esc(e.attendees || "") + '</textarea></label>' +
+    '<label style="grid-column:1/-1">Agenda or purpose<textarea name="agenda" rows="3" style="width:100%">' + esc(e.agenda || "") + '</textarea></label>' +
+    '<label style="grid-column:1/-1">Minutes, or inspection findings<textarea name="minutes" rows="8" style="width:100%">' + esc(e.minutes || "") + '</textarea></label>' +
+    (m ? '' : '<label>Minutes file (optional, PDF or scan)<input type="file" name="file"></label>') +
+    '<div><button type="submit">' + (m ? "Save changes" : "Save") + '</button> ' + (m ? '<button type="button" class="ghost" data-mcancel="1">Cancel</button>' : '') + '</div></form></section>';
+}
+function meetView(){
+  var toks = mQ.toLowerCase().split(/\s+/).filter(Boolean), m0 = rpt.mtMonthFrom || "", m1 = rpt.mtMonthTo || "";
+  var list = meetings.filter(function(m){
+    if (mKindF && m.kind !== mKindF) return false;
+    if (!inMR(mkey(m.meeting_date), m0, m1)) return false;
+    var h = [m.title, m.ref_no, m.venue, m.attendees, m.agenda, m.minutes, MKIND[m.kind], mActsOf(m.id).map(function(a){return a.item + " " + (a.owner || "")}).join(" ")].join(" ").toLowerCase();
+    return toks.every(function(t){return h.indexOf(t) > -1});
+  }).sort(function(a, b){return a.meeting_date < b.meeting_date ? 1 : a.meeting_date > b.meeting_date ? -1 : ((a.created_at || "") < (b.created_at || "") ? 1 : -1)});
+  var open = mActions.filter(function(a){return !a.done}).length, mo = {}; meetings.forEach(function(m){mo[mkey(m.meeting_date)] = 1});
+  var h = '<section><h2>Meetings and inspections</h2><p class="mute">Site, progress and technical meetings and site inspections, with their minutes, attendance, action points and files. ' + (open ? '<b>' + open + ' action point' + (open === 1 ? "" : "s") + ' still open.</b>' : 'No open action points.') + '</p></section>';
+  if (canMeet()) h += mForm(mEd && mOwn(mEd) ? mEd : null);
+  h += '<section><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px;margin-bottom:8px"><label>Search<input type="search" data-mq="1" placeholder="Title, venue, minutes, action..." value="' + esc(mQ) + '"></label>' +
+    '<label>Type<select data-mkind="1"><option value="">All types</option>' + Object.keys(MKIND).map(function(x){return '<option value="' + x + '"' + (mKindF === x ? " selected" : "") + '>' + MKIND[x] + '</option>'}).join("") + '</select></label>' + mrSel("mtMonth", "Month", mo) + '</div>' +
+    '<p class="mute" style="margin:0 0 6px">' + list.length + ' record' + (list.length === 1 ? "" : "s") + ', latest first.</p>' +
+    (list.map(function(m){
+      var acts = mActsOf(m.id), op = acts.filter(function(a){return !a.done}).length, files = mFilesOf(m.id), own = mOwn(m);
+      var body = '<div class="gth"><div class="gts">' + esc(m.title) + '</div><div class="gtm"><span class="lpill" style="background:' + MCOL[m.kind] + '">' + MKIND[m.kind] + '</span> ' + fd(m.meeting_date) + (m.start_time ? ', ' + esc(m.start_time) : '') + (m.venue ? ' &nbsp;|&nbsp; ' + esc(m.venue) : '') + (m.road ? ' &nbsp;|&nbsp; ' + esc(m.road) : '') + (m.ref_no ? ' &nbsp;|&nbsp; Ref. ' + esc(m.ref_no) : '') + '</div></div>' +
+        '<div class="row" style="margin-bottom:10px"><button class="ghost" data-mprint="' + m.id + '">Print minutes</button> ' + (own ? '<button class="ghost" data-medit="' + m.id + '">Edit</button> <button class="ghost" data-missue="' + m.id + '">' + (m.status === "issued" ? "Mark as draft" : "Mark minutes as issued") + '</button> ' : '') + (isRole("admin") ? '<button class="ghost" data-mdel="' + m.id + '" style="color:var(--red)">Delete</button>' : '') + '</div>' +
+        (m.attendees ? '<div class="pf"><div class="pl">Attendees</div><div style="white-space:pre-line">' + esc(m.attendees) + '</div></div>' : '') +
+        (m.agenda ? '<div class="pf"><div class="pl">Agenda or purpose</div><div style="white-space:pre-line">' + esc(m.agenda) + '</div></div>' : '') +
+        '<div class="pf"><div class="pl">' + (m.kind === "inspection" ? "Findings" : "Minutes") + '</div>' + (m.minutes ? '<div style="white-space:pre-line">' + esc(m.minutes) + '</div>' : '<div class="mute">Not recorded yet.</div>') + '</div>' +
+        (m.next_meeting ? '<div class="pf"><div class="pl">Next meeting</div>' + fd(m.next_meeting) + '</div>' : '') +
+        '<div class="pf"><div class="pl">Action points</div>' + (acts.length ? '<div class="scroll"><table class="nstk"><thead><tr><th></th><th>Action</th><th>Owner</th><th>Due</th><th></th></tr></thead><tbody>' + acts.map(function(a){
+          var late = !a.done && a.due_date && a.due_date < iso(T);
+          return '<tr><td><input type="checkbox" style="width:auto" data-madone="' + a.id + '"' + (a.done ? " checked" : "") + (canMeet() ? "" : " disabled") + '></td><td style="' + (a.done ? "text-decoration:line-through;color:var(--mute)" : "") + '">' + esc(a.item) + '</td><td>' + esc(a.owner || "") + '</td><td>' + (a.due_date ? '<span' + (late ? ' style="color:var(--red);font-weight:700"' : '') + '>' + fd(a.due_date) + (late ? " (overdue)" : "") + '</span>' : '') + '</td><td>' + (own ? '<button class="ghost" data-madel="' + a.id + '">Remove</button>' : '') + '</td></tr>'}).join("") + '</tbody></table></div>' : '<div class="mute">No action points.</div>') +
+        (own ? '<form class="grid" data-form="maction" data-id="' + m.id + '" style="margin-top:8px"><label>New action<input name="item" required></label><label>Owner<input name="owner" list="mowners" placeholder="Person or party"></label><label>Due date<input type="date" name="due_date"></label><div><button type="submit">Add action</button></div></form>' : '') + '</div>' +
+        '<div class="pf"><div class="pl">Files</div>' + (files.length ? files.map(function(f){return '<div><a href="#" data-pfile="' + esc(f.path) + '">' + esc(f.file_name) + '</a> <span class="rfi-meta">' + ({minutes:"Minutes", attendance:"Attendance sheet", photo:"Photo", other:"Other"}[f.kind] || "") + ', ' + (f.uploaded_at ? fmt(ms(f.uploaded_at)) : "") + '</span>' + ((isRole("admin") || (me && f.uploaded_by === me.id)) ? ' <button class="ghost" data-mfdel="' + f.id + '">Delete file</button>' : '') + '</div>'}).join("") : '<div class="mute">No files attached.</div>') +
+        (canMeet() ? '<form class="grid" data-form="mfile" data-id="' + m.id + '" style="margin-top:8px"><label>Kind<select name="kind"><option value="minutes">Minutes</option><option value="attendance">Attendance sheet</option><option value="photo">Photo</option><option value="other">Other</option></select></label><label>File<input type="file" name="file" required></label><div><button type="submit">Attach</button></div></form>' : '') + '</div>';
+      return '<div' + msum(m.id, (m.ref_no ? m.ref_no + " " : "") + m.title, MKIND[m.kind] + (m.venue ? ", " + m.venue : ""), fd(m.meeting_date) + (op ? " - " + op + " open action" + (op === 1 ? "" : "s") : ""), MCOL[m.kind], m.status === "issued" ? "Minutes issued" : "Draft minutes") + '>' + body + '</div>'}).join("") || '<p class="mute">No meetings or inspections recorded yet.</p>') + '</section>' +
+    '<datalist id="mowners">' + PARTY_LIST.map(function(q){return '<option value="' + esc(q) + '">'}).join("") + '</datalist>';
+  return h;
+}
+function minutesBody(m){
+  var acts = mActsOf(m.id);
+  return '<div class="pg">' + projBlock() + '<h1>' + (m.kind === "inspection" ? "Site inspection report" : "Minutes of " + esc(MKIND[m.kind].toLowerCase())) + '</h1><h2 style="margin-top:0">' + esc(m.title) + '</h2>' +
+    '<table class="sm"><tbody><tr><th style="width:18%">Date</th><td>' + fd(m.meeting_date) + (m.start_time ? ', ' + esc(m.start_time) : '') + '</td><th style="width:18%">Reference</th><td>' + esc(m.ref_no || "") + '</td></tr><tr><th>Venue</th><td>' + esc(m.venue || "") + '</td><th>Road</th><td>' + esc(m.road || "") + '</td></tr></tbody></table>' +
+    (m.attendees ? '<h2>Attendees</h2><div style="white-space:pre-line">' + esc(m.attendees) + '</div>' : '') +
+    (m.agenda ? '<h2>Agenda or purpose</h2><div style="white-space:pre-line">' + esc(m.agenda) + '</div>' : '') +
+    '<h2>' + (m.kind === "inspection" ? "Findings" : "Minutes") + '</h2><div style="white-space:pre-line">' + esc(m.minutes || "Not recorded.") + '</div>' +
+    (acts.length ? '<h2>Action points</h2><table class="sm"><thead><tr><th style="width:5%">No.</th><th>Action</th><th style="width:20%">Owner</th><th style="width:13%">Due</th><th style="width:12%">Status</th></tr></thead><tbody>' + acts.map(function(a, i){return '<tr><td>' + (i + 1) + '</td><td>' + esc(a.item) + '</td><td>' + esc(a.owner || "") + '</td><td>' + (a.due_date ? fd(a.due_date) : "") + '</td><td><b style="color:' + (a.done ? "#1e7a43" : "#b45309") + '">' + (a.done ? "Done" : "Open") + '</b></td></tr>'}).join("") + '</tbody></table>' : '') +
+    (m.next_meeting ? '<p><b>Next meeting:</b> ' + fd(m.next_meeting) + '</p>' : '') + '</div>';
+}
+function meetRegister(){
+  var m0 = rpt.mtMonthFrom || "", m1 = rpt.mtMonthTo || "";
+  var list = meetings.filter(function(m){return (!mKindF || m.kind === mKindF) && inMR(mkey(m.meeting_date), m0, m1)}).sort(function(a, b){return a.meeting_date < b.meeting_date ? -1 : a.meeting_date > b.meeting_date ? 1 : 0});
+  var groups = {}, order = [], n = 0; list.forEach(function(m){var k = mkey(m.meeting_date); if (!groups[k]){groups[k] = []; order.push(k)} groups[k].push(m)});
+  var rows = order.sort().map(function(k){
+    return '<tr><td colspan="6" style="background:#e6ecf0;font-weight:bold;-webkit-print-color-adjust:exact;print-color-adjust:exact">' + mlabel(k) + ' - ' + groups[k].length + '</td></tr>' + groups[k].map(function(m){
+      n++; var acts = mActsOf(m.id), op = acts.filter(function(a){return !a.done}).length;
+      return '<tr style="page-break-inside:avoid"><td>' + n + '</td><td style="white-space:nowrap">' + fd(m.meeting_date) + '</td><td><b>' + esc(m.ref_no || "") + '</b><br>' + esc(MKIND[m.kind]) + '</td><td>' + esc(m.title) + (m.venue ? '<br><span class="m">' + esc(m.venue) + '</span>' : '') + '</td><td style="white-space:pre-line">' + esc(String(m.minutes || "").slice(0, 400)) + (String(m.minutes || "").length > 400 ? " ..." : "") + '</td><td>' + (m.status === "issued" ? "Minutes issued" : "Draft") + '<br>' + (acts.length ? (op ? op + ' of ' + acts.length + ' actions open' : 'All ' + acts.length + ' actions done') : 'No actions') + '</td></tr>'}).join("");
+  }).join("");
+  return '<div class="pg">' + projBlock() + '<h1>Meetings and inspections register</h1><p class="m">' + (mKindF ? esc(MKIND[mKindF]) + ". " : "") + list.length + ' record' + (list.length === 1 ? "" : "s") + '.</p><table class="sm" style="table-layout:fixed"><colgroup><col style="width:4%"><col style="width:9%"><col style="width:14%"><col style="width:22%"><col style="width:35%"><col style="width:16%"></colgroup><thead><tr><th>No.</th><th>Date</th><th>Reference and type</th><th>Title and venue</th><th>Minutes or findings</th><th>Status</th></tr></thead><tbody>' + (rows || '<tr><td colspan="6" class="m">No records.</td></tr>') + '</tbody></table></div>';
+}
 // ===== Drawings =====
 function revsOf(d){return revs.filter(function(r){return r.drawing_id === d.id}).sort(function(a, b){return (b.rev_date || "") < (a.rev_date || "") ? -1 : (b.rev_date || "") > (a.rev_date || "") ? 1 : (b.created_at || "") < (a.created_at || "") ? -1 : 1})}
 function drawView(){
@@ -1915,8 +1998,8 @@ async function bulkRun(){
 function runReport(id){
   var T_ = {rfireg:["RFI register", true, rfiRegBody], mlist:["List of measurement sheets", false, function(){return fileListBody("measurement")}], tlist:["List of test results", false, function(){return fileListBody("tests")}],
     mall:["All measurement sheets", false, function(){return filesBody(selFiles("measurement"), "measurement", true)}], tall:["All test results", false, function(){return filesBody(selFiles("tests"), "tests", true)}],
-    commreg:["Communications register", false, function(){return lettersBody(false)}], commmonth:["Communications register by month", true, function(){return monthlyRegister(selLetters())}], commchain:["Communications register by conversation", false, function(){return chainRegister()}], comm:["Communications", false, function(){return lettersBody(true)}], prog:["Bill items progress report", false, progressBody]}[id];
-  var pk = {rfireg:"rMonth", mlist:"mMonth", mall:"mMonth", tlist:"tMonth", tall:"tMonth", commreg:"cMonth", commmonth:"cMonth", commchain:"cMonth", comm:"cMonth"}[id];
+    commreg:["Communications register", false, function(){return lettersBody(false)}], meetreg:["Meetings and inspections register", true, function(){return meetRegister()}], commmonth:["Communications register by month", true, function(){return monthlyRegister(selLetters())}], commchain:["Communications register by conversation", false, function(){return chainRegister()}], comm:["Communications", false, function(){return lettersBody(true)}], prog:["Bill items progress report", false, progressBody]}[id];
+  var pk = {meetreg:"mtMonth", rfireg:"rMonth", mlist:"mMonth", mall:"mMonth", tlist:"tMonth", tall:"tMonth", commreg:"cMonth", commmonth:"cMonth", commchain:"cMonth", comm:"cMonth"}[id];
   if (pk) printPeriod = mrText(rpt[pk + "From"] || "", rpt[pk + "To"] || ""); else if (id === "prog") printPeriod = mrText(chFrom, chTo);
   if (T_) openPrint(T_[0], T_[1], T_[2]);
 }
@@ -1951,6 +2034,7 @@ function rptView(){
     rptSel("cParty", "Party", [["", "All parties"]].concat(PARTY_LIST.map(function(q){return [q, q]}))) + rptSel("cDir", "Letters", [["", "sent or received by the party"], ["from", "sent by the party"], ["to", "addressed to the party"]]) + mrSel("cMonth", "Letters", cm) + '</div>' +
     '<label style="max-width:260px;margin-top:8px">Show the summary of contents<select data-rpt="cSum"><option value="1"' + (rpt.cSum !== "0" ? " selected" : "") + '>Yes</option><option value="0"' + (rpt.cSum === "0" ? " selected" : "") + '>No, subjects only</option></select></label>' +
     '<p style="margin:10px 0 0"><button data-rptgo="commmonth">Print monthly register</button></p><p class="mute">The register is printed month by month, with the date, reference, subject, summary of contents and reply status of each letter.</p></section>' +
+    '<section><h2>Meetings and inspections</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px"><label>Type<select data-mkind="1"><option value="">All types</option>' + Object.keys(MKIND).map(function(x){return '<option value="' + x + '"' + (mKindF === x ? " selected" : "") + '>' + MKIND[x] + '</option>'}).join("") + '</select></label>' + mrSel("mtMonth", "Month", (function(){var q = {}; meetings.forEach(function(m){q[mkey(m.meeting_date)] = 1}); return q})()) + '</div><p style="margin:10px 0 0"><button data-rptgo="meetreg">Print meetings register</button></p><p class="mute">To print the minutes of one meeting, open it in the Meetings tab and press Print minutes.</p></section>' +
     '<section><h2>Bill items progress report</h2><p class="mute">A summary table of every bill item, then one page per item with its cumulative plot (planned against actual, in the item\'s own unit) and the month-by-month quantities.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px">' +
     '<label>Months from<select data-chr="from"><option value="">First month</option>' + monthList(planKeys()).map(function(k){return '<option value="' + k + '"' + (k === chFrom ? " selected" : "") + '>' + mlabel(k) + '</option>'}).join("") + '</select></label><label>Months to<select data-chr="to"><option value="">Last month</option>' + monthList(planKeys()).map(function(k){return '<option value="' + k + '"' + (k === chTo ? " selected" : "") + '>' + mlabel(k) + '</option>'}).join("") + '</select></label>' + rptSel("pRoad", "Road", [["", "All roads"]].concat(ROADS.concat([BOTH]).map(function(r){return [r, r]}))) + rptSel("pAll", "Items", [["", "Only items with a plan or approved work"], ["1", "Every bill item"]]) + '</div>' +
     '<p style="margin:10px 0 0"><button data-rptgo="prog">Print the progress report</button></p></section>' + bulkBlock();
@@ -2613,7 +2697,7 @@ function draw(){
   if (!me){app.innerHTML = authView(); return}
   if (!member()){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
   app.classList.toggle("nonav", navHide); app.classList.toggle("rail", navRail && !navHide);
-  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, time:timeView, net:netView, boq:boqView, users:usersView}[tab] || dash)(); labelTables(); if (/^(rfi|meas|tests|comm|draw)$/.test(tab)) splitView();
+  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, time:timeView, net:netView, meet:meetView, boq:boqView, users:usersView}[tab] || dash)(); labelTables(); if (/^(rfi|meas|tests|comm|draw|meet)$/.test(tab)) splitView();
   var rf = app.querySelector('form[data-form="rfi"]'); if (rf) formHints(rf);
   if (lastTabAnim !== tab){lastTabAnim = tab; app.classList.add("enter"); clearTimeout(enterT); enterT = setTimeout(function(){app.classList.remove("enter")}, 1100)}
 }
@@ -2659,6 +2743,13 @@ app.addEventListener("click", function(e){
   else if (b.dataset.bulkclear){bulkFiles = []; draw()}
   else if (b.dataset.printfile){printFile(b.dataset.printfile)}
   else if (b.dataset.docpage){docPage += +b.dataset.docpage; draw()}
+  else if (b.dataset.medit){mEd = meetings.filter(function(x){return x.id === b.dataset.medit})[0] || null; newOpen.meet = true; draw(); window.scrollTo(0, 0)}
+  else if (b.dataset.mcancel){mEd = null; draw()}
+  else if (b.dataset.missue){var mm_ = meetings.filter(function(x){return x.id === b.dataset.missue})[0]; if (mm_) run(sb.from("meetings").update({status:mm_.status === "issued" ? "draft" : "issued"}).eq("id", mm_.id))}
+  else if (b.dataset.mdel){if (confirm("Delete this record, with its action points and file records? This cannot be undone.")){var dm_ = meetings.filter(function(x){return x.id === b.dataset.mdel})[0], fl_ = mFilesOf(b.dataset.mdel); (async function(){if (fl_.length) await sb.storage.from("project-docs").remove(fl_.map(function(x){return x.path})); var dr_ = await sb.from("meetings").delete().eq("id", b.dataset.mdel); if (dr_.error){msg = dr_.error.message; draw(); return} try{await sb.from("file_deletions").insert({what:"Meeting record", ref:dm_ ? dm_.title : ""})}catch(x){} await loadAll(); draw()})()}}
+  else if (b.dataset.madel){run(sb.from("meeting_actions").delete().eq("id", b.dataset.madel))}
+  else if (b.dataset.mfdel){var mf_ = mFiles.filter(function(x){return x.id === b.dataset.mfdel})[0]; if (mf_ && confirm("Delete the file " + mf_.file_name + "?")){(async function(){var d1 = await sb.from("meeting_files").delete().eq("id", mf_.id); if (d1.error){msg = d1.error.message; draw(); return} await sb.storage.from("project-docs").remove([mf_.path]); try{await sb.from("file_deletions").insert({what:"Meeting file", ref:mf_.file_name})}catch(x){} await loadAll(); draw()})()}}
+  else if (b.dataset.mprint){var pm_ = meetings.filter(function(x){return x.id === b.dataset.mprint})[0]; if (pm_){printPeriod = null; openPrint("Minutes " + pm_.title, false, function(){return minutesBody(pm_)})}}
   else if (b.dataset.apprpage){apprPage = Math.max(1, apprPage + +b.dataset.apprpage); draw(); window.scrollTo(0, 0)}
   else if (b.dataset.lpage){lPage += +b.dataset.lpage; draw()}
   else if (b.dataset.drmore){drLimit += 30; draw()}
@@ -2751,6 +2842,8 @@ app.addEventListener("click", function(e){
 });
 app.addEventListener("change", function(e){
   var t = e.target;
+  if (t.dataset.mkind !== undefined){mKindF = t.value; draw(); return}
+  if (t.dataset.madone){var ck = t.checked; run(sb.from("meeting_actions").update({done:ck, done_at:ck ? new Date().toISOString() : null}).eq("id", t.dataset.madone)); return}
   if (t.dataset.q) run(sb.from("tasks").update({qty_done: Math.max(0, +t.value || 0)}).eq("id", t.dataset.q));
   if (t.dataset.party !== undefined) run(sb.from("profiles").update({party:t.value || null}).eq("id", t.dataset.party));
   if (t.dataset.role) run(sb.from("profiles").update({role: t.value}).eq("id", t.dataset.role));
@@ -2847,11 +2940,11 @@ document.addEventListener("keydown", function(e){if (e.key === "/" && !/INPUT|TE
 app.addEventListener("input", function(e){
   if (e.target.dataset && e.target.dataset.gs !== undefined){gsRun(e.target.value); return}
   if (e.target.form && e.target.form.dataset && e.target.form.dataset.form === "rfi") revealForm(e.target.form);
-  var t = e.target, key = t.dataset.rfiq !== undefined ? "rfiq" : t.dataset.docq !== undefined ? "docq" : t.dataset.lq !== undefined ? "lq" : t.dataset.drq !== undefined ? "drq" : "";
+  var t = e.target, key = t.dataset.rfiq !== undefined ? "rfiq" : t.dataset.docq !== undefined ? "docq" : t.dataset.lq !== undefined ? "lq" : t.dataset.drq !== undefined ? "drq" : t.dataset.mq !== undefined ? "mq" : "";
   if (!key) return;
   clearTimeout(rfiTimer);
   rfiTimer = setTimeout(function(){
-    if (key === "rfiq"){rfiQ = t.value; rfiPage = 1} else if (key === "docq"){docQ = t.value; docPage = 1} else if (key === "lq"){lQ = t.value; lPage = 1} else {drQ = t.value; drLimit = 30}
+    if (key === "rfiq"){rfiQ = t.value; rfiPage = 1} else if (key === "docq"){docQ = t.value; docPage = 1} else if (key === "lq"){lQ = t.value; lPage = 1} else if (key === "mq"){mQ = t.value} else {drQ = t.value; drLimit = 30}
     draw();
     var n = app.querySelector('[data-' + key + ']'); if (n){n.focus(); var l = n.value.length; try{n.setSelectionRange(l, l)}catch(x){}}
   }, 250);
@@ -2884,6 +2977,20 @@ app.addEventListener("submit", async function(e){
   } else if (k === "decide"){
     var qs = []; Object.keys(v).forEach(function(kk){var mm = /^qty_(\d+)$/.exec(kk); if (mm && v[kk] !== "") qs.push({i:+mm[1], qty:+v[kk], unit:v["unit_" + mm[1]] || null})});
     run(sb.rpc("decide_rfi", {p_id:f.dataset.id, p_decision:e.submitter.value, p_comment:v.comment || null, p_qtys:qs.length ? qs : null, p_work_status:v.work_status || null}));
+  } else if (k === "meeting"){
+    var mrow = {kind:v.kind, title:v.title.trim(), meeting_date:v.meeting_date, start_time:v.start_time || null, venue:(v.venue || "").trim() || null, ref_no:(v.ref_no || "").trim() || null, road:v.road || null, next_meeting:v.next_meeting || null, attendees:(v.attendees || "").trim() || null, agenda:(v.agenda || "").trim() || null, minutes:(v.minutes || "").trim() || null};
+    if (v.id){var mu = await sb.from("meetings").update(mrow).eq("id", v.id); if (mu.error){msg = mu.error.message; draw(); return} mEd = null; msg = ""; await loadAll(); draw(); return}
+    var mi = await sb.from("meetings").insert(mrow).select().single(); if (mi.error){msg = /does not exist|schema cache/.test(mi.error.message) ? "The meetings tables are not set up yet. Run update_26_meetings.sql in Supabase first." : mi.error.message; draw(); return}
+    var mf = f.elements.file && f.elements.file.files[0];
+    if (mf){var mu2 = await uploadDoc("meetings", mf); if (mu2.error){msg = "Saved, but the file was not attached: " + mu2.error; await loadAll(); draw(); return} var mi2 = await sb.from("meeting_files").insert({meeting_id:mi.data.id, kind:"minutes", file_name:mf.name, path:mu2.path}); if (mi2.error){msg = mi2.error.message; await loadAll(); draw(); return}}
+    msSel.meet = mi.data.id; msPick.meet = true; msg = ""; await loadAll(); draw();
+  } else if (k === "maction"){
+    var ma = await sb.from("meeting_actions").insert({meeting_id:f.dataset.id, item:v.item.trim(), owner:(v.owner || "").trim() || null, due_date:v.due_date || null}); if (ma.error){msg = ma.error.message; draw(); return}
+    msg = ""; await loadAll(); draw();
+  } else if (k === "mfile"){
+    var ff = f.elements.file.files[0]; if (!ff) return; var fu = await uploadDoc("meetings", ff); if (fu.error){msg = fu.error; draw(); return}
+    var fi = await sb.from("meeting_files").insert({meeting_id:f.dataset.id, kind:v.kind, file_name:ff.name, path:fu.path}); if (fi.error){msg = fi.error.message; draw(); return}
+    msg = ""; await loadAll(); draw();
   } else if (k === "letter"){
     var to = PARTY_LIST.filter(function(q, i){return f.elements["to_" + i] && f.elements["to_" + i].checked});
     if (!to.length){msg = "Choose at least one party the letter is addressed to."; draw(); return}
