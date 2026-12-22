@@ -1637,6 +1637,24 @@ function lettersRegister(list){
     '<table class="sm"><thead><tr><th>No.</th><th>Date</th><th>From</th><th>Reference</th><th>To</th><th>Subject</th><th>In reply to</th></tr></thead><tbody>' +
     (list.map(function(l, i){var p = l.in_reply_to ? byId[l.in_reply_to] : null; return '<tr><td>' + (i + 1) + '</td><td>' + fd(l.letter_date) + '</td><td>' + esc(l.from_party) + '</td><td>' + esc(l.ref_no) + '</td><td>' + esc((l.to_parties || []).join(", ")) + '</td><td>' + esc(l.subject) + '</td><td>' + (p ? esc(p.ref_no) : "") + '</td></tr>'}).join("") || '<tr><td colspan="7" class="m">No letters match.</td></tr>') + '</tbody></table></div>';
 }
+function monthlyRegister(list){
+  var byId = {}, kids = {}; letters.forEach(function(l){byId[l.id] = l; if (l.in_reply_to) (kids[l.in_reply_to] = kids[l.in_reply_to] || []).push(l)});
+  var sel = [rpt.cSubject ? 'subject containing "' + rpt.cSubject + '"' : "", rpt.cParty ? (rpt.cDir === "from" ? "sent by " : rpt.cDir === "to" ? "addressed to " : "party ") + rpt.cParty : "", (rpt.cMonthFrom || rpt.cMonthTo) ? mrText(rpt.cMonthFrom, rpt.cMonthTo) : ""].filter(Boolean).join(", ") || "All communications";
+  var groups = {}, order = [], n = 0;
+  list.forEach(function(l){var k = mkey(l.letter_date); if (!groups[k]){groups[k] = []; order.push(k)} groups[k].push(l)});
+  order.sort();
+  var rows = order.map(function(k){
+    return '<tr class="mh"><td colspan="6" style="background:#e6ecf0;font-weight:bold;font-size:13px;-webkit-print-color-adjust:exact;print-color-adjust:exact">' + mlabel(k) + ' - ' + groups[k].length + ' communication' + (groups[k].length === 1 ? "" : "s") + '</td></tr>' +
+      groups[k].map(function(l){
+        n++;
+        var rp = (kids[l.id] || []).slice().sort(function(a, b){return a.letter_date < b.letter_date ? -1 : 1});
+        var st = rp.length ? "Replied: " + rp.map(function(x){return esc(x.ref_no) + " (" + fd(x.letter_date) + ")"}).join("; ") : (l.in_reply_to && byId[l.in_reply_to] ? "No further reply on record" : "No reply on record");
+        var rt = l.in_reply_to && byId[l.in_reply_to] ? "<br>In reply to " + esc(byId[l.in_reply_to].ref_no) : "";
+        return '<tr style="page-break-inside:avoid"><td>' + n + '</td><td style="white-space:nowrap">' + fd(l.letter_date) + '</td><td><b>' + esc(l.ref_no) + '</b><br><span class="m">' + esc(l.from_party) + ' to ' + esc((l.to_parties || []).join(", ")) + '</span></td><td>' + esc(l.subject) + rt + '</td><td style="white-space:pre-line">' + (l.notes ? esc(l.notes) : '<span class="m">No summary recorded</span>') + '</td><td>' + st + '</td></tr>'}).join("");
+  }).join("");
+  return '<div class="pg">' + projBlock() + '<h1>Communications register by month</h1><p class="m">Selection: ' + esc(sel) + '. ' + list.length + ' communication' + (list.length === 1 ? "" : "s") + '.</p>' +
+    '<table class="sm" style="width:100%;table-layout:fixed"><colgroup><col style="width:4%"><col style="width:9%"><col style="width:17%"><col style="width:22%"><col style="width:33%"><col style="width:15%"></colgroup><thead><tr><th>No.</th><th>Date</th><th>Reference</th><th>Subject</th><th>Summary of findings or instructions</th><th>Status</th></tr></thead><tbody>' + (rows || '<tr><td colspan="6" class="m">No letters match.</td></tr>') + '</tbody></table></div>';
+}
 function chainRegister(){
   var sj = (rpt.cSubject || "").toLowerCase().trim(), pa = rpt.cParty || "", m0 = rpt.cMonthFrom || "", m1 = rpt.cMonthTo || "", withSum = rpt.cSum !== "0";
   var byId = {}, kids = {}; letters.forEach(function(l){byId[l.id] = l});
@@ -1742,7 +1760,7 @@ async function bulkRun(){
 function runReport(id){
   var T_ = {rfireg:["RFI register", true, rfiRegBody], mlist:["List of measurement sheets", false, function(){return fileListBody("measurement")}], tlist:["List of test results", false, function(){return fileListBody("tests")}],
     mall:["All measurement sheets", false, function(){return filesBody(selFiles("measurement"), "measurement", true)}], tall:["All test results", false, function(){return filesBody(selFiles("tests"), "tests", true)}],
-    commreg:["Communications register", false, function(){return lettersBody(false)}], commchain:["Communications register by conversation", false, function(){return chainRegister()}], comm:["Communications", false, function(){return lettersBody(true)}], prog:["Bill items progress report", false, progressBody]}[id];
+    commreg:["Communications register", false, function(){return lettersBody(false)}], commmonth:["Communications register by month", true, function(){return monthlyRegister(selLetters())}], commchain:["Communications register by conversation", false, function(){return chainRegister()}], comm:["Communications", false, function(){return lettersBody(true)}], prog:["Bill items progress report", false, progressBody]}[id];
   if (T_) openPrint(T_[0], T_[1], T_[2]);
 }
 function printFile(fid){
@@ -1775,7 +1793,7 @@ function rptView(){
     '<section><h2>Communications</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px"><label>Subject contains<input data-rpt="cSubject" placeholder="word in the subject" value="' + esc(rpt.cSubject || "") + '"></label>' +
     rptSel("cParty", "Party", [["", "All parties"]].concat(PARTY_LIST.map(function(q){return [q, q]}))) + rptSel("cDir", "Letters", [["", "sent or received by the party"], ["from", "sent by the party"], ["to", "addressed to the party"]]) + mrSel("cMonth", "Letters", cm) + '</div>' +
     '<label style="max-width:260px;margin-top:8px">Show the summary of contents<select data-rpt="cSum"><option value="1"' + (rpt.cSum !== "0" ? " selected" : "") + '>Yes</option><option value="0"' + (rpt.cSum === "0" ? " selected" : "") + '>No, subjects only</option></select></label>' +
-    '<p style="margin:10px 0 0"><button data-rptgo="commchain">Print register with replies</button> <button data-rptgo="commreg">Print the register only</button> <button data-rptgo="comm">Print register and the letters</button></p><p class="mute">Letters are printed oldest first, each with its reference, parties, subject and the letter itself.</p></section>' +
+    '<p style="margin:10px 0 0"><button data-rptgo="commmonth">Print monthly register (landscape)</button> <button data-rptgo="commchain">Print register with replies</button> <button data-rptgo="commreg">Print the register only</button> <button data-rptgo="comm">Print register and the letters</button></p><p class="mute">Letters are printed oldest first, each with its reference, parties, subject and the letter itself.</p></section>' +
     '<section><h2>Bill items progress report</h2><p class="mute">A summary table of every bill item, then one page per item with its cumulative plot (planned against actual, in the item\'s own unit) and the month-by-month quantities.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px">' +
     '<label>Months from<select data-chr="from"><option value="">First month</option>' + monthList(planKeys()).map(function(k){return '<option value="' + k + '"' + (k === chFrom ? " selected" : "") + '>' + mlabel(k) + '</option>'}).join("") + '</select></label><label>Months to<select data-chr="to"><option value="">Last month</option>' + monthList(planKeys()).map(function(k){return '<option value="' + k + '"' + (k === chTo ? " selected" : "") + '>' + mlabel(k) + '</option>'}).join("") + '</select></label>' + rptSel("pRoad", "Road", [["", "All roads"]].concat(ROADS.concat([BOTH]).map(function(r){return [r, r]}))) + rptSel("pAll", "Items", [["", "Only items with a plan or approved work"], ["1", "Every bill item"]]) + '</div>' +
     '<p style="margin:10px 0 0"><button data-rptgo="prog">Print the progress report</button></p></section>' + bulkBlock();
