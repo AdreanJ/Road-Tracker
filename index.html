@@ -1248,6 +1248,7 @@ async function printRfis(list){
   var css = "body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#000;margin:0}.pg{page-break-after:always;padding:6px}.pg:last-child{page-break-after:auto}h1{font-size:18px;margin:0 0 10px}.st{float:right;font-size:13px;border:2px solid #000;padding:2px 8px}h2{font-size:13px;margin:14px 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #444;padding:4px 6px;text-align:left;vertical-align:top}th{background:#eee}.kv th{width:17%}.pj th,.pj td{font-size:11px;padding:2px 5px}.sg{height:42px}.m{color:#555}.ap img{max-width:100%;max-height:235mm;border:1px solid #888}@page{size:A4;margin:0}body{padding:12mm}";
   var body = sheets.map(function(a){return a.map(function(x){return printSheet(x.r, got, x.note) + attachPages(x.r, got)}).join("")}).join("");
   w.document.open();
+  if (per !== null) body = body.replace(/<\/h1>/g, '</h1><div class="per">Period covered: ' + esc(per || "All months") + '</div>');
   w.document.write("<!doctype html><html><head><meta charset='utf-8'><title>RFI print</title><style>" + css + "</style></head><body>" + body + "<script>window.onload=function(){setTimeout(function(){window.print()},400)}<\/script></body></html>");
   w.document.close();
 }
@@ -1518,7 +1519,7 @@ function drawView(){
 
 // ===== Reports and printouts =====
 var rpt = {};
-var PRINT_CSS = ":root{--rev:#c26a00;--green:#2e7d4f;--steel:#2f5d7c;--red:#c8412b;--ink:#000;--mute:#555;--line:#ccc;--surface:#fff}body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#000;margin:0}.pg{page-break-after:always;padding:6px}.pg:last-child{page-break-after:auto}h1{font-size:18px;margin:0 0 8px}h2{font-size:14px;margin:12px 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #444;padding:3px 5px;text-align:left;vertical-align:top}th{background:#eee}.sm{font-size:10.5px}.m{color:#555}.ap img{max-width:100%;max-height:230mm;border:1px solid #888}.hit{display:none}svg{max-width:100%;height:auto}.it{page-break-after:always}.it:last-child{page-break-after:auto}@page{size:A4;margin:0}body{padding:12mm}";
+var PRINT_CSS = "*{box-sizing:border-box}td,th{overflow-wrap:anywhere}.per{font-size:13px;font-weight:bold;border-left:5px solid #2f5d7c;background:#eef2f5;padding:4px 8px;margin:0 0 8px;-webkit-print-color-adjust:exact;print-color-adjust:exact}:root{--rev:#c26a00;--green:#2e7d4f;--steel:#2f5d7c;--red:#c8412b;--ink:#000;--mute:#555;--line:#ccc;--surface:#fff}body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#000;margin:0}.pg{page-break-after:always;padding:6px}.pg:last-child{page-break-after:auto}h1{font-size:18px;margin:0 0 8px}h2{font-size:14px;margin:12px 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #444;padding:3px 5px;text-align:left;vertical-align:top}th{background:#eee}.sm{font-size:10.5px}.m{color:#555}.ap img{max-width:100%;max-height:230mm;border:1px solid #888}.hit{display:none}svg{max-width:100%;height:auto}.it{page-break-after:always}.it:last-child{page-break-after:auto}@page{size:A4;margin:0}body{padding:12mm}";
 var CHART_HEX = {"--rev":"#c26a00", "--green":"#2e7d4f", "--steel":"#2f5d7c", "--red":"#c8412b", "--ink":"#1b2430", "--mute":"#555555", "--line":"#cccccc", "--surface":"#ffffff", "--bg":"#ffffff"};
 function chartClone(el){
   var c = el.cloneNode(true);
@@ -1531,6 +1532,7 @@ function printCharts(which, from){
   els = els.filter(Boolean); if (!els.length){msg = "There are no charts on this page to print."; draw(); return}
   var one = which === "one" || els.length === 1 || itMode === "item";
   var sub = [chFrom || chTo ? "Months: " + mrText(chFrom, chTo) : "", itRoad ? itRoad : "All roads", itSeries ? itSeries : "", tab === "items" ? ({series:"Progress by series", cum:"Cumulative progress of each item", month:"One month", item:"One item in detail"}[itMode] || "") : "Dashboard"].filter(Boolean).join(" | ");
+  printPeriod = mrText(chFrom, chTo);
   openPrint("Charts", false, async function(){
     return '<div class="pg">' + projBlock() + '<h1>' + (which === "one" ? esc(els[0].getAttribute("data-chart")) : "Progress charts") + '</h1><p class="m">' + esc(sub) + '. Planned compared to actual; the figures are for the last completed month.</p>' +
       '<div style="display:grid;grid-template-columns:' + (one ? "1fr" : "1fr 1fr") + ';gap:10px">' + els.map(function(e){var c = chartClone(e); if (c.firstElementChild && /^(B|A)$/.test(c.firstElementChild.tagName)) c.firstElementChild.remove(); return '<div style="border:1px solid #999;padding:6px;break-inside:avoid;page-break-inside:avoid"><b>' + esc(e.getAttribute("data-chart")) + '</b>' + c.innerHTML + '</div>'}).join("") + '</div></div>';
@@ -1554,7 +1556,9 @@ async function chartPng(from){
   var y = top_; imgs.forEach(function(o){cx2.drawImage(o.im, 0, y, Wd, o.h); y += o.h + 10});
   cv.toBlob(function(b){var a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = title.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 80) + ".png"; document.body.appendChild(a); a.click(); setTimeout(function(){URL.revokeObjectURL(a.href); a.remove()}, 500)}, "image/png");
 }
+var printPeriod = null;
 async function openPrint(title, landscape, build){
+  var per = printPeriod; printPeriod = null;
   var w = window.open("", "_blank"); if (!w){msg = "Your browser blocked the print window. Allow pop-ups for this site and try again."; draw(); return}
   w.document.write("<p style='font-family:Arial'>Preparing " + esc(title) + ". Please wait...</p>");
   var body = "";
@@ -1616,7 +1620,7 @@ function rfiRegBody(){
   var sel = [rpt.rStatus ? {approved:"Approved", returned:"Rejected", pending:"In approval", prov:"Approved, tests pending"}[rpt.rStatus] : "", rd, (m0 || m1) ? "submitted " + mrText(m0, m1) : "", rpt.rText ? 'containing "' + rpt.rText + '"' : ""].filter(Boolean).join(", ") || "All RFIs";
   function ap(r, n){var e = (r.history || []).filter(function(h){return h.level === n && (h.decision === "approve" || h.decision === "reject")}).pop(); return e ? (e.decision === "reject" ? '<b style="color:#c8412b">Rejected</b> ' : '<span style="color:#1e7a43">Approved</span> ') + pdt(e.at, true) : ""}
   return '<div class="pg">' + projBlock() + '<h1>RFI register</h1><p class="m">Selection: ' + esc(sel) + '. ' + list.length + ' RFI' + (list.length === 1 ? "" : "s") + '.</p>' +
-    '<table class="sm"><thead><tr><th>RFI No.</th><th>Date submitted</th><th>Submitted by</th><th>Road and side</th><th>Chainages</th><th>Bill items and quantities</th><th>Status</th><th>Inspector</th><th>Surveyor</th><th>Lab. Tech.</th><th>Materials Eng.</th><th>Deputy Res. Eng.</th><th>Resident Eng.</th></tr></thead><tbody>' +
+    '<table class="sm" style="font-size:9px"><thead><tr><th>RFI No.</th><th>Date submitted</th><th>Submitted by</th><th>Road and side</th><th>Chainages</th><th>Bill items and quantities</th><th>Status</th><th>Inspector</th><th>Surveyor</th><th>Lab. Tech.</th><th>Materials Eng.</th><th>Deputy Res. Eng.</th><th>Resident Eng.</th></tr></thead><tbody>' +
     (list.map(function(r){
       var rj = (r.history || []).filter(function(h){return h.decision === "reject"})[0];
       return '<tr><td>' + rno(r) + '</td><td>' + fd(r.date_submitted) + '</td><td>' + esc(r.raised_by_name || nm(r.raised_by)) + '</td><td>' + esc(r.road) + '<br>' + esc(r.road_side) + '</td><td>' + chain(r) + '</td><td>' + rfiItems(r).map(function(it){return esc(lineName(it)) + (it.qty != null && it.qty !== "" ? ' - ' + num(it.qty) + ' ' + esc(it.unit) : '')}).join("<br>") + '<br><span class="m">' + esc(r.work_description) + '</span></td><td><b style="color:' + (r.status === "approved" && !r.provisional ? "#1e7a43" : r.status === "returned" ? "#c8412b" : "#000") + '">' + esc(rfiStatusText(r)) + '</b>' + (rj && rj.comment ? '<br><span class="m">' + esc(rj.comment) + '</span>' : '') + '</td><td>' + ap(r, 1) + '</td><td>' + ap(r, 2) + '</td><td>' + ap(r, 3) + '</td><td>' + ap(r, 4) + '</td><td>' + ap(r, 5) + '</td><td>' + ap(r, 6) + '</td></tr>'}).join("") || '<tr><td colspan="11" class="m">No RFIs match.</td></tr>') + '</tbody></table></div>';
@@ -1761,6 +1765,8 @@ function runReport(id){
   var T_ = {rfireg:["RFI register", true, rfiRegBody], mlist:["List of measurement sheets", false, function(){return fileListBody("measurement")}], tlist:["List of test results", false, function(){return fileListBody("tests")}],
     mall:["All measurement sheets", false, function(){return filesBody(selFiles("measurement"), "measurement", true)}], tall:["All test results", false, function(){return filesBody(selFiles("tests"), "tests", true)}],
     commreg:["Communications register", false, function(){return lettersBody(false)}], commmonth:["Communications register by month", true, function(){return monthlyRegister(selLetters())}], commchain:["Communications register by conversation", false, function(){return chainRegister()}], comm:["Communications", false, function(){return lettersBody(true)}], prog:["Bill items progress report", false, progressBody]}[id];
+  var pk = {rfireg:"rMonth", mlist:"mMonth", mall:"mMonth", tlist:"tMonth", tall:"tMonth", commreg:"cMonth", commmonth:"cMonth", commchain:"cMonth", comm:"cMonth"}[id];
+  if (pk) printPeriod = mrText(rpt[pk + "From"] || "", rpt[pk + "To"] || ""); else if (id === "prog") printPeriod = mrText(chFrom, chTo);
   if (T_) openPrint(T_[0], T_[1], T_[2]);
 }
 function printFile(fid){
