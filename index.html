@@ -1585,7 +1585,7 @@ function threadView(root, all, byId){
   var msgs = all.slice().sort(function(a, b){return (a.letter_date < b.letter_date ? -1 : a.letter_date > b.letter_date ? 1 : 0) || ((a.created_at || "") < (b.created_at || "") ? -1 : 1)});
   var last = msgs[msgs.length - 1], parts = {}; msgs.forEach(function(m){parts[m.from_party] = 1});
   var h = '<div class="gth"><div class="gts">' + esc(last.subject) + '</div><div class="gtm">' + msgs.length + ' letter' + (msgs.length === 1 ? "" : "s") +
-    ' &nbsp;<button class="ghost" data-gmall="open" data-gmroot="' + root.id + '">Expand all</button> <button class="ghost" data-gmall="close" data-gmroot="' + root.id + '">Collapse all</button></div></div>';
+    ' &nbsp;<button class="ghost" data-gmall="open" data-gmroot="' + root.id + '">Expand all</button> <button class="ghost" data-gmall="close" data-gmroot="' + root.id + '">Collapse all</button> <button class="ghost" data-tprint="' + root.id + '">Print thread</button> <button class="ghost" data-tprint="' + root.id + '" data-tfiles="1">Print thread with letters</button></div></div>';
   msgs.forEach(function(l){
     var par = l.in_reply_to ? byId[l.in_reply_to] : null, isNew = !l.imported && mineLetter(l) && !lreads[l.id] && l.posted_by !== me.id, col = pcol(l.from_party);
     var open = gmOpen[l.id] !== undefined ? gmOpen[l.id] : (l === last || isNew);
@@ -1928,6 +1928,25 @@ async function lettersBody(withFiles){
   return h + list.map(function(l){
     var p = l.in_reply_to ? byId[l.in_reply_to] : null;
     var head = '<p style="margin:4px 0"><b>' + esc(l.from_party) + ': ' + esc(l.ref_no) + '</b> | ' + fd(l.letter_date) + '<br>To: ' + esc((l.to_parties || []).join(", ")) + '<br>Subject: ' + esc(l.subject) + (p ? '<br>In reply to ' + esc(p.from_party) + ': ' + esc(p.ref_no) : '') + (l.notes ? '<br>' + esc(l.notes) : '') + '</p>';
+    return l.path ? filePagesHtml({path:l.path, file_name:l.file_name}, head, got) : '<div class="pg">' + projBlock() + head + '<p class="m">No letter file was uploaded for this record.</p></div>';
+  }).join("");
+}
+function threadOf(rootId){
+  var byId = {}, kids = {}; letters.forEach(function(l){byId[l.id] = l; if (l.in_reply_to) (kids[l.in_reply_to] = kids[l.in_reply_to] || []).push(l)});
+  var out = [], seen = {}, st = [byId[rootId]]; while (st.length){var c = st.pop(); if (!c || seen[c.id]) continue; seen[c.id] = 1; out.push(c); (kids[c.id] || []).forEach(function(k){st.push(k)})}
+  return out.sort(function(a, b){return (a.letter_date < b.letter_date ? -1 : a.letter_date > b.letter_date ? 1 : 0) || ((a.created_at || "") < (b.created_at || "") ? -1 : 1)});
+}
+async function threadBody(rootId, withFiles){
+  var msgs = threadOf(rootId), byId = {}; letters.forEach(function(l){byId[l.id] = l});
+  var last = msgs[msgs.length - 1];
+  var h = '<div class="pg">' + projBlock() + '<h1>Correspondence thread</h1><h2 style="margin-top:0">' + esc(last.subject) + '</h2><p class="m">' + msgs.length + ' letter' + (msgs.length === 1 ? "" : "s") + ', ' + fd(msgs[0].letter_date) + (msgs.length > 1 ? ' to ' + fd(last.letter_date) : '') + '.</p>' +
+    '<table class="sm" style="table-layout:fixed"><colgroup><col style="width:5%"><col style="width:11%"><col style="width:22%"><col style="width:42%"><col style="width:20%"></colgroup><thead><tr><th>No.</th><th>Date</th><th>Reference and parties</th><th>Subject and summary</th><th>In reply to</th></tr></thead><tbody>' +
+    msgs.map(function(l, i){var pr = l.in_reply_to ? byId[l.in_reply_to] : null; return '<tr style="page-break-inside:avoid"><td>' + (i + 1) + '</td><td style="white-space:nowrap">' + fd(l.letter_date) + '</td><td><b>' + esc(l.ref_no) + '</b><br><span class="m">' + esc(l.from_party) + ' to ' + esc((l.to_parties || []).join(", ")) + '</span></td><td><b>' + esc(l.subject) + '</b>' + (l.notes ? '<br><span style="white-space:pre-line">' + esc(l.notes) + '</span>' : '') + '</td><td>' + (pr ? esc(pr.ref_no) : "") + '</td></tr>'}).join("") + '</tbody></table></div>';
+  if (!withFiles) return h;
+  var got = await loadGot(msgs.filter(function(l){return l.path}).map(function(l){return {path:l.path, file_name:l.file_name}}), "project-docs");
+  return h + msgs.map(function(l){
+    var pr = l.in_reply_to ? byId[l.in_reply_to] : null;
+    var head = '<p style="margin:4px 0"><b>' + esc(l.from_party) + ': ' + esc(l.ref_no) + '</b> | ' + fd(l.letter_date) + '<br>To: ' + esc((l.to_parties || []).join(", ")) + '<br>Subject: ' + esc(l.subject) + (pr ? '<br>In reply to ' + esc(pr.from_party) + ': ' + esc(pr.ref_no) : '') + '</p>';
     return l.path ? filePagesHtml({path:l.path, file_name:l.file_name}, head, got) : '<div class="pg">' + projBlock() + head + '<p class="m">No letter file was uploaded for this record.</p></div>';
   }).join("");
 }
@@ -2699,6 +2718,7 @@ app.addEventListener("click", function(e){
   else if (b.dataset.bulkclear){bulkFiles = []; draw()}
   else if (b.dataset.printfile){printFile(b.dataset.printfile)}
   else if (b.dataset.docpage){docPage += +b.dataset.docpage; draw()}
+  else if (b.dataset.tprint){var tr_ = b.dataset.tprint, tf_ = !!b.dataset.tfiles; printPeriod = null; openPrint(tf_ ? "Correspondence thread with letters" : "Correspondence thread", false, function(){return threadBody(tr_, tf_)})}
   else if (b.dataset.medit){mEd = meetings.filter(function(x){return x.id === b.dataset.medit})[0] || null; newOpen.meet = true; draw(); window.scrollTo(0, 0)}
   else if (b.dataset.mcancel){mEd = null; draw()}
   else if (b.dataset.missue){var mm_ = meetings.filter(function(x){return x.id === b.dataset.missue})[0]; if (mm_) run(sb.from("meetings").update({status:mm_.status === "issued" ? "draft" : "issued"}).eq("id", mm_.id))}
