@@ -78,12 +78,12 @@ tbody tr{transition:background .12s}
 tbody tr:hover{background:rgba(47,93,124,.07)}
 .hit{transition:r .15s}
 @media (min-width:760px){
-  main.rail>nav{background:var(--ink);border-radius:30px;padding:12px 8px;gap:6px;align-items:center;overflow:visible;max-height:none;box-shadow:0 8px 24px rgba(27,36,48,.25);width:60px}
-  main.rail>nav button{overflow:visible;position:relative;width:44px;height:44px;padding:0;border-radius:50%;background:transparent;border-color:transparent;color:#cfd8e0;display:flex;align-items:center;justify-content:center}
+  main.rail>nav{background:var(--ink);border-radius:30px;padding:12px 8px;gap:4px;align-items:center;overflow-y:auto;overflow-x:hidden;max-height:calc(100vh - 92px);scrollbar-width:none;box-shadow:0 8px 24px rgba(27,36,48,.25);width:60px}
+  main.rail>nav button{overflow:visible;position:relative;flex:none;width:42px;height:42px;padding:0;border-radius:50%;background:transparent;border-color:transparent;color:#cfd8e0;display:flex;align-items:center;justify-content:center}
   main.rail>nav button:hover{background:rgba(255,255,255,.14);color:#fff;transform:scale(1.08)}
   main.rail>nav button.on{background:var(--yellow);color:#1b2430;box-shadow:0 0 0 4px rgba(242,183,5,.25)}
   main.rail>nav button.railbtn{width:44px;height:30px;border-radius:15px;font-size:15px;color:#cfd8e0;margin-bottom:4px}
-  main.rail>nav button::after{content:attr(title);position:absolute;left:calc(100% + 14px);top:50%;transform:translate(-6px,-50%);background:var(--ink);color:#fff;border:1px solid rgba(255,255,255,.2);font-size:13px;white-space:nowrap;padding:4px 10px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;z-index:20}
+  main.rail>nav button::after{display:none;content:attr(title);position:absolute;left:calc(100% + 14px);top:50%;transform:translate(-6px,-50%);background:var(--ink);color:#fff;border:1px solid rgba(255,255,255,.2);font-size:13px;white-space:nowrap;padding:4px 10px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;z-index:20}
   main.rail>nav button:hover::after,main.rail>nav button:focus-visible::after{opacity:1;transform:translate(0,-50%)}
   main.rail>nav .nbadge{position:absolute;top:2px;right:6px;font-size:12px;color:var(--yellow)}
   main.rail>nav button .ni svg{width:22px;height:22px}
@@ -96,8 +96,11 @@ tbody tr:hover{background:rgba(47,93,124,.07)}
 .mi{padding:10px 12px 10px 12px;border-bottom:1px solid var(--line);border-left:4px solid var(--c,#6b7280);cursor:pointer}
 .mi:hover{background:rgba(47,93,124,.07)}
 .mi.on{background:rgba(47,93,124,.13)}
-.mi .mt{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-.mi .mm{font-size:12px;color:var(--mute);text-align:right}
+.mi .mt{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.mi .mt b{overflow-wrap:anywhere;line-height:1.25}
+.mi .mm{font-size:12px;color:var(--mute);margin:2px 0}
+.mi .stx{font-size:11.5px;font-weight:700;padding:1px 8px;border-radius:4px;white-space:nowrap}
+.mi[style*="transparent"]{border-left-color:transparent}
 .mi .ms2{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .mp{min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:14px 18px}
 .mp .mb{display:none;margin:0 0 8px}
@@ -138,7 +141,7 @@ main>header h1::before{content:"";width:12px;height:12px;border-radius:3px;backg
   main>nav:not(.rail){position:sticky;top:76px;align-self:start}
   main.rail>nav{top:76px}
   main.rail>nav .ng{height:1px;background:rgba(255,255,255,.18);margin:6px 6px;font-size:0;width:34px;flex-basis:auto}
-  main:not(.rail)>nav{flex-direction:column;flex-wrap:nowrap;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px}
+  main:not(.rail)>nav{flex-direction:column;flex-wrap:nowrap;gap:2px;max-height:calc(100vh - 92px);overflow-y:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px}
   main:not(.rail)>nav button{text-align:left;border:0;background:transparent;border-radius:6px;font-weight:500;padding:9px 12px}
   main:not(.rail)>nav button:hover{background:rgba(47,93,124,.09)}
   main:not(.rail)>nav button:not(.on){box-shadow:none}
@@ -164,7 +167,7 @@ button.ghost{background:transparent;color:var(--steel);border-color:var(--line);
 .scroll{overflow-x:visible}
 table{border-collapse:collapse;width:100%;table-layout:auto;min-width:0!important}
 td,th{overflow-wrap:break-word}
-html,body{overflow-x:hidden;max-width:100%}
+html,body{overflow-x:clip;max-width:100%}
 svg{max-width:100%;height:auto}
 img,canvas,video,iframe{max-width:100%}
 pre,code{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -365,8 +368,17 @@ async function boot(session){
   if (member()) await loadAll();
   draw();
 }
+var navTip = null;
+document.addEventListener("mouseover", function(e){
+  var b = e.target.closest && e.target.closest("main.rail>nav button[title]");
+  if (!b){if (navTip) navTip.style.display = "none"; return}
+  if (!navTip){navTip = document.createElement("div"); navTip.style.cssText = "position:fixed;z-index:2000;background:#1b2430;color:#fff;border:1px solid rgba(255,255,255,.25);font:13px 'Segoe UI',system-ui,sans-serif;padding:4px 10px;border-radius:8px;pointer-events:none;white-space:nowrap;box-shadow:0 6px 16px rgba(0,0,0,.25)"; document.body.appendChild(navTip)}
+  var r = b.getBoundingClientRect(); navTip.textContent = b.getAttribute("title"); navTip.style.display = "block"; navTip.style.left = (r.right + 12) + "px"; navTip.style.top = (r.top + r.height / 2 - navTip.offsetHeight / 2) + "px";
+});
+document.addEventListener("scroll", function(){if (navTip) navTip.style.display = "none"}, true);
+
 var msSel = {}, msPick = {};
-function msum(id, t, sub, meta, col){var c = function(x){return String(x == null ? "" : x).replace(/\|/g, "/").replace(/\s+/g, " ").trim()}; return ' data-mid="' + esc(id) + '" data-sum="' + esc([c(t), c(sub).slice(0, 90), c(meta), c(col)].join("|")) + '"'}
+function msum(id, t, sub, meta, col, stat){var c = function(x){return String(x == null ? "" : x).replace(/\|/g, "/").replace(/\s+/g, " ").trim()}; return ' data-mid="' + esc(id) + '" data-sum="' + esc([c(t), c(sub).slice(0, 90), c(meta), c(col), c(stat)].join("|")) + '"'}
 function splitView(){
   var items = [].slice.call(app.querySelectorAll("[data-mid]")); if (!items.length) return;
   var kind = tab, first = items[0], isTr = first.tagName === "TR", table = isTr ? first.closest("table") : null;
@@ -374,7 +386,7 @@ function splitView(){
   var sel = items.filter(function(i){return i.dataset.mid === msSel[kind]})[0] || items[0];
   var wrap = document.createElement("div"); wrap.className = "ms" + (msPick[kind] ? " sel" : "");
   var lh = items.map(function(it){var q = (it.dataset.sum || "").split("|");
-    return '<div class="mi' + (it === sel ? " on" : "") + '" role="button" tabindex="0" data-msel="' + esc(it.dataset.mid) + '" style="--c:' + esc(q[3] || "#6b7280") + '"><div class="mt"><b>' + esc(q[0]) + '</b><span class="mm">' + esc(q[2]) + '</span></div><div class="ms2">' + esc(q[1]) + '</div></div>'}).join("");
+    return '<div class="mi' + (it === sel ? " on" : "") + '" role="button" tabindex="0" data-msel="' + esc(it.dataset.mid) + '" style="--c:' + esc(q[3] || "#6b7280") + '"><div class="mt"><b>' + esc(q[0]) + '</b>' + (q[4] ? '<span class="stx" style="background:' + ({"Approved":"#cfe9d8", "Rejected":"#f6d2cb"}[q[4]] || "#e3e7eb") + ';color:' + ({"Approved":"#17613a", "Rejected":"#9a2d1b"}[q[4]] || "#1b2430") + '">' + esc(q[4]) + '</span>' : '') + '</div><div class="mm">' + esc(q[2]) + '</div><div class="ms2">' + esc(q[1]) + '</div></div>'}).join("");
   wrap.innerHTML = '<div class="ml"><div class="mc">' + items.length + ' shown</div>' + lh + '</div><div class="mp"><p class="mb"><button class="ghost" data-msback="1">&lsaquo; Back to the list</button></p><div class="pd"></div></div>';
   var pd = wrap.querySelector(".pd"), mark = document.createComment("ms"); anchor.parentNode.insertBefore(mark, anchor);
   if (isTr){
@@ -482,12 +494,12 @@ var NAV_ICO = {dash:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" 
 function navIco(k){return '<span class="ni"><svg viewBox="0 0 24 24" aria-hidden="true">' + (NAV_ICO[k] || "") + '</svg></span>'}
 var navOpen = false;
 var navRail = false; try{navRail = localStorage.getItem("navrail") !== "0"}catch(e){}
-var navHide = false; try{navHide = localStorage.getItem("navhide") === "1"}catch(e){}
+var navHide = false;
 function head(){
   var tabs = [["dash", "Dashboard"], ["items", "Items"], ["time", "Timeline"], ["net", "Letter network"], ["rfi", "RFIs"], ["appr", "Approved works"], ["meas", "Measurement sheets"], ["tests", "Test results"], ["comm", "Communications"], ["draw", "Drawings"], ["rpt", "Reports"], ["task", "Tasks"], ["boq", "BoQ"]];
   if (isRole("admin")) tabs.push(["users", "Users"]);
   var waiting = member() ? rfis.filter(function(r){return myTurn(r) || needsDocs(r)}).length : 0;
-  return '<header><h1>Road project tracker</h1>' + (member() ? '<div class="gs"><input data-gs="1" id="gsearch" autocomplete="off" placeholder="Search RFIs, letters, bill items (press / )"><div class="gres" id="gres" hidden></div></div>' : '') + '<div style="white-space:nowrap">' + (member() ? '<button class="ghost menubtn" data-menu="1" aria-expanded="' + navOpen + '" aria-label="Menu">&#9776; Menu</button> <button class="ghost" data-navtoggle="1">' + (navHide ? "&#9776; Show tabs" : "&#9776; Hide tabs") + '</button> ' : "") + '<span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
+  return '<header><h1>Road project tracker</h1>' + (member() ? '<div class="gs"><input data-gs="1" id="gsearch" autocomplete="off" placeholder="Search RFIs, letters, bill items (press / )"><div class="gres" id="gres" hidden></div></div>' : '') + '<div style="white-space:nowrap">' + (member() ? '<button class="ghost menubtn" data-menu="1" aria-expanded="' + navOpen + '" aria-label="Menu">&#9776; Menu</button> ' : "") + '<span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
     (member() && !navHide ? '<nav class="' + (navOpen ? "open" : "") + '"><button class="ghost railbtn" data-navrail="1" title="' + (navRail ? "Show tab names" : "Shrink tabs to icons") + '">' + (navRail ? "&raquo;" : "&laquo; Collapse") + '</button>' + tabs.map(function(t){var gh = {dash:"Overview", rfi:"Approvals", comm:"Documents", task:"Manage"}[t[0]], cnt = (t[0] === "rfi" && waiting ? " (" + waiting + " for you)" : "") + (t[0] === "comm" && newLetters().length ? " (" + newLetters().length + " new)" : ""); return (gh ? '<div class="ng">' + gh + '</div>' : '') + '<button class="' + (tab === t[0] ? "on" : "") + '" data-tab="' + t[0] + '" title="' + esc(t[1] + cnt) + '">' + navIco(t[0]) + '<span class="nl">' + t[1] + cnt + '</span>' + (cnt && navRail ? '<span class="nbadge">&bull;</span>' : '') + '</button>'}).join("") + '</nav>' : '') +
     (msg ? '<div class="err" role="alert">' + esc(msg) + '</div>' : '');
 }
@@ -1107,7 +1119,7 @@ function rfiView(){
     var lt = r.status === "returned" ? laterOf(r) : null, er = earlierOf(r);
     if (lt) act += '<div class="rfi-meta">Resubmitted as ' + rno(lt) + '</div>';
     if (er) act += '<div class="rfi-meta">Resubmission of ' + rno(er) + '</div>';
-    return '<tr' + msum(r.id, rno(r), (r.work_description || "") + " " + loc(r).replace(/<[^>]+>/g, ""), fd(r.date_submitted).replace(/<[^>]+>/g, "") + " - " + st, isProv ? "#b45309" : r.status === "pending" ? "#2f5d7c" : r.status === "returned" ? "#c8412b" : "#2e7d4f") + '><td>' + rno(r) + '<br><span class="tag t-' + (isProv ? "behind" : r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + st + '</span>' + (dp.length ? '<br><span class="tag t-behind">Repeat: already approved as ' + dp.slice(0, 3).map(rno).join(", ") + '</span>' : '') + (r.imported ? '<br><span class="rfi-meta">Imported record</span>' : '') + (r.edited_at ? '<br><span class="rfi-meta">Edited by ' + esc(r.edited_by_name || "admin") + ', ' + fd(r.edited_at) + '</span>' : '') + '</td>' +
+    return '<tr' + msum(r.id, rno(r), (r.work_description || "") + " " + loc(r).replace(/<[^>]+>/g, ""), fd(r.date_submitted).replace(/<[^>]+>/g, "") + (r.status === "pending" || isProv ? " - " + st : ""), "transparent", r.status === "returned" ? "Rejected" : r.status === "approved" && !isProv ? "Approved" : "") + '><td>' + rno(r) + '<br><span class="tag t-' + (isProv ? "behind" : r.status === "pending" ? "open" : r.status === "returned" ? "rejected" : "approved") + '">' + st + '</span>' + (dp.length ? '<br><span class="tag t-behind">Repeat: already approved as ' + dp.slice(0, 3).map(rno).join(", ") + '</span>' : '') + (r.imported ? '<br><span class="rfi-meta">Imported record</span>' : '') + (r.edited_at ? '<br><span class="rfi-meta">Edited by ' + esc(r.edited_by_name || "admin") + ', ' + fd(r.edited_at) + '</span>' : '') + '</td>' +
       '<td>' + fd(r.date_submitted) + '<br><span class="rfi-meta">by ' + esc(r.raised_by_name || nm(r.raised_by)) + '</span></td>' +
       '<td><b>' + loc(r) + '</b><br>' + chain(r) + '</td>' +
       '<td>' + rfiItems(r).map(function(it){return '<b>' + itemText(it) + '</b>' + (it.qty != null && it.qty !== "" ? ' <span class="rfi-meta">' + (r.provisional ? "tests pending, " : "") + num(it.qty) + ' ' + esc(it.unit) + '</span>' : '')}).join("<br>") + (rfiItems(r).length ? '<br>' : '') + esc(r.work_description) + (r.remarks ? '<br><span class="rfi-meta">Remarks: ' + esc(r.remarks) + '</span>' : '') + '</td><td>' + hist + fhtml + act + '</td></tr>';
@@ -1899,7 +1911,7 @@ function rptView(){
     '<section><h2>Communications</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px"><label>Subject contains<input data-rpt="cSubject" placeholder="word in the subject" value="' + esc(rpt.cSubject || "") + '"></label>' +
     rptSel("cParty", "Party", [["", "All parties"]].concat(PARTY_LIST.map(function(q){return [q, q]}))) + rptSel("cDir", "Letters", [["", "sent or received by the party"], ["from", "sent by the party"], ["to", "addressed to the party"]]) + mrSel("cMonth", "Letters", cm) + '</div>' +
     '<label style="max-width:260px;margin-top:8px">Show the summary of contents<select data-rpt="cSum"><option value="1"' + (rpt.cSum !== "0" ? " selected" : "") + '>Yes</option><option value="0"' + (rpt.cSum === "0" ? " selected" : "") + '>No, subjects only</option></select></label>' +
-    '<p style="margin:10px 0 0"><button data-rptgo="commmonth">Print monthly register (landscape)</button> <button data-rptgo="commchain">Print register with replies</button> <button data-rptgo="commreg">Print the register only</button> <button data-rptgo="comm">Print register and the letters</button></p><p class="mute">Letters are printed oldest first, each with its reference, parties, subject and the letter itself.</p></section>' +
+    '<p style="margin:10px 0 0"><button data-rptgo="commmonth">Print monthly register</button></p><p class="mute">The register is printed month by month, with the date, reference, subject, summary of contents and reply status of each letter.</p></section>' +
     '<section><h2>Bill items progress report</h2><p class="mute">A summary table of every bill item, then one page per item with its cumulative plot (planned against actual, in the item\'s own unit) and the month-by-month quantities.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px">' +
     '<label>Months from<select data-chr="from"><option value="">First month</option>' + monthList(planKeys()).map(function(k){return '<option value="' + k + '"' + (k === chFrom ? " selected" : "") + '>' + mlabel(k) + '</option>'}).join("") + '</select></label><label>Months to<select data-chr="to"><option value="">Last month</option>' + monthList(planKeys()).map(function(k){return '<option value="' + k + '"' + (k === chTo ? " selected" : "") + '>' + mlabel(k) + '</option>'}).join("") + '</select></label>' + rptSel("pRoad", "Road", [["", "All roads"]].concat(ROADS.concat([BOTH]).map(function(r){return [r, r]}))) + rptSel("pAll", "Items", [["", "Only items with a plan or approved work"], ["1", "Every bill item"]]) + '</div>' +
     '<p style="margin:10px 0 0"><button data-rptgo="prog">Print the progress report</button></p></section>' + bulkBlock();
@@ -2151,14 +2163,18 @@ async function applyHist(){
   if (r.error){msg = r.error.message; draw(); return}
   var n = r.data; himp = null; hform = null; msg = ""; await loadAll(); draw(); alert(n + " past RFIs imported.");
 }
+function natCmp(a, b){var x = String(a).match(/\d+|\D+/g) || [], y = String(b).match(/\d+|\D+/g) || [];
+  for (var i = 0; i < Math.max(x.length, y.length); i++){var p = x[i], q = y[i]; if (p === undefined) return -1; if (q === undefined) return 1; var pn_ = /^\d/.test(p), qn_ = /^\d/.test(q); if (pn_ && qn_){if (+p !== +q) return +p - +q} else if (p !== q) return p < q ? -1 : 1}
+  return 0}
+var apprPage = 1;
 function apprView(){
   var ok = rfis.filter(function(r){return r.status === "approved"}).sort(function(a, b){return (b.date_submitted ? ms(b.date_submitted) : 0) - (a.date_submitted ? ms(a.date_submitted) : 0)});
   var tot = {};
   ok.forEach(function(r){if (r.provisional) return; rfiItems(r).forEach(function(it){if (it.qty != null && it.qty !== ""){var k = (it.bill_item || "No bill item") + "|" + (it.unit || ""); tot[k] = (tot[k] || 0) + Number(it.qty)}})});
   return '<section><h2>Totals by bill item</h2><div class="scroll"><table style="min-width:400px"><thead><tr><th>Bill item</th><th>Total approved</th></tr></thead><tbody>' +
-    (Object.keys(tot).map(function(k){var p = k.split("|"); return '<tr><td>' + esc(p[0]) + '</td><td>' + num(tot[k]) + ' ' + esc(p[1]) + '</td></tr>'}).join("") || '<tr><td colspan="2" class="mute">Nothing approved yet.</td></tr>') + '</tbody></table></div></section>' +
-    '<section><h2>Approved works</h2><div class="scroll"><table><thead><tr><th>Date</th><th>RFI</th><th>Location</th><th>Bill item and description</th><th>Approved quantity</th></tr></thead><tbody>' +
-    (ok.map(function(r){return '<tr><td>' + fd(r.date_submitted) + '</td><td>' + rno(r) + '</td><td>' + loc(r) + '<br>' + chain(r) + '</td><td>' + rfiItems(r).map(itemText).join("<br>") + '<br>' + esc(r.work_description) + '</td><td>' + (r.provisional ? "Tests pending" : rfiItems(r).map(function(it){return it.qty == null || it.qty === "" ? "Not recorded" : num(it.qty) + ' ' + esc(it.unit)}).join("<br>")) + '</td></tr>'}).join("") || '<tr><td colspan="5" class="mute">No approved works yet.</td></tr>') + '</tbody></table></div></section>';
+    (Object.keys(tot).sort(function(a, b){return natCmp(a.split("|")[0], b.split("|")[0])}).map(function(k){var p = k.split("|"); return '<tr><td>' + esc(p[0]) + '</td><td>' + num(tot[k]) + ' ' + esc(p[1]) + '</td></tr>'}).join("") || '<tr><td colspan="2" class="mute">Nothing approved yet.</td></tr>') + '</tbody></table></div></section>' +
+    '<section><h2>Approved works</h2><p class="mute" style="margin:0 0 6px">' + (ok.length ? 'Showing ' + ((apprPage - 1) * 20 + 1) + ' to ' + Math.min(apprPage * 20, ok.length) + ' of ' + ok.length : '0 works') + '</p><div class="scroll"><table><thead><tr><th>Date</th><th>RFI</th><th>Location</th><th>Bill item and description</th><th>Approved quantity</th></tr></thead><tbody>' +
+    (ok.slice((apprPage - 1) * 20, apprPage * 20).map(function(r){return '<tr><td>' + fd(r.date_submitted) + '</td><td>' + rno(r) + '</td><td>' + loc(r) + '<br>' + chain(r) + '</td><td>' + rfiItems(r).map(itemText).join("<br>") + '<br>' + esc(r.work_description) + '</td><td>' + (r.provisional ? "Tests pending" : rfiItems(r).map(function(it){return it.qty == null || it.qty === "" ? "Not recorded" : num(it.qty) + ' ' + esc(it.unit)}).join("<br>")) + '</td></tr>'}).join("") || '<tr><td colspan="5" class="mute">No approved works yet.</td></tr>') + '</tbody></table></div>' + (ok.length > 20 ? '<p style="margin:10px 0 0"><button class="ghost" data-apprpage="-1"' + (apprPage <= 1 ? " disabled" : "") + '>Previous 20</button> <span class="mute">Page ' + apprPage + ' of ' + Math.ceil(ok.length / 20) + '</span> <button class="ghost" data-apprpage="1"' + (apprPage >= Math.ceil(ok.length / 20) ? " disabled" : "") + '>Next 20</button></p>' : '') + '</section>';
 }
 
 function parseCsv(t){
@@ -2578,7 +2594,7 @@ app.addEventListener("click", function(e){
   }
   if (!e.target.closest(".gs")){var gb = document.getElementById("gres"); if (gb) gb.hidden = true}
   var nt_ = e.target.closest("[data-newtoggle]"); if (nt_){newOpen[tab] = !newOpen[tab]; draw(); return}
-  var ms_ = e.target.closest("[data-msel]"); if (ms_){var ml_ = app.querySelector(".ml"); if (ml_) msScroll[tab] = ml_.scrollTop; msSel[tab] = ms_.dataset.msel; msPick[tab] = true; draw(); window.scrollTo(0, 0); return}
+  var ms_ = e.target.closest("[data-msel]"); if (ms_){var ml_ = app.querySelector(".ml"); if (ml_) msScroll[tab] = ml_.scrollTop; msSel[tab] = ms_.dataset.msel; msPick[tab] = true; var sy_ = window.scrollY; draw(); window.scrollTo(0, window.innerWidth < 1000 ? 0 : sy_); return}
   var mb_ = e.target.closest("[data-msback]"); if (mb_){msPick[tab] = false; draw(); return}
   var gg = e.target.closest("[data-gsgo]"); if (gg){gsGo(gg.dataset.gsgo); return}
   var nn = e.target.closest("[data-netnode]"); if (nn){netSel = nn.dataset.netnode; draw(); return}
@@ -2602,6 +2618,7 @@ app.addEventListener("click", function(e){
   else if (b.dataset.bulkclear){bulkFiles = []; draw()}
   else if (b.dataset.printfile){printFile(b.dataset.printfile)}
   else if (b.dataset.docpage){docPage += +b.dataset.docpage; draw()}
+  else if (b.dataset.apprpage){apprPage = Math.max(1, apprPage + +b.dataset.apprpage); draw(); window.scrollTo(0, 0)}
   else if (b.dataset.lpage){lPage += +b.dataset.lpage; draw()}
   else if (b.dataset.drmore){drLimit += 30; draw()}
   else if (b.dataset.reply){replyTo = b.dataset.reply; draw(); var fm_ = app.querySelector('form[data-form="letter"]'); if (fm_) fm_.scrollIntoView()}
