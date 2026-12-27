@@ -252,6 +252,18 @@ th{font-weight:600;color:var(--mute);font-size:13px}
   button.photo{margin:6px 0;width:100%}
   section{padding:14px}
 }
+
+.r3bar{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px}
+.r3bar label{flex:1 1 200px}.r3btns{display:flex;gap:6px;flex-wrap:wrap}
+.r3host{position:relative;height:min(62vh,560px);min-height:340px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#dfe8ef}
+.r3hud{position:absolute;left:10px;top:10px;background:rgba(27,36,48,.8);color:#fff;border-radius:8px;padding:2px 8px;font-weight:700;pointer-events:none;z-index:2}.r3hud:empty{display:none}
+.r3err{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--ink);z-index:3}
+.r3leg{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0;font-size:13px}.r3leg i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}.r3leg i.sq{border-radius:50%;height:12px;width:12px}
+.r3info{margin:8px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.r3dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:middle}
+.r3rl,.r3sl{display:flex;flex-direction:column;gap:6px;align-items:flex-start}.r3sl{flex-direction:row;flex-wrap:wrap}.r3rl button{text-align:left;height:auto;white-space:normal}
+.r3ed{margin-top:14px}.r3ed summary{cursor:pointer;font-weight:600;color:var(--steel)}
+@media (max-width:759px){.r3host{height:56vh;min-height:300px}}
 </style>
 </head>
 <body>
@@ -518,8 +530,10 @@ async function loadAll(){
     sb.from("plan_meta").select("*"),
     fetchAll("meetings", "meeting_date"),
     fetchAll("meeting_actions", "created_at"),
-    fetchAll("meeting_files", "uploaded_at")
+    fetchAll("meeting_files", "uploaded_at"),
+    fetchAll("road_design", "road")
   ]);
+  roadDes = (a[18] && a[18].data) || [];
   meetings = (a[15] && a[15].data) || []; mActions = (a[16] && a[16].data) || []; mFiles = (a[17] && a[17].data) || [];
   letters = a[10].data || []; lreads = {}; ((a[11] && a[11].data) || []).forEach(function(x){lreads[x.letter_id] = 1}); drawings = a[12].data || []; revs = a[13].data || [];
   var pi = a[9] && a[9].data;
@@ -550,13 +564,13 @@ function authView(){
     '<p><button class="ghost" data-mode="' + (up ? "in" : "up") + '">' + (up ? "I already have an account" : "Create an account") + '</button></p></section></div>';
 }
 
-var NAV_ICO = {meet:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M13 14h3M8 17h3"/>',dash:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>', items:'<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>', time:'<path d="M12 3v18"/><circle cx="12" cy="7" r="2"/><circle cx="12" cy="16" r="2"/><path d="M14 7h6M4 16h6"/>', net:'<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8 7l8 1M7 8l2 8M17 10l-7 7"/>', rfi:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>', appr:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>', meas:'<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>', tests:'<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>', comm:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>', draw:'<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>', rpt:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 17v-4M12 17v-7M15 17v-2"/>', task:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>', boq:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M9 4v16"/>', users:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.7 4 2.5 4 6"/>'};
+var NAV_ICO = {road3d:'<path d="M8 20 10.5 4M16 20 13.5 4M12 6v2.5M12 11v2.5M12 16v2.5"/>',meet:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M13 14h3M8 17h3"/>',dash:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>', items:'<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>', time:'<path d="M12 3v18"/><circle cx="12" cy="7" r="2"/><circle cx="12" cy="16" r="2"/><path d="M14 7h6M4 16h6"/>', net:'<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8 7l8 1M7 8l2 8M17 10l-7 7"/>', rfi:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>', appr:'<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>', meas:'<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>', tests:'<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>', comm:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>', draw:'<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>', rpt:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 17v-4M12 17v-7M15 17v-2"/>', task:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>', boq:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M9 4v16"/>', users:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.7 4 2.5 4 6"/>'};
 function navIco(k){return '<span class="ni"><svg viewBox="0 0 24 24" aria-hidden="true">' + (NAV_ICO[k] || "") + '</svg></span>'}
 var navOpen = false;
 var navRail = false; try{navRail = localStorage.getItem("navrail") !== "0"}catch(e){}
 var navHide = false;
 function head(){
-  var tabs = [["dash", "Dashboard"], ["items", "Items"], ["time", "Timeline"], ["rfi", "RFIs"], ["appr", "Approved works"], ["meas", "Measurement sheets"], ["tests", "Test results"], ["comm", "Communications"], ["draw", "Drawings"], ["meet", "Meetings"], ["rpt", "Reports"], ["task", "Tasks"], ["boq", "BoQ"]];
+  var tabs = [["dash", "Dashboard"], ["items", "Items"], ["time", "Timeline"], ["road3d", "3D road"], ["rfi", "RFIs"], ["appr", "Approved works"], ["meas", "Measurement sheets"], ["tests", "Test results"], ["comm", "Communications"], ["draw", "Drawings"], ["meet", "Meetings"], ["rpt", "Reports"], ["task", "Tasks"], ["boq", "BoQ"]];
   if (isRole("admin")) tabs.push(["users", "Users"]);
   var waiting = member() ? rfis.filter(function(r){return myTurn(r) || needsDocs(r)}).length : 0;
   return '<header><h1>Road project tracker</h1>' + (member() ? '<div class="gs"><input data-gs="1" id="gsearch" autocomplete="off" enterkeyhint="search" placeholder="Search anything: RFI, letter, meeting, item, file... (press / )"><button type="button" class="gsx" data-gsx="1" aria-label="Close search">&times;</button><div class="gres" id="gres" hidden></div></div>' : '') + '<div class="hdr-user" style="white-space:nowrap">' + (member() ? '<button class="ghost menubtn" data-menu="1" aria-expanded="' + navOpen + '" aria-label="Menu">&#9776; Menu</button> ' : "") + '<span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
@@ -2736,12 +2750,264 @@ function mobileTidy(){
   });
 }
 
+/* ===== 3D road ===== */
+var roadDes = [], r3 = {road:"", item:"", sc:null, key:"", sel:null, fly:null, raf:0, dirty:true, err:"", loading:false};
+var R3_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
+var R3_STRUCT = /culvert|manhole|headwall|catch ?pit|soakaway|chamber/i;
+var R3_COL = [0xc9ced3, 0xf2b600, 0x2f7fd0, 0x2e9d57];
+var R3_WORD = ["No RFI yet", "In approval or part done", "Provisionally approved", "Complete (approved)"];
+function r3fmt(n){var k = Math.floor(n / 1000), m = Math.round(n - k * 1000); if (m === 1000){k++; m = 0} return k + "+" + ("00" + m).slice(-3)}
+function r3design(road){return roadDes.filter(function(d){return d.road === road})[0] || null}
+function r3canEdit(){return isRole("admin", "editor", "resident_engineer", "deputy_resident_engineer")}
+function r3extent(road){
+  var d = r3design(road); if (d && Number(d.end_ch) > Number(d.start_ch)) return [Number(d.start_ch), Number(d.end_ch)];
+  var lo = Infinity, hi = -Infinity;
+  rfis.forEach(function(r){if (r.road !== road) return; rfiLocs(r).forEach(function(l){var a = chNum(l.from), b = l.to ? chNum(l.to) : a; if (a == null) return; if (b == null) b = a; lo = Math.min(lo, a, b); hi = Math.max(hi, a, b)})});
+  if (!isFinite(lo)) return [0, 1000];
+  return [Math.floor(lo / 100) * 100, Math.max(Math.ceil(hi / 100) * 100, Math.floor(lo / 100) * 100 + 500)];
+}
+function r3pts(road, ext){
+  var d = r3design(road), pts = [];
+  if (d && Array.isArray(d.points)) d.points.forEach(function(q){if (Array.isArray(q) && q.length >= 3 && isFinite(+q[0]) && isFinite(+q[1]) && isFinite(+q[2])) pts.push({ch:+q[0], x:+q[1], z:-(+q[2]), y:q.length > 3 && isFinite(+q[3]) ? +q[3] : 0})});
+  if (pts.length >= 2){pts.sort(function(a, b){return a.ch - b.ch}); var o = pts[0]; return {real:true, p:pts.map(function(q){return {ch:q.ch, x:q.x - o.x, y:q.y - o.y, z:q.z - o.z}})}}
+  var len = ext[1] - ext[0], seed = 0; for (var i = 0; i < road.length; i++) seed += road.charCodeAt(i);
+  var out = [], x = 0, z = 0, step = 5, n = Math.ceil(len / step);
+  for (var k = 0; k <= n; k++){var sd = k * step; out.push({ch:ext[0] + sd, x:x, y:3 * Math.sin(sd / 420 + seed) + 1.5 * Math.sin(sd / 170), z:z}); var h = 0.55 * Math.sin(sd * 2 * Math.PI / (len * 0.85) + seed) + 0.25 * Math.sin(sd / 260 + seed); x += step * Math.cos(h); z += step * Math.sin(h)}
+  return {real:false, p:out};
+}
+function r3at(P, ch){
+  var a = 0, b = P.length - 1; if (ch <= P[0].ch) ch = P[0].ch; if (ch >= P[b].ch) ch = P[b].ch;
+  while (b - a > 1){var m = (a + b) >> 1; if (P[m].ch <= ch) a = m; else b = m}
+  var A = P[a], B = P[b], t = B.ch === A.ch ? 0 : (ch - A.ch) / (B.ch - A.ch);
+  var dx = B.x - A.x, dz = B.z - A.z, L = Math.sqrt(dx * dx + dz * dz) || 1;
+  return {x:A.x + dx * t, y:A.y + (B.y - A.y) * t, z:A.z + dz * t, dx:dx / L, dz:dz / L};
+}
+function r3struct(road, bi){var b = billFor(road, bi); return !!b && R3_STRUCT.test(b.description || "")}
+function r3rank(road, r, its){if (r.status === "rejected") return -1; if (countedR(r)) return its.some(function(it){return itemCounts(road, it)}) ? 3 : 1; return r.provisional ? 2 : 1}
+function r3data(road, item, ext, seg){
+  var n = Math.ceil((ext[1] - ext[0]) / seg), rank = [], lists = [], i;
+  for (i = 0; i < n; i++){rank.push(0); lists.push([])}
+  var structs = {};
+  rfis.forEach(function(r){
+    if (r.road !== road) return;
+    var all = rfiItems(r), its = item ? all.filter(function(it){return nk(it.bill_item) === nk(item)}) : all;
+    var road_its = its.filter(function(it){return !r3struct(road, it.bill_item)}), st_its = its.filter(function(it){return r3struct(road, it.bill_item)});
+    var side = r.road_side || "";
+    if (road_its.length || (item && its.length && !st_its.length)){
+      var rk = r3rank(road, r, road_its); if (rk >= 0) rfiLocs(r).forEach(function(l){
+        var a = chNum(l.from); if (a == null) return; var b = l.to ? chNum(l.to) : a; if (b == null) b = a;
+        var lo = Math.min(a, b), hi = Math.max(a, b); if (hi < ext[0] || lo > ext[1]) return;
+        var i0 = Math.max(0, Math.floor((lo - ext[0]) / seg)), i1 = Math.min(n - 1, Math.floor((Math.max(hi, lo + 0.001) - ext[0] - 1e-6) / seg));
+        for (var j = i0; j <= i1; j++){if (rk > rank[j]) rank[j] = rk; if (lists[j].indexOf(r) < 0) lists[j].push(r)}
+      });
+    }
+    st_its.forEach(function(it){
+      var rk = r3rank(road, r, [it]); if (rk < 0) return;
+      rfiLocs(r).forEach(function(l){
+        var a = chNum(l.from); if (a == null) return; var b = l.to ? chNum(l.to) : a; if (b == null) b = a; var c = (a + b) / 2;
+        var b0 = billFor(road, it.bill_item), key = nk(it.bill_item) + "|" + Math.round(c) + "|" + side;
+        var o = structs[key] || (structs[key] = {bill:it.bill_item, desc:b0 ? b0.description : it.bill_item, ch:c, side:side, rank:0, rfis:[]});
+        if (rk > o.rank) o.rank = rk; if (o.rfis.indexOf(r) < 0) o.rfis.push(r);
+      });
+    });
+  });
+  return {n:n, rank:rank, lists:lists, structs:Object.keys(structs).map(function(k){return structs[k]}).filter(function(o){return o.ch >= ext[0] - 1 && o.ch <= ext[1] + 1}).sort(function(a, b){return a.ch - b.ch})};
+}
+function r3items(road){
+  var seen = {}, out = [];
+  rfis.forEach(function(r){if (r.road !== road) return; rfiItems(r).forEach(function(it){var k = nk(it.bill_item); if (seen[k]) return; seen[k] = 1; var b = billFor(road, it.bill_item); out.push({no:it.bill_item, d:b ? b.description : ""})})});
+  return out.sort(function(a, b){return natCmp(String(a.no), String(b.no))});
+}
+function r3load(cb){
+  if (window.THREE){cb(); return}
+  if (r3.loading) return; r3.loading = true;
+  var sc = document.createElement("script"); sc.src = R3_URL; sc.onload = function(){r3.loading = false; cb()};
+  sc.onerror = function(){r3.loading = false; r3.err = "The 3D library could not be loaded. Check the internet connection and open the tab again."; r3msg()};
+  document.head.appendChild(sc);
+}
+function r3msg(){var h = document.getElementById("r3host"); if (!h) return; var m = h.querySelector(".r3err"); if (!m){m = document.createElement("div"); m.className = "r3err"; h.appendChild(m)} m.textContent = r3.err || "Loading the 3D view..."; m.style.display = r3.err ? "block" : "none"}
+function r3label(text){
+  var c = document.createElement("canvas"); c.width = 256; c.height = 64; var x = c.getContext("2d");
+  x.fillStyle = "rgba(27,36,48,.85)"; x.fillRect(0, 0, 256, 64); x.fillStyle = "#fff"; x.font = "bold 34px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(text, 128, 34);
+  var sp = new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c), depthTest:false})); sp.scale.set(40, 10, 1); sp.renderOrder = 5; return sp;
+}
+function r3make(host){
+  var T = THREE, W = host.clientWidth || 600, H = host.clientHeight || 420, ren;
+  try{ren = new T.WebGLRenderer({antialias:true, preserveDrawingBuffer:true})}catch(x){r3.err = "This browser cannot show 3D graphics (WebGL is off)."; r3msg(); return null}
+  ren.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); ren.setSize(W, H); ren.setClearColor(0xdfe8ef);
+  var scene = new T.Scene(); scene.fog = new T.Fog(0xdfe8ef, 3000, 40000);
+  var cam = new T.PerspectiveCamera(50, W / H, 1, 120000);
+  scene.add(new T.AmbientLight(0xffffff, 0.62)); var sun = new T.DirectionalLight(0xffffff, 0.55); sun.position.set(300, 800, 200); scene.add(sun);
+  var o = {tx:0, ty:0, tz:0, th:0.6, ph:1.0, d:800};
+  var sc = {ren:ren, scene:scene, cam:cam, canvas:ren.domElement, o:o, group:null, ray:new T.Raycaster(), P:null, ext:null, seg:50, data:null, road:null, sel:null, selMesh:null, pickables:[]};
+  ren.domElement.style.cssText = "display:block;width:100%;height:100%;touch-action:none;cursor:grab";
+  var ptr = {}, last = null, moved = 0, t0 = 0;
+  function cnt(){return Object.keys(ptr).length}
+  ren.domElement.addEventListener("pointerdown", function(e){ren.domElement.setPointerCapture(e.pointerId); ptr[e.pointerId] = {x:e.clientX, y:e.clientY}; if (cnt() === 1){moved = 0; t0 = Date.now()} last = null; if (r3.fly) r3fly(false)});
+  ren.domElement.addEventListener("pointermove", function(e){
+    var q = ptr[e.pointerId]; if (!q) return; var dx = e.clientX - q.x, dy = e.clientY - q.y;
+    if (cnt() === 1){moved += Math.abs(dx) + Math.abs(dy); if (e.shiftKey || e.buttons === 2) r3pan(dx, dy); else {o.th -= dx * 0.006; o.ph = Math.max(0.12, Math.min(1.5, o.ph - dy * 0.006))}}
+    else if (cnt() === 2){var ids = Object.keys(ptr), a = ptr[ids[0]], b = ptr[ids[1]], d0 = Math.hypot(a.x - b.x, a.y - b.y); q.x = e.clientX; q.y = e.clientY; var d1 = Math.hypot(ptr[ids[0]].x - ptr[ids[1]].x, ptr[ids[0]].y - ptr[ids[1]].y); if (d0 > 0) o.d = Math.max(30, Math.min(60000, o.d * d0 / d1)); moved += 10; r3.dirty = true; return}
+    q.x = e.clientX; q.y = e.clientY; r3.dirty = true;
+  });
+  function up(e){var had = ptr[e.pointerId]; delete ptr[e.pointerId]; if (had && cnt() === 0 && moved < 6 && Date.now() - t0 < 600) r3pick(e)}
+  ren.domElement.addEventListener("pointerup", up); ren.domElement.addEventListener("pointercancel", function(e){delete ptr[e.pointerId]});
+  ren.domElement.addEventListener("wheel", function(e){e.preventDefault(); o.d = Math.max(30, Math.min(60000, o.d * (e.deltaY > 0 ? 1.12 : 0.89))); r3.dirty = true}, {passive:false});
+  ren.domElement.addEventListener("contextmenu", function(e){e.preventDefault()});
+  function r3pan(dx, dy){var k = o.d * 0.0016, rx = Math.cos(o.th), rz = -Math.sin(o.th), fx = -Math.sin(o.th), fz = -Math.cos(o.th); o.tx += (-dx * k) * rx + (dy * k) * fx; o.tz += (-dx * k) * rz + (dy * k) * fz}
+  return sc;
+}
+function r3cam(){
+  var sc = r3.sc, o = sc.o, c = sc.cam;
+  if (r3.fly){
+    var f = r3.fly, a = r3at(sc.P, f.t - 35), b = r3at(sc.P, f.t + 60), me_ = r3at(sc.P, f.t);
+    c.position.set(a.x, a.y + 11, a.z); c.lookAt(b.x, b.y + 1, b.z);
+    var hud = document.getElementById("r3hud"); if (hud) hud.textContent = "Chainage " + r3fmt(f.t);
+  } else {
+    c.position.set(o.tx + o.d * Math.sin(o.ph) * Math.sin(o.th), o.ty + o.d * Math.cos(o.ph), o.tz + o.d * Math.sin(o.ph) * Math.cos(o.th)); c.lookAt(o.tx, o.ty, o.tz);
+    var h2 = document.getElementById("r3hud"); if (h2 && h2.textContent) h2.textContent = "";
+  }
+}
+function r3loop(now){
+  if (!r3.sc || !document.body.contains(r3.sc.canvas)){r3.raf = 0; return}
+  var sc = r3.sc;
+  if (r3.fly && r3.fly.play){var dt = Math.min(0.1, (now - (r3.fly.last || now)) / 1000); r3.fly.last = now; r3.fly.t += r3.fly.speed * dt; if (r3.fly.t >= sc.ext[1]){r3.fly.t = sc.ext[1]; r3.fly.play = false; var fb = document.querySelector("[data-r3fly]"); if (fb) fb.textContent = "Fly through again"} r3.dirty = true}
+  if (r3.dirty){r3cam(); sc.ren.render(sc.scene, sc.cam); r3.dirty = false}
+  r3.raf = requestAnimationFrame(r3loop);
+}
+function r3fit(){
+  var sc = r3.sc; if (!sc) return; var len = sc.ext[1] - sc.ext[0], mid = r3at(sc.P, (sc.ext[0] + sc.ext[1]) / 2), o = sc.o;
+  var xs = sc.P.map(function(q){return q.x}), zs = sc.P.map(function(q){return q.z}), w = Math.max.apply(null, xs) - Math.min.apply(null, xs), dz = Math.max.apply(null, zs) - Math.min.apply(null, zs);
+  o.tx = (Math.max.apply(null, xs) + Math.min.apply(null, xs)) / 2; o.tz = (Math.max.apply(null, zs) + Math.min.apply(null, zs)) / 2; o.ty = mid.y; o.d = Math.max(150, Math.max(w, dz, len * 0.3) * 0.7); o.th = 0.5; o.ph = 0.95; r3.dirty = true;
+}
+function r3build(){
+  var T = THREE, sc = r3.sc, road = r3.road, ext = r3r_ext = r3extent(road), len = ext[1] - ext[0];
+  var seg = [10, 20, 25, 50, 100, 200, 500].filter(function(n){return len / n <= 300})[0] || 500;
+  var pp = r3pts(road, ext), P = pp.p; sc.P = P; sc.ext = ext; sc.seg = seg; sc.real = pp.real;
+  var d = r3design(road), ex = Math.min(3, Math.max(1, len / 2000)), w = (d ? Number(d.width) || 7 : 7) * ex, sh = (d ? (d.shoulder == null ? 1.5 : Number(d.shoulder)) : 1.5) * ex;
+  var D = r3data(road, r3.item, ext, seg); sc.data = D; sc.road = road;
+  if (sc.group){sc.scene.remove(sc.group); sc.group.traverse(function(m){if (m.geometry) m.geometry.dispose(); if (m.material){if (m.material.map) m.material.map.dispose(); m.material.dispose()}})}
+  var g = new T.Group(); sc.group = g; sc.pickables = []; sc.selMesh = null;
+  var minY = Infinity, minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity; P.forEach(function(q){minY = Math.min(minY, q.y); minX = Math.min(minX, q.x); maxX = Math.max(maxX, q.x); minZ = Math.min(minZ, q.z); maxZ = Math.max(maxZ, q.z)});
+  var gs = Math.max(maxX - minX, maxZ - minZ, 800) * 6, ground = new T.Mesh(new T.PlaneGeometry(gs, gs), new T.MeshLambertMaterial({color:0x9db488}));
+  ground.rotation.x = -Math.PI / 2; ground.position.set((minX + maxX) / 2, minY - 0.5, (minZ + maxZ) / 2); g.add(ground);
+  function edge(ch, off){var c = r3at(P, ch); return [c.x + (-c.dz) * off, c.y, c.z + c.dx * off]}
+  function ribbon(half, dy, colorFn){
+    var pos = [], col = [], n = D.n;
+    for (var i = 0; i < n; i++){
+      var a = ext[0] + i * seg, b = Math.min(ext[1], a + seg), L0 = edge(a, -half), R0 = edge(a, half), L1 = edge(b, -half), R1 = edge(b, half), c = colorFn(i);
+      [L0, R0, L1, R0, R1, L1].forEach(function(v){pos.push(v[0], v[1] + dy, v[2]); col.push(c.r, c.g, c.b)});
+    }
+    var geo = new T.BufferGeometry(); geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new T.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+    return new T.Mesh(geo, new T.MeshLambertMaterial({vertexColors:true, side:T.DoubleSide}));
+  }
+  var shMesh = ribbon(w / 2 + sh, 0.05, function(){return new T.Color(0x8a8f96)}); g.add(shMesh);
+  var roadMesh = ribbon(w / 2, 0.12, function(i){return new T.Color(R3_COL[D.rank[i]])}); g.add(roadMesh); sc.roadMesh = roadMesh; sc.pickables.push(roadMesh);
+  var cl = []; for (var c0 = ext[0]; c0 <= ext[1] + 0.1; c0 += Math.max(seg, 10)){var q = r3at(P, Math.min(c0, ext[1])); cl.push(new T.Vector3(q.x, q.y + 0.2, q.z))}
+  g.add(new T.Line(new T.BufferGeometry().setFromPoints(cl), new T.LineBasicMaterial({color:0xffffff})));
+  var lstep = len > 6000 ? 1000 : len > 2500 ? 500 : 100;
+  for (var c1 = Math.ceil(ext[0] / lstep) * lstep; c1 <= ext[1]; c1 += lstep){var qq = r3at(P, c1), lab = r3label(r3fmt(c1)); lab.position.set(qq.x + (-qq.dz) * (w / 2 + sh + 22), qq.y + 12, qq.z + qq.dx * (w / 2 + sh + 22)); lab.scale.set(Math.max(40, len / 90) * 1.0, Math.max(10, len / 90) / 4, 1); g.add(lab)}
+  var sphereR = Math.max(1.6, len / 900), poleH = Math.max(7, len / 250);
+  D.structs.forEach(function(s_, si){
+    var q = r3at(P, s_.ch), isM = /manhole|chamber|catch/i.test(s_.desc), off = /lhs|left/i.test(s_.side) ? -(w / 2 + sh + 1) : /rhs|right/i.test(s_.side) ? (w / 2 + sh + 1) : 0, colr = R3_COL[s_.rank];
+    var x = q.x + (-q.dz) * off, z = q.z + q.dx * off, ang = Math.atan2(q.dz, q.dx), mats = new T.MeshLambertMaterial({color:colr}), meshes = [];
+    var base = isM ? new T.Mesh(new T.CylinderGeometry(1, 1, 1.6, 20), mats) : new T.Mesh(new T.BoxGeometry(w + 2 * sh + 2, 1.2, 3.2), mats);
+    base.position.set(x, q.y + 0.9, z); if (!isM) base.rotation.y = -ang + Math.PI / 2; meshes.push(base);
+    var pole = new T.Mesh(new T.CylinderGeometry(0.25, 0.25, poleH, 6), new T.MeshLambertMaterial({color:0x1b2430})); pole.position.set(x, q.y + poleH / 2, z); meshes.push(pole);
+    var ball = isM ? new T.Mesh(new T.CylinderGeometry(sphereR, sphereR, sphereR * 0.9, 20), mats) : new T.Mesh(new T.SphereGeometry(sphereR, 16, 12), mats); ball.position.set(x, q.y + poleH + sphereR * 0.8, z); meshes.push(ball);
+    meshes.forEach(function(m){m.userData.struct = si; g.add(m); sc.pickables.push(m)});
+    s_.mesh = meshes; s_.pos = {x:x, y:q.y, z:z};
+  });
+  sc.scene.add(g); sc.key = road + "|" + r3.item + "|" + (d ? d.updated_at : "") + "|" + rfis.length + "|" + rfis.map(function(r){return r.status + (r.provisional ? "p" : "")}).join("").length;
+  r3.fitOn = r3.fitOn !== road; if (r3.fitOn){r3fit(); r3.fitOn = road} 
+  r3.sel = null; r3info(); r3.dirty = true;
+}
+var r3r_ext;
+function r3pick(e){
+  var sc = r3.sc, rc = sc.canvas.getBoundingClientRect(), T = THREE;
+  sc.ray.setFromCamera(new T.Vector2(((e.clientX - rc.left) / rc.width) * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1), sc.cam);
+  var hit = sc.ray.intersectObjects(sc.pickables, false)[0]; if (!hit){r3.sel = null; r3info(); r3hl(); return}
+  if (hit.object.userData.struct != null) r3.sel = {t:"s", i:hit.object.userData.struct};
+  else r3.sel = {t:"g", i:Math.floor(hit.faceIndex / 2)};
+  r3info(); r3hl();
+}
+function r3hl(){
+  var sc = r3.sc, T = THREE; if (sc.selMesh){sc.group.remove(sc.selMesh); sc.selMesh.geometry.dispose(); sc.selMesh = null}
+  if (r3.sel && r3.sel.t === "g"){
+    var a = sc.ext[0] + r3.sel.i * sc.seg, b = Math.min(sc.ext[1], a + sc.seg), d = r3design(sc.road), w = (d ? Number(d.width) || 7 : 7) * Math.min(3, Math.max(1, (sc.ext[1] - sc.ext[0]) / 2000)) / 2 + 0.6, A = r3at(sc.P, a), B = r3at(sc.P, b);
+    var pts = [[A, -w], [A, w], [B, w], [B, -w], [A, -w]].map(function(v){return new T.Vector3(v[0].x + (-v[0].dz) * v[1], v[0].y + 0.4, v[0].z + v[0].dx * v[1])});
+    var ln = new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({color:0xd0021b})); sc.group.add(ln); sc.selMesh = ln;
+  }
+  r3.dirty = true;
+}
+function r3rfiList(list){
+  if (!list.length) return '<p class="mute keep">No RFIs on this part yet.</p>';
+  return '<div class="r3rl">' + list.slice().sort(function(a, b){return rfiCmp(b, a)}).map(function(r){
+    var st = r.status === "rejected" ? "Rejected" : countedR(r) ? "Approved" : r.provisional ? "Provisionally approved" : "In approval";
+    return '<button class="ghost" data-r3rfi="' + esc(r.id) + '"><b>' + esc(r.ref_no || "RFI " + r.rfi_no) + '</b> <span class="mute">' + esc(st) + ' - ' + rfiItems(r).map(function(it){return itemText(it)}).join(", ") + '</span></button>';
+  }).join("") + '</div>';
+}
+function r3info(){
+  var el = document.getElementById("r3info"), sc = r3.sc; if (!el) return;
+  if (!sc || !sc.data){el.innerHTML = ""; return}
+  if (!r3.sel){el.innerHTML = '<p class="mute keep">Tap or click a piece of road, or a culvert or manhole marker, to see its RFIs.</p>'; return}
+  if (r3.sel.t === "g"){
+    var i = r3.sel.i, a = sc.ext[0] + i * sc.seg, b = Math.min(sc.ext[1], a + sc.seg);
+    el.innerHTML = '<h3 style="margin:0 0 4px">Chainage ' + r3fmt(a) + ' to ' + r3fmt(b) + '</h3><p style="margin:0 0 6px"><span class="r3dot" style="background:#' + R3_COL[sc.data.rank[i]].toString(16).padStart(6, "0") + '"></span> <b>' + R3_WORD[sc.data.rank[i]] + '</b></p>' + r3rfiList(sc.data.lists[i]);
+  } else {
+    var s_ = sc.data.structs[r3.sel.i]; if (!s_){el.innerHTML = ""; return}
+    el.innerHTML = '<h3 style="margin:0 0 4px">' + esc(s_.bill) + ' ' + esc(s_.desc) + '</h3><p style="margin:0 0 6px">Chainage ' + r3fmt(s_.ch) + (s_.side ? ", " + esc(s_.side) : "") + ' &nbsp; <span class="r3dot" style="background:#' + R3_COL[s_.rank].toString(16).padStart(6, "0") + '"></span> <b>' + R3_WORD[s_.rank] + '</b></p>' + r3rfiList(s_.rfis);
+  }
+}
+function r3fly(on){
+  var sc = r3.sc; if (!sc) return;
+  if (on){var len = sc.ext[1] - sc.ext[0]; r3.fly = {t:r3.fly ? r3.fly.t : sc.ext[0], play:true, speed:Math.max(30, len / 80), last:0}; if (r3.fly.t >= sc.ext[1] - 1) r3.fly.t = sc.ext[0]}
+  else {r3.fly = null; var h = document.getElementById("r3hud"); if (h) h.textContent = ""}
+  var fb = document.querySelector("[data-r3fly]"); if (fb) fb.textContent = on ? "Stop fly-through" : "Fly through";
+  r3.dirty = true;
+}
+function r3after(){
+  var host = document.getElementById("r3host"); if (!host) return;
+  r3load(function(){
+    if (!r3.sc){var sc = r3make(host); if (!sc) return; r3.sc = sc}
+    var sc2 = r3.sc; host.insertBefore(sc2.canvas, host.firstChild);
+    var W = host.clientWidth, H = host.clientHeight; if (W && H){sc2.ren.setSize(W, H); sc2.cam.aspect = W / H; sc2.cam.updateProjectionMatrix()}
+    var want = r3.road + "|" + r3.item + "|" + (r3design(r3.road) || {}).updated_at + "|" + rfis.length + "|" + rfis.map(function(r){return r.status + (r.provisional ? "p" : "")}).join("").length;
+    if (sc2.key !== want || sc2.road !== r3.road) r3build(); else r3info();
+    var m = host.querySelector(".r3err"); if (m) m.style.display = "none";
+    r3.dirty = true; if (!r3.raf) r3.raf = requestAnimationFrame(r3loop);
+  });
+  r3msg();
+}
+function road3dView(){
+  if (!r3.road || ROADS.indexOf(r3.road) < 0) r3.road = ROADS[0];
+  var d = r3design(r3.road), ext = r3extent(r3.road), its = r3items(r3.road), canE = r3canEdit();
+  var h = '<section><h2>3D road</h2>' +
+    '<div class="r3bar"><label>Road<select data-r3road="1">' + ROADS.map(function(x){return '<option' + (x === r3.road ? " selected" : "") + '>' + esc(x) + '</option>'}).join("") + '</select></label>' +
+    '<label>Show progress of<select data-r3item="1"><option value="">All work</option>' + its.map(function(x){return '<option value="' + esc(x.no) + '"' + (nk(x.no) === nk(r3.item) && r3.item ? " selected" : "") + '>' + esc(x.no) + ' ' + esc(String(x.d).slice(0, 50)) + '</option>'}).join("") + '</select></label>' +
+    '<div class="r3btns"><button data-r3fly="1">' + (r3.fly ? "Stop fly-through" : "Fly through") + '</button> <button class="ghost" data-r3view="fit">Reset view</button> <button class="ghost" data-r3view="top">Top view</button></div></div>' +
+    '<div id="r3host" class="r3host"><div id="r3hud" class="r3hud"></div></div>' +
+    '<div class="r3leg">' + [3, 2, 1, 0].map(function(k){return '<span><i style="background:#' + R3_COL[k].toString(16).padStart(6, "0") + '"></i>' + R3_WORD[k] + '</span>'}).join("") + '<span><i class="sq" style="background:#2e9d57"></i>Culvert or manhole (colour shows status)</span></div>' +
+    '<div id="r3info" class="r3info"></div>';
+  if (!d || !Array.isArray(d.points) || d.points.length < 2) h += '<p class="mute keep">Schematic view: the road is drawn as a gentle curve because no centreline has been loaded' + (canE ? ' (see Road design below)' : '') + '. Chainages and progress are real. On long roads the road is drawn wider than life so it can be seen.</p>';
+  var sc = r3.sc && r3.sc.road === r3.road && r3.sc.data ? r3.sc.data.structs : null;
+  if (sc && sc.length) h += '<h3 style="margin:12px 0 4px">Culverts and manholes</h3><div class="r3sl">' + sc.map(function(s_, i){return '<button class="ghost" data-r3goto="' + i + '"><span class="r3dot" style="background:#' + R3_COL[s_.rank].toString(16).padStart(6, "0") + '"></span> ' + r3fmt(s_.ch) + ' ' + esc(s_.bill) + ' <span class="mute">' + esc(String(s_.desc).slice(0, 40)) + '</span></button>'}).join("") + '</div>';
+  if (canE){
+    h += '<details class="r3ed"' + (r3.edOpen ? " open" : "") + '><summary>Road design (start, end, width, centreline)</summary><form class="grid" data-form="roaddesign">' +
+      '<label>Start chainage<input name="start" required value="' + esc(r3fmt(ext[0])) + '" placeholder="0+000"></label><label>End chainage<input name="end" required value="' + esc(r3fmt(ext[1])) + '" placeholder="12+500"></label>' +
+      '<label>Carriageway width (m)<input name="width" type="number" step="0.1" min="2" value="' + esc(d ? d.width : 7) + '"></label><label>Shoulder width each side (m)<input name="shoulder" type="number" step="0.1" min="0" value="' + esc(d ? d.shoulder : 1.5) + '"></label>' +
+      '<label style="grid-column:1/-1">Centreline (optional): one point per line as chainage, easting, northing, level, for example 0+000, 452100.5, 98765.2, 1204.3 (level optional)<textarea name="pts" rows="5" placeholder="0+000, 452100.5, 98765.2, 1204.3">' + esc(d && Array.isArray(d.points) ? d.points.map(function(q){return r3fmt(q[0]) + ", " + q[1] + ", " + q[2] + (q.length > 3 ? ", " + q[3] : "")}).join("\n") : "") + '</textarea></label>' +
+      '<div><button type="submit">Save road design</button></div></form></details>';
+  }
+  return h + '</section>';
+}
+
 function draw(){
   var app = document.getElementById("app");
   if (!me){app.innerHTML = authView(); return}
   if (!member()){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
   app.classList.toggle("nonav", navHide); app.classList.toggle("rail", navRail && !navHide);
-  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, time:timeView, meet:meetView, boq:boqView, users:usersView}[tab] || dash)(); labelTables(); if (/^(rfi|meas|tests|comm|draw|meet)$/.test(tab)) splitView(); stripExplainers(); mobileTidy();
+  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, time:timeView, road3d:road3dView, meet:meetView, boq:boqView, users:usersView}[tab] || dash)(); labelTables(); if (/^(rfi|meas|tests|comm|draw|meet)$/.test(tab)) splitView(); stripExplainers(); mobileTidy(); if (tab === "road3d") r3after();
   var rf = app.querySelector('form[data-form="rfi"]'); if (rf) formHints(rf);
   if (lastTabAnim !== tab){lastTabAnim = tab; app.classList.add("enter"); clearTimeout(enterT); enterT = setTimeout(function(){app.classList.remove("enter")}, 1100)}
 }
@@ -2794,6 +3060,10 @@ app.addEventListener("click", function(e){
   else if (b.dataset.mdel){if (confirm("Delete this record, with its action points and file records? This cannot be undone.")){var dm_ = meetings.filter(function(x){return x.id === b.dataset.mdel})[0], fl_ = mFilesOf(b.dataset.mdel); (async function(){if (fl_.length) await sb.storage.from("project-docs").remove(fl_.map(function(x){return x.path})); var dr_ = await sb.from("meetings").delete().eq("id", b.dataset.mdel); if (dr_.error){msg = dr_.error.message; draw(); return} try{await sb.from("file_deletions").insert({what:"Meeting record", ref:dm_ ? dm_.title : ""})}catch(x){} await loadAll(); draw()})()}}
   else if (b.dataset.madel){run(sb.from("meeting_actions").delete().eq("id", b.dataset.madel))}
   else if (b.dataset.mfdel){var mf_ = mFiles.filter(function(x){return x.id === b.dataset.mfdel})[0]; if (mf_ && confirm("Delete the file " + mf_.file_name + "?")){(async function(){var d1 = await sb.from("meeting_files").delete().eq("id", mf_.id); if (d1.error){msg = d1.error.message; draw(); return} await sb.storage.from("project-docs").remove([mf_.path]); try{await sb.from("file_deletions").insert({what:"Meeting file", ref:mf_.file_name})}catch(x){} await loadAll(); draw()})()}}
+  else if (b.dataset.r3fly){if (r3.sc) r3fly(!r3.fly)}
+  else if (b.dataset.r3view){if (r3.sc){r3fly(false); r3fit(); if (b.dataset.r3view === "top") r3.sc.o.ph = 0.12; r3.dirty = true}}
+  else if (b.dataset.r3rfi){tab = "rfi"; msSel.rfi = b.dataset.r3rfi; msPick.rfi = true; navOpen = false; draw()}
+  else if (b.dataset.r3goto){var gs_ = r3.sc && r3.sc.data.structs[+b.dataset.r3goto]; if (gs_){r3fly(false); var o_ = r3.sc.o; o_.tx = gs_.pos.x; o_.ty = gs_.pos.y; o_.tz = gs_.pos.z; o_.d = 120; o_.ph = 1.0; r3.sel = {t:"s", i:+b.dataset.r3goto}; r3info(); r3.dirty = true; var hh = document.getElementById("r3host"); if (hh) hh.scrollIntoView({block:"nearest"})}}
   else if (b.dataset.mprint){var pm_ = meetings.filter(function(x){return x.id === b.dataset.mprint})[0]; if (pm_){printPeriod = null; openPrint("Minutes " + pm_.title, false, function(){return minutesBody(pm_)})}}
   else if (b.dataset.apprpage){apprPage = Math.max(1, apprPage + +b.dataset.apprpage); draw(); window.scrollTo(0, 0)}
   else if (b.dataset.lpage){lPage += +b.dataset.lpage; draw()}
@@ -2887,6 +3157,8 @@ app.addEventListener("click", function(e){
 });
 app.addEventListener("change", function(e){
   var t = e.target;
+  if (t.dataset.r3road){r3.road = t.value; r3.item = ""; r3.sel = null; r3.fly = null; draw(); return}
+  if (t.dataset.r3item !== undefined){r3.item = t.value; draw(); return}
   if (t.dataset.mkind !== undefined){mKindF = t.value; draw(); return}
   if (t.dataset.madone){var ck = t.checked; run(sb.from("meeting_actions").update({done:ck, done_at:ck ? new Date().toISOString() : null}).eq("id", t.dataset.madone)); return}
   if (t.dataset.q) run(sb.from("tasks").update({qty_done: Math.max(0, +t.value || 0)}).eq("id", t.dataset.q));
@@ -2961,7 +3233,7 @@ app.addEventListener("click", function(e){var h = e.target.closest && e.target.c
 var rfiTimer = null;
 var LONGMON = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 function dtxt(d){var x = String(d || "").slice(0, 10); if (x.length < 10) return ""; return fd(x) + " " + LONGMON[+x.slice(5, 7) - 1] + " " + x.slice(0, 4)}
-var GS_PAGES = [["dash", "Dashboard", "overview progress summary home charts"], ["items", "Items", "bill items progress series charts cumulative planned actual"], ["time", "Timeline", "timeline events history milestones"], ["rfi", "RFIs", "request for inspection rfi register approvals submit raise"], ["appr", "Approved works", "approved works totals quantities"], ["meas", "Measurement sheets", "measurement sheets files"], ["tests", "Test results", "test results laboratory files"], ["comm", "Communications", "letters correspondence register communications"], ["draw", "Drawings", "drawings revisions amendments"], ["meet", "Meetings", "meetings inspections minutes action points site meeting"], ["rpt", "Reports", "reports print printout register pdf period month"], ["task", "Tasks", "tasks schedule programme"], ["boq", "BoQ", "bill of quantities boq rates planned work programme upload"], ["users", "Users", "users roles people accounts permissions"]];
+var GS_PAGES = [["dash", "Dashboard", "overview progress summary home charts"], ["road3d", "3D road", "3d road map visualiser culvert manhole fly through progress colour chainage"], ["items", "Items", "bill items progress series charts cumulative planned actual"], ["time", "Timeline", "timeline events history milestones"], ["rfi", "RFIs", "request for inspection rfi register approvals submit raise"], ["appr", "Approved works", "approved works totals quantities"], ["meas", "Measurement sheets", "measurement sheets files"], ["tests", "Test results", "test results laboratory files"], ["comm", "Communications", "letters correspondence register communications"], ["draw", "Drawings", "drawings revisions amendments"], ["meet", "Meetings", "meetings inspections minutes action points site meeting"], ["rpt", "Reports", "reports print printout register pdf period month"], ["task", "Tasks", "tasks schedule programme"], ["boq", "BoQ", "bill of quantities boq rates planned work programme upload"], ["users", "Users", "users roles people accounts permissions"]];
 function gsRun(q){
   var toks = String(q || "").toLowerCase().split(/\s+/).filter(Boolean), box = document.getElementById("gres"); if (!box) return;
   if (!toks.length){box.hidden = true; box.innerHTML = ""; return}
@@ -3047,6 +3319,13 @@ app.addEventListener("submit", async function(e){
   } else if (k === "decide"){
     var qs = []; Object.keys(v).forEach(function(kk){var mm = /^qty_(\d+)$/.exec(kk); if (mm && v[kk] !== "") qs.push({i:+mm[1], qty:+v[kk], unit:v["unit_" + mm[1]] || null})});
     run(sb.rpc("decide_rfi", {p_id:f.dataset.id, p_decision:e.submitter.value, p_comment:v.comment || null, p_qtys:qs.length ? qs : null, p_work_status:v.work_status || null}));
+  } else if (k === "roaddesign"){
+    var s0 = chNum(v.start), e0 = chNum(v.end); if (s0 == null || e0 == null || e0 <= s0){msg = "Enter the start and end chainage like 0+000 and 12+500, with the end after the start."; draw(); return}
+    var pl = [], bad = false; String(v.pts || "").split(/\n/).forEach(function(ln){ln = ln.trim(); if (!ln) return; var c = ln.split(/[,;\t]+/).map(function(x){return x.trim()}), ch = chNum(c[0]); if (ch == null || c.length < 3 || !isFinite(+c[1]) || !isFinite(+c[2])){bad = true; return} pl.push(c.length > 3 && c[3] !== "" ? [ch, +c[1], +c[2], +c[3]] : [ch, +c[1], +c[2]])});
+    if (bad){msg = "Some centreline lines could not be read. Use: chainage, easting, northing, level (level optional)."; draw(); return}
+    var rd = await sb.from("road_design").upsert({road:r3.road, start_ch:s0, end_ch:e0, width:+v.width || 7, shoulder:v.shoulder === "" ? 1.5 : +v.shoulder, points:pl, updated_at:new Date().toISOString()}, {onConflict:"road"});
+    if (rd.error){msg = /does not exist|schema cache/.test(rd.error.message) ? "The road design table is not set up yet. Run update_27_road_design.sql in Supabase first." : rd.error.message; draw(); return}
+    msg = ""; r3.edOpen = false; r3.fitOn = null; await loadAll(); draw();
   } else if (k === "meeting"){
     var mrow = {kind:v.kind, title:v.title.trim(), meeting_date:v.meeting_date, start_time:v.start_time || null, venue:(v.venue || "").trim() || null, ref_no:(v.ref_no || "").trim() || null, road:v.road || null, next_meeting:v.next_meeting || null, attendees:(v.attendees || "").trim() || null, agenda:(v.agenda || "").trim() || null, minutes:(v.minutes || "").trim() || null};
     if (v.id){var mu = await sb.from("meetings").update(mrow).eq("id", v.id); if (mu.error){msg = mu.error.message; draw(); return} mEd = null; msg = ""; await loadAll(); draw(); return}
