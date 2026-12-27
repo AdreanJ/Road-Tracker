@@ -1665,8 +1665,8 @@ function commView(){
   }
 
   var nl = newLetters().length;
-  var h = '<section><h2>Communications</h2><p class="mute">Formal letters between the parties. Each party keeps its own reference number, so a letter is recorded under the party that sent it, and a reply is linked to the letter it answers.' +
-    (me.party ? ' You are signed in as part of <b>' + esc(me.party) + '</b>: letters addressed to your party are marked <b>New</b> until you open them.' : ' The administrator has not set which party you belong to, so you will not get "new letter" notices yet.') + '</p>' +
+  var h = '<section><h2>Communications</h2><p class="mute keep">' +
+    (me.party ? 'You are signed in as part of <b>' + esc(me.party) + '</b>: letters addressed to your party are marked <b>New</b> until you open them.' : ' The administrator has not set which party you belong to, so you will not get "new letter" notices yet.') + '</p>' +
     (nl ? '<p><span class="tag t-behind">' + nl + ' new for you</span> <button class="ghost" data-lreadall="1">Mark all as read</button></p>' : '') + '</section>';
   h += ledView() + limpView();
   if (canRaise() || isRole("resident_engineer")){
@@ -1723,7 +1723,7 @@ function meetView(){
     return toks.every(function(t){return h.indexOf(t) > -1});
   }).sort(function(a, b){return a.meeting_date < b.meeting_date ? 1 : a.meeting_date > b.meeting_date ? -1 : ((a.created_at || "") < (b.created_at || "") ? 1 : -1)});
   var open = mActions.filter(function(a){return !a.done}).length, mo = {}; meetings.forEach(function(m){mo[mkey(m.meeting_date)] = 1});
-  var h = '<section><h2>Meetings and inspections</h2><p class="mute">Site, progress and technical meetings and site inspections, with their minutes, attendance, action points and files. ' + (open ? '<b>' + open + ' action point' + (open === 1 ? "" : "s") + ' still open.</b>' : 'No open action points.') + '</p></section>';
+  var h = '<section><h2>Meetings and inspections</h2><p class="mute keep">' + (open ? '<b>' + open + ' action point' + (open === 1 ? "" : "s") + ' still open.</b>' : 'No open action points.') + '</p></section>';
   if (canMeet()) h += mForm(mEd && mOwn(mEd) ? mEd : null);
   h += '<section><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px;margin-bottom:8px"><label>Search<input type="search" data-mq="1" placeholder="Title, venue, minutes, action..." value="' + esc(mQ) + '"></label>' +
     '<label>Type<select data-mkind="1"><option value="">All types</option>' + Object.keys(MKIND).map(function(x){return '<option value="' + x + '"' + (mKindF === x ? " selected" : "") + '>' + MKIND[x] + '</option>'}).join("") + '</select></label>' + mrSel("mtMonth", "Month", mo) + '</div>' +
@@ -2708,12 +2708,19 @@ function timeView(){
   return h + '<section><p class="mute" style="margin-top:0">' + ev.length + ' events</p>' + out + '</div></section>';
 }
 var PHOTO_SKIP = /plfile|boqfile|histfile|bulkfiles|limpfile|logo/;
+function stripExplainers(){
+  [].forEach.call(app.querySelectorAll("section > h2 + p.mute"), function(pp){
+    if (pp.classList.contains("keep") || /^No bill item has|^Showing |no quantity yet|^\d+ bill item/.test(pp.textContent.trim())) return;
+    pp.remove();
+  });
+  [].forEach.call(app.querySelectorAll("section p.mute, .newbox p.mute"), function(pp){
+    if (pp.classList.contains("keep") || pp.closest("label,td,th,form,.pd,.ml,details,.err") || pp.textContent.length < 90) return;
+    if (/^No bill item has|^Showing |no quantity yet|administrator has not set|^\d+ bill item/.test(pp.textContent.trim())) return;
+    pp.remove();
+  });
+}
 function mobileTidy(){
   if (window.innerWidth >= 760) return;
-  [].forEach.call(app.querySelectorAll("section > h2 + p.mute"), function(pp){
-    if (pp.textContent.length < 170 || pp.closest("details")) return;
-    var d = document.createElement("details"); d.className = "howto"; var sm = document.createElement("summary"); sm.textContent = "How this works"; pp.parentNode.insertBefore(d, pp); d.appendChild(sm); d.appendChild(pp);
-  });
   [].forEach.call(app.querySelectorAll('input[type="file"]'), function(inp){
     if (inp.multiple || inp.dataset.photo || PHOTO_SKIP.test(inp.id || "") || PHOTO_SKIP.test(Object.keys(inp.dataset).join(" "))) return;
     var acc = inp.getAttribute("accept") || ""; if (acc && !/image|pdf/.test(acc)) return;
@@ -2734,7 +2741,7 @@ function draw(){
   if (!me){app.innerHTML = authView(); return}
   if (!member()){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
   app.classList.toggle("nonav", navHide); app.classList.toggle("rail", navRail && !navHide);
-  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, time:timeView, meet:meetView, boq:boqView, users:usersView}[tab] || dash)(); labelTables(); if (/^(rfi|meas|tests|comm|draw|meet)$/.test(tab)) splitView(); mobileTidy();
+  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, time:timeView, meet:meetView, boq:boqView, users:usersView}[tab] || dash)(); labelTables(); if (/^(rfi|meas|tests|comm|draw|meet)$/.test(tab)) splitView(); stripExplainers(); mobileTidy();
   var rf = app.querySelector('form[data-form="rfi"]'); if (rf) formHints(rf);
   if (lastTabAnim !== tab){lastTabAnim = tab; app.classList.add("enter"); clearTimeout(enterT); enterT = setTimeout(function(){app.classList.remove("enter")}, 1100)}
 }
