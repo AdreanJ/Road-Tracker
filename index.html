@@ -589,6 +589,16 @@ function switches(){
   var st = 'display:inline-flex;flex-direction:row;align-items:center;gap:8px;margin-right:18px;color:var(--ink);font-size:15px';
   return '<p style="margin:12px 0 4px"><label style="' + st + '"><input type="checkbox" data-inc="general" style="width:auto"' + (inc.general ? " checked" : "") + '> Include general items (Series 1000)</label><label style="' + st + '"><input type="checkbox" data-inc="day" style="width:auto"' + (inc.day ? " checked" : "") + '> Include dayworks (Series 8000)</label></p><p class="mute" style="margin:0 0 8px">With both switched off, value progress measures physical works only.</p>';
 }
+var CONT_PCT = 5, VAT_PCT = 18;
+function ladder(A){
+  var c = A * CONT_PCT / 100, B = A + c, v = B * VAT_PCT / 100, C = B + v, td = 'style="text-align:right"';
+  return '<div class="scroll"><table style="min-width:420px;max-width:640px"><tbody>' +
+    '<tr><td>Total of the bill items, <b>A</b></td><td ' + td + '>' + num(A) + '</td></tr>' +
+    '<tr><td>Add ' + CONT_PCT + '% contingencies (' + CONT_PCT + '% of A)</td><td ' + td + '>' + num(c) + '</td></tr>' +
+    '<tr><td>Total with contingencies, <b>B</b> = A + ' + CONT_PCT + '% of A</td><td ' + td + '><b>' + num(B) + '</b></td></tr>' +
+    '<tr><td>Add VAT ' + VAT_PCT + '% (' + VAT_PCT + '% of B)</td><td ' + td + '>' + num(v) + '</td></tr>' +
+    '<tr style="background:rgba(47,93,124,.1)"><td><b>Total with VAT, C = B + ' + VAT_PCT + '% of B: the contract sum</b></td><td ' + td + '><b>' + num(C) + '</b></td></tr></tbody></table></div>';
+}
 function valueCard(){
   var by = {}, noQ = 0;
   bills.forEach(function(b){
@@ -604,7 +614,7 @@ function valueCard(){
   return '<section><h2>Value by road</h2><p class="mute">Earned value is approved quantity times the BoQ rate. Only finance roles can see this section.</p>' + (names.length ? '<div class="scroll"><table style="min-width:480px"><thead><tr><th>Road</th><th>Contract value</th><th>Earned to date</th><th>% by value</th></tr></thead><tbody>' +
     names.map(function(n){var o = by[n]; return '<tr><td>' + esc(n) + '</td><td>' + num(o.c) + '</td><td>' + num(o.e) + '</td><td>' + (o.c ? (o.e / o.c * 100).toFixed(1) : "0") + '%</td></tr>'}).join("") +
     '<tr><td><b>Total</b></td><td><b>' + num(tc) + '</b></td><td><b>' + num(te) + '</b></td><td><b>' + (tc ? (te / tc * 100).toFixed(1) : "0") + '%</b></td></tr></tbody></table></div>' +
-    (noQ ? '<p class="mute">' + noQ + ' items in view have no quantity yet, so they carry no value. Add quantities in the BoQ tab as site conditions require.</p>' : '') : '<p class="mute">Import your BoQ to see value progress.</p>') + '</section>';
+    (noQ ? '<p class="mute">' + noQ + ' items in view have no quantity yet, so they carry no value. Add quantities in the BoQ tab as site conditions require.</p>' : '') + '<h3 style="margin:14px 0 6px">Contract sum</h3>' + ladder(tc) : '<p class="mute">Import your BoQ to see value progress.</p>') + '</section>';
 }
 var PROJECT_START = "2026-05-29", PROJECT_END = "2027-11-30";
 var MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -2572,7 +2582,7 @@ function planRows(rows, fname, ver){
   {
     var errs = [], warn = [], ent = {};
     var hd = (rows[0] || []).map(function(x){return String(x).trim()}), lo = hd.map(function(x){return x.toLowerCase()});
-    var ri = lo.indexOf("road"), ii = lo.findIndex(function(x){return /^(item|item no|item no\.|bill item)$/.test(x)}), mi = lo.indexOf("month"), qi = lo.findIndex(function(x){return /^(quantity|qty|planned quantity)$/.test(x)});
+    var ri = lo.indexOf("road"), ii = lo.findIndex(function(x){return /^(item|item no|item no\.|bill item)$/.test(x)}), di = lo.indexOf("description"), mi = lo.indexOf("month"), qi = lo.findIndex(function(x){return /^(quantity|qty|planned quantity)$/.test(x)});
     var mcols = []; hd.forEach(function(x, i){var k = parseMonth(x); if (k) mcols.push({i:i, k:k})});
     if (ii < 0 || (!mcols.length && (mi < 0 || qi < 0))){plimp = {file:fname, ver:ver, err:'The file needs an "Item no" column and either month columns (like Jun 2026) or "Month" and "Quantity" columns. Use the downloaded template.'}; draw(); return}
     function road(v, item, line){
@@ -2581,15 +2591,24 @@ function planRows(rows, fname, ver){
       if (/both/i.test(t)) return BOTH;
       var r = mapRoadName(t); if (!r) errs.push("Row " + line + ": road not recognised (" + t + ")"); return r || null;
     }
+    function nd(t){return String(t || "").toLowerCase().replace(/[^a-z0-9]/g, "")}
+    function byDesc(r, item, desc){
+      var base = nk(item).replace(/\(.*$/, ""), d0 = nd(desc).slice(0, 45); if (!d0) return null;
+      var c = bills.filter(function(b){return b.road === r && b.in_latest !== false && (b.item_no === base || b.item_no.indexOf(base + "(") === 0)});
+      var m = c.filter(function(b){return nd(b.description).slice(0, 45) === d0}); if (m.length === 1) return m[0];
+      m = c.filter(function(b){var e = nd(b.description); return e.length > 12 && d0.length > 12 && (e.indexOf(d0.slice(0, 25)) === 0)}); return m.length === 1 ? m[0] : null;
+    }
+    var curDesc = "";
     function add(line, r, item, k, q){
-      var b = r && findBill(r, item); if (r && !b){errs.push("Row " + line + ": item " + item + " is not in the BoQ for " + r); return}
+      var b = r && findBill(r, item); if (r && !b && curDesc){b = byDesc(r, item, curDesc); if (b) warn.push("Row " + line + ": item " + item + " was matched by its description to " + b.item_no)}
+      if (r && !b){errs.push("Row " + line + ": item " + item + " is not in the BoQ for " + r); return}
       if (!b) return;
       var key = b.road + "|" + b.item_no + "|" + k; ent[key] = (ent[key] || 0) + q;
       if (nk(item) !== b.item_no) warn.push("Row " + line + ": item " + item + " was matched to " + b.item_no + " (Excel may have changed the number)");
     }
     rows.slice(1).forEach(function(r, n){
       var line = n + 2, item = String(r[ii] || "").trim(); if (!item) return;
-      var rd_ = road(ri < 0 ? "" : r[ri], item, line); if (!rd_) return;
+      var rd_ = road(ri < 0 ? "" : r[ri], item, line); if (!rd_) return; curDesc = di < 0 ? "" : String(r[di] || "");
       if (mcols.length){
         mcols.forEach(function(c){var t = String(r[c.i] || "").trim(); if (t === "" || /^[-–—]+$/.test(t)) return; var q = pn(t); if (q == null || q < 0) errs.push("Row " + line + ": " + hd[c.i] + " is not a valid quantity (" + t + ")"); else add(line, rd_, item, c.k, q)});
       } else {
@@ -2640,7 +2659,8 @@ function boqView(){
       order.map(function(k){var o = sm[k];
         return '<tr><td><b>' + esc(k) + '</b>' + (fin && !seriesCounted(k) ? '<br><span class="tag t-wait">Not in total</span>' : '') + '</td><td>' + o.n + '</td><td>' + o.used + '</td><td>' + o.noq + '</td>' +
           (fin ? '<td>' + num(o.c) + '</td><td>' + num(o.e) + '</td><td>' + (o.c ? (o.e / o.c * 100).toFixed(1) : "0") + '%</td>' : '') + '<td><button class="ghost" data-openseries="' + esc(k) + '">Open</button></td></tr>'}).join("") +
-      (fin ? '<tr><td><b>Total (' + esc(road) + ')</b></td><td></td><td></td><td></td><td><b>' + num(tc) + '</b></td><td><b>' + num(te) + '</b></td><td><b>' + (tc ? (te / tc * 100).toFixed(1) : "0") + '%</b></td><td></td></tr>' : '') + '</tbody></table></div>';
+      (fin ? '<tr><td><b>Total (' + esc(road) + ')</b></td><td></td><td></td><td></td><td><b>' + num(tc) + '</b></td><td><b>' + num(te) + '</b></td><td><b>' + (tc ? (te / tc * 100).toFixed(1) : "0") + '%</b></td><td></td></tr>' : '') + '</tbody></table></div>' +
+      (fin ? '<h3 style="margin:14px 0 6px">Contract sum (whole project, both roads)</h3>' + ladder(contractValue(false)) : '');
   } else {
     var o2 = sm[sel], sec = null;
     var rows = list.filter(function(b){return seriesOf(b) === sel}).map(function(b){
