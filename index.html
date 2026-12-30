@@ -614,7 +614,7 @@ function valueCard(){
   return '<section><h2>Value by road</h2><p class="mute">Earned value is approved quantity times the BoQ rate. Only finance roles can see this section.</p>' + (names.length ? '<div class="scroll"><table style="min-width:480px"><thead><tr><th>Road</th><th>Contract value</th><th>Earned to date</th><th>% by value</th></tr></thead><tbody>' +
     names.map(function(n){var o = by[n]; return '<tr><td>' + esc(n) + '</td><td>' + num(o.c) + '</td><td>' + num(o.e) + '</td><td>' + (o.c ? (o.e / o.c * 100).toFixed(1) : "0") + '%</td></tr>'}).join("") +
     '<tr><td><b>Total</b></td><td><b>' + num(tc) + '</b></td><td><b>' + num(te) + '</b></td><td><b>' + (tc ? (te / tc * 100).toFixed(1) : "0") + '%</b></td></tr></tbody></table></div>' +
-    (noQ ? '<p class="mute">' + noQ + ' items in view have no quantity yet, so they carry no value. Add quantities in the BoQ tab as site conditions require.</p>' : '') + '<h3 style="margin:14px 0 6px">Contract sum</h3>' + ladder(tc) : '<p class="mute">Import your BoQ to see value progress.</p>') + '</section>';
+    (noQ ? '<p class="mute">' + noQ + ' items in view have no quantity yet, so they carry no value. Add quantities in the BoQ tab as site conditions require.</p>' : '')  : '<p class="mute">Import your BoQ to see value progress.</p>') + '</section>';
 }
 var PROJECT_START = "2026-05-29", PROJECT_END = "2027-11-30";
 var MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -984,6 +984,7 @@ function dash(){
   var h = projCard() + (newLetters().length ? '<section style="border-left:4px solid var(--yellow)"><b>' + newLetters().length + ' new letter' + (newLetters().length === 1 ? "" : "s") + ' for ' + esc(me.party) + '.</b> <button class="ghost" data-tab="comm">Open Communications</button></section>' : '') + timeCard();
   if (isFinance()) h += rangeBar() + progCard("Physical progress", true, "of the physical works: each item weighted by its share of contract value times its % complete (capped at 100% per item, general items and dayworks excluded)") +
     progCard("Financial progress", false, "of the contract value earned: approved quantity times rate divided by the contract value (overruns and the switched-on general items and dayworks included)") + '<section><h2 style="font-size:18px">Include in financial progress</h2>' + switches() + '</section>' + valueCard();
+  if (isFinance()) h += '<section><h2>Contract sum</h2>' + ladder(contractValue(false)) + '</section>';
   else h += '<section><p class="mute">Physical and financial progress are shown to finance roles (admin, editor, resident engineer).</p></section>';
   return h + dashBase();
 }
@@ -2659,8 +2660,7 @@ function boqView(){
       order.map(function(k){var o = sm[k];
         return '<tr><td><b>' + esc(k) + '</b>' + (fin && !seriesCounted(k) ? '<br><span class="tag t-wait">Not in total</span>' : '') + '</td><td>' + o.n + '</td><td>' + o.used + '</td><td>' + o.noq + '</td>' +
           (fin ? '<td>' + num(o.c) + '</td><td>' + num(o.e) + '</td><td>' + (o.c ? (o.e / o.c * 100).toFixed(1) : "0") + '%</td>' : '') + '<td><button class="ghost" data-openseries="' + esc(k) + '">Open</button></td></tr>'}).join("") +
-      (fin ? '<tr><td><b>Total (' + esc(road) + ')</b></td><td></td><td></td><td></td><td><b>' + num(tc) + '</b></td><td><b>' + num(te) + '</b></td><td><b>' + (tc ? (te / tc * 100).toFixed(1) : "0") + '%</b></td><td></td></tr>' : '') + '</tbody></table></div>' +
-      (fin ? '<h3 style="margin:14px 0 6px">Contract sum (whole project, both roads)</h3>' + ladder(contractValue(false)) : '');
+      (fin ? '<tr><td><b>Total (' + esc(road) + ')</b></td><td></td><td></td><td></td><td><b>' + num(tc) + '</b></td><td><b>' + num(te) + '</b></td><td><b>' + (tc ? (te / tc * 100).toFixed(1) : "0") + '%</b></td><td></td></tr>' : '') + '</tbody></table></div>';
   } else {
     var o2 = sm[sel], sec = null;
     var rows = list.filter(function(b){return seriesOf(b) === sel}).map(function(b){
@@ -2677,6 +2677,7 @@ function boqView(){
       (isManager() ? '<p style="margin:10px 0 4px"><b>Documents for every item in this series:</b> measurement sheet <select id="bulkMeas" style="width:auto"><option value="">no change</option><option value="1">needed</option><option value="0">not needed</option></select> test results <select id="bulkTests" style="width:auto"><option value="">no change</option><option value="1">needed</option><option value="0">not needed</option></select> <button class="ghost" data-bulkdocs="1">Apply to this series</button></p><p class="mute" style="margin:0">Or tick and untick single items in the table. These tick boxes decide which RFI steps are skipped.</p><p class="mute" style="margin:4px 0 0"><b>Steps or layers:</b> for an item approved in stages (for example a manhole), type the steps in order separated by semicolons. For an item built in layers (compaction), type the number of layers. Its quantity then counts only when the last step or layer is approved at a chainage. Do not rename steps once RFIs use them.</p>' : '') +
       '<p class="mute">' + (fin ? 'Quantities and rates can be edited here: type a new value and click away. ' : '') + 'Approved to date is the sum of measured quantities on fully approved RFIs for this road and bill item.</p><div class="scroll"><table><thead><tr><th>Item</th><th>Description</th><th>Unit</th><th>BoQ quantity</th><th>Approved to date</th><th>%</th><th>Needs measurement sheet</th><th>Needs test results</th><th>Steps or layers</th>' + (fin ? '<th>Rate</th><th>Value</th>' : '') + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
   }
+  if (fin) h += '<h3 style="margin:18px 0 6px">Contract sum (whole project, both roads)</h3>' + ladder(contractValue(false));
   return h + (fin && imports.length ? '<h2 style="margin-top:18px">Import history</h2><ul class="hist">' + imports.map(function(x){var m = x.summary || {}; return '<li>' + fmt(ms(x.at)) + ' by ' + esc(nm(x.by)) + ': ' + esc(x.file_name) + ' (' + (m.added || 0) + ' added, ' + (m.changed || 0) + ' changed, ' + (m.missing || 0) + ' missing)</li>'}).join("") + '</ul>' : '') + '</section>';
 }
 
