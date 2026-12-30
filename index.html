@@ -3038,7 +3038,7 @@ function draw(){
   if (!me){app.innerHTML = authView(); return}
   if (!member()){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
   app.classList.toggle("nonav", navHide); app.classList.toggle("rail", navRail && !navHide);
-  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, time:timeView, road3d:road3dView, meet:meetView, boq:boqView, users:usersView}[tab] || dash)(); labelTables(); if (/^(rfi|meas|tests|comm|draw|meet)$/.test(tab)) splitView(); stripExplainers(); mobileTidy(); if (tab === "road3d") r3after();
+  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, time:timeView, road3d:road3dView, meet:meetView, boq:boqView, users:usersView}[tab] || dash)() + '<p class="mute keep" style="text-align:center;font-size:12px;margin:18px 0 70px">Version: 31 Dec 2026, contract sum</p>'; labelTables(); if (/^(rfi|meas|tests|comm|draw|meet)$/.test(tab)) splitView(); stripExplainers(); mobileTidy(); if (tab === "road3d") r3after();
   var rf = app.querySelector('form[data-form="rfi"]'); if (rf) formHints(rf);
   if (lastTabAnim !== tab){lastTabAnim = tab; app.classList.add("enter"); clearTimeout(enterT); enterT = setTimeout(function(){app.classList.remove("enter")}, 1100)}
 }
