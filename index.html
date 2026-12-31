@@ -666,7 +666,7 @@ try{var _cs = JSON.parse(localStorage.getItem("chshow") || "null"); if (_cs) chS
 function chartKey(){
   var sw = function(col, dash, w){return '<svg width="38" height="12" viewBox="0 0 38 12" aria-hidden="true"><line x1="1" y1="6" x2="37" y2="6" style="stroke:' + col + ';stroke-width:' + w + ';stroke-dasharray:' + dash + '"/></svg>'},
     chip = function(k, label, svg){return '<button type="button" class="chip' + (chShow[k] ? ' on' : '') + '" data-chshow="' + k + '" aria-pressed="' + (chShow[k] ? "true" : "false") + '">' + svg + '<span>' + label + '</span></button>'};
-  return '<div class="chartkey"><b>Key</b> ' + chip("act", "Actual progress", sw("var(--green)", "none", 3)) + chip("init", "Initial plan (as submitted)", sw("var(--steel)", "6 4", 2.5)) + (plannedRev.length ? chip("rev", "Revised plan (updated programme)", sw("var(--rev)", "10 3 2 3", 2.5)) : '') + '<span class="mute">Tap a name to show or hide that line.</span></div>';
+  return '<div class="chartkey"><b>Key</b> ' + chip("act", "Actual progress", sw("var(--green)", "none", 3)) + chip("init", "Initial plan", sw("var(--steel)", "6 4", 2.5)) + (plannedRev.length ? chip("rev", "Revised plan", sw("var(--rev)", "10 3 2 3", 2.5)) : '') + '<span class="mute">Tap a name to show or hide that line.</span></div>';
 }
 function legendHtml(){
   return '<span style="color:var(--green)">&#9632;</span> Actual &nbsp; <span style="color:var(--steel)">&#9632;</span> Initial plan' + (plannedRev.length ? ' &nbsp; <span style="color:var(--rev)">&#9632;</span> Revised plan' : '');
