@@ -269,6 +269,9 @@ th{font-weight:600;color:var(--mute);font-size:13px}
 .chip{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:4px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;cursor:pointer}
 .chip.on{border-color:var(--steel);background:rgba(47,93,124,.1)}
 .chip:not(.on){opacity:.55;text-decoration:line-through}
+
+.bqban{position:sticky;top:60px;z-index:6;background:#fff4cc;border:1.5px solid var(--yellow);border-radius:10px;margin:0 0 10px}
+.was{font-size:12px;color:var(--red);text-decoration:line-through;margin-top:2px}
 </style>
 </head>
 <body>
@@ -537,9 +540,12 @@ async function loadAll(){
     fetchAll("meetings", "meeting_date"),
     fetchAll("meeting_actions", "created_at"),
     fetchAll("meeting_files", "uploaded_at"),
-    fetchAll("road_design", "road")
+    fetchAll("road_design", "road"),
+    isFinance() ? fetchAll("boq_change_sets", "created_at") : Promise.resolve({data:[]}),
+    isFinance() ? fetchAll("boq_changes", "created_at") : Promise.resolve({data:[]})
   ]);
   roadDes = (a[18] && a[18].data) || [];
+  bqSets = (a[19] && a[19].data) || []; bqChg = (a[20] && a[20].data) || [];
   meetings = (a[15] && a[15].data) || []; mActions = (a[16] && a[16].data) || []; mFiles = (a[17] && a[17].data) || [];
   letters = a[10].data || []; lreads = {}; ((a[11] && a[11].data) || []).forEach(function(x){lreads[x.letter_id] = 1}); drawings = a[12].data || []; revs = a[13].data || [];
   var pi = a[9] && a[9].data;
@@ -553,6 +559,7 @@ async function loadAll(){
   stages = {}; (a[8].data || []).forEach(function(x){(stages[x.bill_item_id] = stages[x.bill_item_id] || []).push(x.name)});
   var e = a[0].error || a[1].error || a[2].error || a[3].error || a[4].error || a[5].error || a[6].error || a[7].error || a[8].error;
   if (e) msg = e.message;
+  bqOverlay();
 }
 async function run(p){
   var r = await p;
@@ -583,6 +590,7 @@ function head(){
   return '<header><h1>Road project tracker</h1>' + (member() ? '<div class="gs"><input data-gs="1" id="gsearch" autocomplete="off" enterkeyhint="search" placeholder="Search anything: RFI, letter, meeting, item, file... (press / )"><button type="button" class="gsx" data-gsx="1" aria-label="Close search">&times;</button><div class="gres" id="gres" hidden></div></div>' : '') + '<div class="hdr-user" style="white-space:nowrap">' + (member() ? '<button class="ghost menubtn" data-menu="1" aria-expanded="' + navOpen + '" aria-label="Menu">&#9776; Menu</button> ' : "") + '<span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></header>' +
     (member() && !navHide ? '<nav class="' + (navOpen ? "open" : "") + '"><button class="ghost railbtn" data-navrail="1" title="' + (navRail ? "Show tab names" : "Shrink tabs to icons") + '">' + (navRail ? "&raquo;" : "&laquo; Collapse") + '</button>' + tabs.map(function(t){var gh = {dash:"Overview", rfi:"Approvals", comm:"Documents", task:"Manage"}[t[0]], cnt = (t[0] === "rfi" && waiting ? " (" + waiting + " for you)" : "") + (t[0] === "comm" && newLetters().length ? " (" + newLetters().length + " new)" : ""); return (gh ? '<div class="ng">' + gh + '</div>' : '') + '<button class="' + (tab === t[0] ? "on" : "") + '" data-tab="' + t[0] + '" title="' + esc(t[1] + cnt) + '">' + navIco(t[0]) + '<span class="nl">' + t[1] + cnt + '</span>' + (cnt && navRail ? '<span class="nbadge">&bull;</span>' : '') + '</button>'}).join("") + '<div class="nuser"><span class="mute">' + esc(me.full_name || "You") + ' (' + label(me.role) + ')</span> <button class="ghost" data-out="1">Sign out</button></div></nav>' : '') +
     (member() ? '<div class="btab">' + [["dash", "Home"], ["rfi", "RFIs"], ["comm", "Letters"], ["meet", "Meetings"]].map(function(t){return '<button class="' + (tab === t[0] && !navOpen ? "on" : "") + '" data-tab="' + t[0] + '" aria-label="' + t[1] + '">' + navIco(t[0]) + '<span>' + t[1] + '</span></button>'}).join("") + '<button class="' + (navOpen ? "on" : "") + '" data-menu="1" aria-label="More"><span class="ni"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span><span>More</span></button></div>' : '') +
+    bqBanner() +
     (msg ? '<div class="err" role="alert">' + esc(msg) + '</div>' : '');
 }
 
@@ -2676,21 +2684,21 @@ function boqView(){
       (fin ? '<tr><td><b>Total (' + esc(road) + ')</b></td><td></td><td></td><td></td><td><b>' + num(tc) + '</b></td><td><b>' + num(te) + '</b></td><td><b>' + (tc ? (te / tc * 100).toFixed(1) : "0") + '%</b></td><td></td></tr>' : '') + '</tbody></table></div>';
   } else {
     var o2 = sm[sel], sec = null;
-    var rows = list.filter(function(b){return seriesOf(b) === sel}).map(function(b){
+    var bw = bqWas(), rows = list.filter(function(b){return seriesOf(b) === sel}).map(function(b){
       var done = dm[road + "|" + b.item_no] || 0, r = rates[b.id], out = "", sn = String(b.section || "").replace(/^series[^\/]*\/\s*/i, "");
       if (b.section !== sec){sec = b.section; out += '<tr><td colspan="' + (fin ? 11 : 9) + '"><b>' + esc(sn) + '</b></td></tr>'}
       return out + '<tr><td>' + esc(b.item_no) + (b.in_latest ? "" : '<br><span class="tag t-wait">Not in latest BoQ</span>') + '</td><td>' + (b.group_desc ? '<span class="rfi-meta">' + esc(b.group_desc) + '</span><br>' : '') + esc(b.description) + '</td><td>' + esc(b.unit) + '</td><td>' +
-        (fin ? '<input type="number" min="0" step="any" value="' + (b.qty == null ? "" : b.qty) + '" placeholder="None" data-bq="' + b.id + '" aria-label="Quantity for ' + esc(b.item_no) + '">' : (b.qty == null ? "None" : num(b.qty))) + '</td><td>' + num(done) + '</td><td>' + (b.qty ? Math.round(done / b.qty * 100) + "%" : "") + '</td>' +
+        (b.qty == null ? "None" : num(b.qty)) + (b.draft ? ' <span class="tag t-open">Draft</span>' : b.draftEdit ? ' <span class="tag t-wait">Draft change</span>' : '') + bqWasTxt(bw, "qty", b) + '</td><td>' + num(done) + '</td><td>' + (b.qty ? Math.round(done / b.qty * 100) + "%" : "") + '</td>' +
         '<td>' + (isManager() ? '<input type="checkbox" style="width:auto" data-need="meas" data-id="' + b.id + '"' + (b.needs_measurement ? " checked" : "") + ' aria-label="Needs measurement sheet for ' + esc(b.item_no) + '">' : (b.needs_measurement ? "Yes" : "No")) + '</td><td>' + (isManager() ? '<input type="checkbox" style="width:auto" data-need="tests" data-id="' + b.id + '"' + (b.needs_tests ? " checked" : "") + ' aria-label="Needs test results for ' + esc(b.item_no) + '">' : (b.needs_tests ? "Yes" : "No")) + '</td><td>' +
         (isManager() ? '<input style="min-width:200px" value="' + esc(stagesOf(b).join("; ")) + '" placeholder="Steps, separated by ;" data-steps="' + b.id + '" aria-label="Steps for ' + esc(b.item_no) + '"> <input type="number" min="2" max="20" style="width:70px" value="' + (b.layers || "") + '" placeholder="Layers" data-layers="' + b.id + '" aria-label="Number of layers for ' + esc(b.item_no) + '">' : (stagesOf(b).length ? esc(stagesOf(b).join(" > ")) : b.layers ? b.layers + " layers" : "")) + '</td>' +
-        (fin ? '<td>' + (isPct(b) ? '<span class="mute">' + (b.pctOf ? '% of ' + esc(b.pctOf) : 'no item above') + '<br>' + (r == null ? "" : num(r) + ' per 1%') + '</span>' : '<input type="number" step="any" value="' + (r == null ? "" : r) + '" placeholder="None" data-br="' + b.id + '" aria-label="Rate for ' + esc(b.item_no) + '">') + '</td><td>' + (r == null || b.qty == null ? "" : num(b.qty * r)) + '</td>' : '') + '</tr>';
+        (fin ? '<td>' + (isPct(b) ? '<span class="mute">' + (b.pctOf ? '% of ' + esc(b.pctOf) : 'no item above') + '<br>' + (r == null ? "" : num(r) + ' per 1%') + '</span>' : (r == null ? "None" : num(r)) + bqWasTxt(bw, "rate", b)) + '</td><td>' + (r == null || b.qty == null ? "" : num(b.qty * r)) + '</td><td><button class="ghost" data-bqchange="' + esc(b.road) + '|' + esc(b.item_no) + '">Change</button></td>' : '') + '</tr>';
     }).join("");
     h += '<h2 style="margin-top:14px">' + esc(sel) + '</h2>' +
       (fin ? '<div class="stats"><div class="stat"><b>' + num(o2.c) + '</b><small>total value of this series</small></div><div class="stat good"><b>' + num(o2.e) + '</b><small>earned to date</small></div><div class="stat"><b>' + (o2.c ? (o2.e / o2.c * 100).toFixed(1) : "0") + '%</b><small>progress by value</small></div><div class="stat' + (o2.noq ? " bad" : "") + '"><b>' + o2.noq + '</b><small>items without quantity</small></div></div>' : '') +
       (isManager() ? '<p style="margin:10px 0 4px"><b>Documents for every item in this series:</b> measurement sheet <select id="bulkMeas" style="width:auto"><option value="">no change</option><option value="1">needed</option><option value="0">not needed</option></select> test results <select id="bulkTests" style="width:auto"><option value="">no change</option><option value="1">needed</option><option value="0">not needed</option></select> <button class="ghost" data-bulkdocs="1">Apply to this series</button></p><p class="mute" style="margin:0">Or tick and untick single items in the table. These tick boxes decide which RFI steps are skipped.</p><p class="mute" style="margin:4px 0 0"><b>Steps or layers:</b> for an item approved in stages (for example a manhole), type the steps in order separated by semicolons. For an item built in layers (compaction), type the number of layers. Its quantity then counts only when the last step or layer is approved at a chainage. Do not rename steps once RFIs use them.</p>' : '') +
-      '<p class="mute">' + (fin ? 'Quantities and rates can be edited here: type a new value and click away. ' : '') + 'Approved to date is the sum of measured quantities on fully approved RFIs for this road and bill item.</p><div class="scroll"><table><thead><tr><th>Item</th><th>Description</th><th>Unit</th><th>BoQ quantity</th><th>Approved to date</th><th>%</th><th>Needs measurement sheet</th><th>Needs test results</th><th>Steps or layers</th>' + (fin ? '<th>Rate</th><th>Value</th>' : '') + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+      '<p class="mute">' + (fin ? 'To change a quantity or rate press Change on its row. The change goes into a draft first. ' : '') + 'Approved to date is the sum of measured quantities on fully approved RFIs for this road and bill item.</p><div class="scroll"><table><thead><tr><th>Item</th><th>Description</th><th>Unit</th><th>BoQ quantity</th><th>Approved to date</th><th>%</th><th>Needs measurement sheet</th><th>Needs test results</th><th>Steps or layers</th>' + (fin ? '<th>Rate</th><th>Value</th><th></th>' : '') + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
   }
-  if (fin) h += '<h3 style="margin:18px 0 6px">Contract sum (whole project, both roads)</h3>' + ladder(contractValue(false));
+  if (fin) h += '<h3 style="margin:18px 0 6px">Contract sum (whole project, both roads)</h3>' + ladder(contractValue(false)) + bqSection();
   return h + (fin && imports.length ? '<h2 style="margin-top:18px">Import history</h2><ul class="hist">' + imports.map(function(x){var m = x.summary || {}; return '<li>' + fmt(ms(x.at)) + ' by ' + esc(nm(x.by)) + ': ' + esc(x.file_name) + ' (' + (m.added || 0) + ' added, ' + (m.changed || 0) + ' changed, ' + (m.missing || 0) + ' missing)</li>'}).join("") + '</ul>' : '') + '</section>';
 }
 
@@ -3046,6 +3054,128 @@ function road3dView(){
   return h + '</section>';
 }
 
+/* ===== Draft and tracked bill item changes ===== */
+var bqSets = [], bqChg = [], bqPrev = "", bqCur = "", bqF = {road:"", item:""}, bqBills0 = [], bqRates0 = {}, bqRev0 = [], bqRevStart0 = "", bqBaseA = 0;
+function bqDraft(id){return bqSets.filter(function(x){return x.id === id && x.status === "draft"})[0] || null}
+function bqFind(road, key){return bqBills0.filter(function(b){return b.road === road && b.item_no === key})[0] || null}
+function bqOverlay(){
+  bqBills0 = bills; bqRates0 = Object.assign({}, rates); bqRev0 = plannedRev; bqRevStart0 = revStart; bqBaseA = contractValue(false);
+  if (!bqPrev) return;
+  var set = bqDraft(bqPrev); if (!set){bqPrev = ""; return}
+  bills = bills.slice(); plannedRev = plannedRev.slice(); var rs = revStart;
+  bqChg.filter(function(c){return c.set_id === set.id}).forEach(function(c){
+    var nv = c.new || {}, i = -1, b;
+    bills.forEach(function(x, j){if (x.road === c.road && x.item_no === c.item_no) i = j});
+    if (i < 0 && c.kind === "add"){b = {id:"draft-" + c.id, road:c.road, item_no:c.item_no, description:nv.description || c.item_no, unit:nv.unit || "", qty:nv.qty == null || nv.qty === "" ? null : +nv.qty, section:nv.section || "", group_desc:"", sort:9e6, in_latest:true, draft:true}; bills.push(b)}
+    else if (i >= 0){b = Object.assign({}, bills[i]); ["description", "unit", "section"].forEach(function(k){if (k in nv) b[k] = nv[k]}); if ("qty" in nv) b.qty = nv.qty == null || nv.qty === "" ? null : +nv.qty; b.draftEdit = true; bills[i] = b}
+    else return;
+    if ("rate" in nv){if (nv.rate == null || nv.rate === "") delete rates[b.id]; else rates[b.id] = +nv.rate}
+    if (nv.plan && Object.keys(nv.plan).length && rs){
+      plannedRev = plannedRev.filter(function(x){return !(x.road === c.road && x.item_no === c.item_no && mkey(x.month) >= rs)});
+      Object.keys(nv.plan).forEach(function(m){if (m >= rs && +nv.plan[m] > 0) plannedRev.push({road:c.road, item_no:c.item_no, month:m + "-01", qty:+nv.plan[m], version:1})});
+    }
+  });
+  fillSeries(); derivePct();
+}
+function bqBanner(){
+  if (!bqPrev || !isFinance()) return "";
+  var set = bqDraft(bqPrev); if (!set) return "";
+  var a0 = bqBaseA, a1 = contractValue(false), d = a1 - a0;
+  return '<section class="bqban"><b>Previewing draft: ' + esc(set.title) + '.</b> Nothing is saved yet. Bill total A: ' + num(a0) + ' now, ' + num(a1) + ' with this draft (' + (d >= 0 ? "+" : "") + num(d) + '). <button class="ghost" data-bqopen="' + set.id + '">Open the draft</button> <button class="ghost" data-bqprev="off">Stop previewing</button></section>';
+}
+function bqMonths(){
+  var st = bqRevStart0; if (!st) return [];
+  var last = mkey(PROJECT_END); bqRev0.concat(planned).forEach(function(x){var k = mkey(x.month); if (k > last) last = k});
+  var out = [], k = st; while (k <= last && out.length < 48){out.push(k); var y = +k.slice(0, 4), m = +k.slice(5, 7); k = m === 12 ? (y + 1) + "-01" : y + "-" + pad2(m + 1)}
+  return out;
+}
+function bqVals(road, key){
+  var b = bqFind(road, key), set = bqDraft(bqCur), c = set ? bqChg.filter(function(x){return x.set_id === set.id && x.road === road && x.item_no === key})[0] : null, nv = c ? c.new || {} : {};
+  var plan = {}; if (b) bqRev0.forEach(function(x){if (x.road === road && x.item_no === key && mkey(x.month) >= bqRevStart0) plan[mkey(x.month)] = Number(x.qty)});
+  var v = {exists:!!b, draftAdd:!b && !!c, b:b, section:b ? b.section || "" : "", description:b ? b.description : "", unit:b ? b.unit || "" : "", qty:b && b.qty != null ? b.qty : "", rate:b && bqRates0[b.id] != null ? bqRates0[b.id] : "", plan:plan, base:{}};
+  Object.keys(v).forEach(function(k){v.base[k] = v[k]});
+  ["section", "description", "unit", "qty", "rate"].forEach(function(k){if (k in nv) v[k] = nv[k] == null ? "" : nv[k]});
+  if (nv.plan) v.plan = Object.assign({}, plan, nv.plan);
+  return v;
+}
+function bqWas(){
+  var m = {}, sets = {}; bqSets.forEach(function(x){sets[x.id] = x});
+  bqChg.filter(function(c){return c.old && sets[c.set_id] && sets[c.set_id].status === "applied"}).sort(function(a, b){return (sets[a.set_id].applied_at || "") < (sets[b.set_id].applied_at || "") ? -1 : 1}).forEach(function(c){
+    ["qty", "rate"].forEach(function(f){if (c.new && f in c.new && String(c.old[f] == null ? "" : c.old[f]) !== String(c.new[f] == null ? "" : c.new[f])) m[c.road + "|" + c.item_no + "|" + f] = {old:c.old[f], at:sets[c.set_id].applied_at, t:sets[c.set_id].title}});
+  });
+  return m;
+}
+function bqWasTxt(w, k, b){var x = w[b.road + "|" + b.item_no + "|" + k]; return x ? '<div class="was" title="Changed ' + esc(fmt(ms(x.at))) + ' (' + esc(x.t) + ')">was ' + (x.old == null || x.old === "" ? "none" : num(x.old)) + '</div>' : ""}
+var BQF = {description:"Description", unit:"Unit", section:"Series", qty:"Quantity", rate:"Rate"};
+function bqDiff(c, cur){
+  var nv = c.new || {}, o = c.old || cur || {}, out = [];
+  Object.keys(BQF).forEach(function(k){if (k in nv){var a = o[k] == null ? "" : o[k], b = nv[k] == null ? "" : nv[k]; if (c.kind === "add" ? String(b) !== "" : String(a) !== String(b)) out.push(BQF[k] + (c.kind === "add" ? ": " + esc(isNaN(+b) || k === "description" || k === "section" || k === "unit" ? String(b) : num(+b)) : ": " + (a === "" ? "none" : esc(isNaN(+a) || k === "description" || k === "section" || k === "unit" ? String(a) : num(+a))) + " &rarr; " + (b === "" ? "none" : esc(isNaN(+b) || k === "description" || k === "section" || k === "unit" ? String(b) : num(+b)))))}});
+  if (nv.plan && Object.keys(nv.plan).length){
+    var po = o.plan || {}, sum = function(x){var t = 0; Object.keys(x).forEach(function(k){t += Number(x[k]) || 0}); return t}, mo = Object.keys(nv.plan).sort();
+    out.push("Revised programme " + mlabel(mo[0]) + " to " + mlabel(mo[mo.length - 1]) + ": total " + num(sum(po)) + " &rarr; " + num(sum(Object.assign({}, po, nv.plan))));
+  }
+  return out;
+}
+function bqSection(){
+  if (!isFinance()) return "";
+  var drafts = bqSets.filter(function(x){return x.status === "draft"}), cur = bqDraft(bqCur), h = '<section><h2>Add or change bill items</h2>';
+  h += '<p class="mute keep">Changes are saved as a draft first. Preview a draft to see its effect on the totals and charts before making it final. Only the revised programme changes; the initial plan stays as submitted. Every final change is recorded with the old values.</p>';
+  if (!bqSets.length && !bqChg.length && !drafts.length) h += '<p class="mute keep">If this section does not work, run update_30_boq_changes.sql in Supabase once.</p>';
+  h += '<form class="grid" data-form="bqset" style="margin-bottom:8px"><label>New draft, name it<input name="title" required placeholder="e.g. Variation 1, extra culverts"></label><div><button type="submit">Start a draft</button></div></form>';
+  if (drafts.length) h += '<p style="margin:8px 0 4px"><b>Open drafts:</b> ' + drafts.map(function(x){return '<button class="' + (x.id === bqCur ? "" : "ghost") + '" data-bqopen="' + x.id + '">' + esc(x.title) + ' (' + bqChg.filter(function(c){return c.set_id === x.id}).length + ')</button>'}).join(" ") + '</p>';
+  if (cur){
+    var cs = bqChg.filter(function(c){return c.set_id === cur.id}), prev = bqPrev === cur.id;
+    h += '<div style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:8px"><h3 style="margin:0 0 6px">Draft: ' + esc(cur.title) + '</h3>' +
+      '<p style="margin:0 0 8px"><button class="' + (prev ? "" : "ghost") + '" data-bqprev="' + (prev ? "off" : cur.id) + '">' + (prev ? "Stop previewing" : "Preview the effects") + '</button> <button data-bqapply="' + cur.id + '"' + (cs.length ? "" : " disabled") + '>Make final</button> <button class="ghost" data-bqdiscard="' + cur.id + '">Discard this draft</button></p>';
+    if (prev) h += '<p class="mute keep">Previewing: the totals, charts and item lists across the system now include this draft. Nothing is saved until you press Make final.</p>';
+    h += cs.length ? '<div class="scroll"><table style="min-width:640px"><thead><tr><th>New or change</th><th>Road</th><th>Item</th><th>What changes</th><th></th></tr></thead><tbody>' + cs.map(function(c){
+      var b = bqFind(c.road, c.item_no), cv = b ? {description:b.description, unit:b.unit, section:b.section, qty:b.qty, rate:bqRates0[b.id], plan:bqVals(c.road, c.item_no).base.plan} : null;
+      return '<tr><td>' + (c.kind === "add" ? '<span class="tag t-open">New item</span>' : '<span class="tag t-wait">Change</span>') + '</td><td>' + esc(c.road) + '</td><td>' + esc(c.item_no) + (c.new && c.new.description ? '<div class="mute" style="font-size:12px">' + esc(String(c.new.description).slice(0, 60)) + '</div>' : (b ? '<div class="mute" style="font-size:12px">' + esc(b.description.slice(0, 60)) + '</div>' : '')) + '</td><td>' + (bqDiff(c, cv).join("<br>") || '<span class="mute">no change</span>') + '</td><td><button class="ghost" data-bqrm="' + c.id + '">Remove</button> <button class="ghost" data-bqedit="' + esc(c.road) + '|' + esc(c.item_no) + '">Edit</button></td></tr>'}).join("") + '</tbody></table></div>' : '<p class="mute keep">This draft has no changes yet. Add one below.</p>';
+    h += bqForm(cur) + '</div>';
+  }
+  return h + bqLog() + '</section>';
+}
+function bqForm(cur){
+  if (!bqF.road) bqF.road = ROADS[0];
+  var key = nk(bqF.item || ""), v = bqVals(bqF.road, key), months = bqMonths(), init = {}, ex = v.exists;
+  planned.forEach(function(x){if (x.road === bqF.road && x.item_no === key) init[mkey(x.month)] = Number(x.qty)});
+  var secs = {}; bills.forEach(function(b){if (b.section) secs[b.section] = 1});
+  var h = '<h3 style="margin:14px 0 6px">' + (key ? (ex ? "Change item " + esc(key) : (v.draftAdd ? "Edit new item " + esc(key) : "Add new item " + esc(key))) : "Add or change an item") + '</h3>' +
+    '<div class="grid"><label>Road<select data-bqf="road">' + ROADS.map(function(r){return '<option' + (r === bqF.road ? " selected" : "") + '>' + esc(r) + '</option>'}).join("") + '</select></label>' +
+    '<label>Item number<input data-bqf="item" value="' + esc(bqF.item) + '" placeholder="e.g. 22.03(a)(ii)" list="bqitems"><datalist id="bqitems">' + bqBills0.filter(function(b){return b.road === bqF.road}).map(function(b){return '<option value="' + esc(b.item_no) + '">' + esc(b.description.slice(0, 40))}).join("") + '</datalist></label></div>';
+  if (!key) return h + '<p class="mute keep">Type an item number. If it exists you can change it; if not, it is added as a new item.</p>';
+  h += '<form class="grid" data-form="bqchange">' + (ex ? '<p class="mute keep" style="grid-column:1/-1">Existing item. Only the fields you change are recorded.</p>' : '') +
+    '<label>Series<input name="section" value="' + esc(v.section) + '" list="bqsec"><datalist id="bqsec">' + Object.keys(secs).map(function(x){return '<option value="' + esc(x) + '">'}).join("") + '</datalist></label>' +
+    '<label style="grid-column:1/-1">Description<input name="description" required value="' + esc(v.description) + '"></label>' +
+    '<label>Unit<input name="unit" value="' + esc(v.unit) + '"></label><label>Quantity<input name="qty" type="number" step="any" min="0" value="' + esc(v.qty) + '"></label>' +
+    '<label>Rate<input name="rate" type="number" step="any" value="' + esc(v.rate) + '"></label><label>Amount (quantity x rate)<input name="amount" readonly tabindex="-1" value="' + (v.qty !== "" && v.rate !== "" ? num(+v.qty * +v.rate) : "") + '"></label>';
+  if (months.length){
+    h += '<div style="grid-column:1/-1"><b>Revised programme: quantity in each month</b> <span class="mute" id="bqsum"></span><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:6px">' + months.map(function(m){
+      return '<label>' + mlabel(m) + '<input name="pm_' + m + '" type="number" step="any" min="0" value="' + (v.plan[m] != null ? v.plan[m] : "") + '"><small class="mute">' + (init[m] != null ? "initial plan " + num(init[m]) : "initial plan -") + '</small></label>'}).join("") + '</div></div>';
+  } else h += '<p class="mute keep" style="grid-column:1/-1">The revised programme can be edited here once a revised plan has been loaded (Bill of Quantities tab, Revised plan).</p>';
+  return h + '<div style="grid-column:1/-1"><button type="submit">' + (v.draftAdd || ex ? "Save into the draft" : "Add to the draft") + '</button></div></form>';
+}
+function bqLog(){
+  var sets = {}; bqSets.forEach(function(x){sets[x.id] = x});
+  var rows = bqChg.filter(function(c){return sets[c.set_id] && sets[c.set_id].status === "applied"}).sort(function(a, b){return (sets[b.set_id].applied_at || "") < (sets[a.set_id].applied_at || "") ? -1 : 1});
+  if (!rows.length) return "";
+  return '<h3 style="margin:18px 0 6px">Revision log</h3><p><button class="ghost" data-bqlogprint="1">Print the revision log</button></p><div class="scroll"><table style="min-width:680px"><thead><tr><th>Made final</th><th>Draft</th><th>Item</th><th>Change</th></tr></thead><tbody>' + rows.map(function(c){var st = sets[c.set_id];
+    return '<tr><td>' + esc(fmt(ms(st.applied_at))) + '<div class="mute" style="font-size:12px">' + esc(nm(st.applied_by)) + '</div></td><td>' + esc(st.title) + '</td><td>' + esc(c.road) + ' ' + esc(c.item_no) + '</td><td>' + (c.kind === "add" ? '<span class="tag t-open">New item</span><br>' : '') + bqDiff(c, null).join("<br>") + '</td></tr>'}).join("") + '</tbody></table></div>';
+}
+function bqLogPrint(){
+  openPrint("Bill of quantities revision log", true, function(){
+    var sets = {}; bqSets.forEach(function(x){sets[x.id] = x});
+    var rows = bqChg.filter(function(c){return sets[c.set_id] && sets[c.set_id].status === "applied"}).sort(function(a, b){return (sets[a.set_id].applied_at || "") < (sets[b.set_id].applied_at || "") ? -1 : 1});
+    return '<h1>Bill of quantities revision log</h1><table><thead><tr><th>Made final</th><th>By</th><th>Draft</th><th>Road</th><th>Item</th><th>Change (old to new)</th></tr></thead><tbody>' + rows.map(function(c){var st = sets[c.set_id];
+      return '<tr><td>' + esc(fmt(ms(st.applied_at))) + '</td><td>' + esc(nm(st.applied_by)) + '</td><td>' + esc(st.title) + '</td><td>' + esc(c.road) + '</td><td>' + esc(c.item_no) + '</td><td>' + (c.kind === "add" ? "New item<br>" : "") + bqDiff(c, null).join("<br>") + '</td></tr>'}).join("") + '</tbody></table>';
+  });
+}
+function bqLive(f){
+  var q = f.elements.qty.value, r = f.elements.rate.value; f.elements.amount.value = q !== "" && r !== "" ? num(+q * +r) : "";
+  var sum = 0, any = false; [].forEach.call(f.elements, function(e){if (/^pm_/.test(e.name) && e.value !== ""){sum += +e.value; any = true}});
+  var el = document.getElementById("bqsum"); if (el) el.textContent = any ? "(total " + num(sum) + (q !== "" ? " of quantity " + num(+q) + (Math.abs(sum - +q) > 0.0001 ? ": does not match the quantity" : ": matches") : "") + ")" : "";
+}
+
 function draw(){
   var app = document.getElementById("app");
   if (!me){app.innerHTML = authView(); return}
@@ -3105,6 +3235,13 @@ app.addEventListener("click", function(e){
   else if (b.dataset.madel){run(sb.from("meeting_actions").delete().eq("id", b.dataset.madel))}
   else if (b.dataset.mfdel){var mf_ = mFiles.filter(function(x){return x.id === b.dataset.mfdel})[0]; if (mf_ && confirm("Delete the file " + mf_.file_name + "?")){(async function(){var d1 = await sb.from("meeting_files").delete().eq("id", mf_.id); if (d1.error){msg = d1.error.message; draw(); return} await sb.storage.from("project-docs").remove([mf_.path]); try{await sb.from("file_deletions").insert({what:"Meeting file", ref:mf_.file_name})}catch(x){} await loadAll(); draw()})()}}
   else if (b.dataset.upwreset){var em_ = b.dataset.upwreset; sb.auth.resetPasswordForEmail(em_, {redirectTo:location.origin + location.pathname}).then(function(pr){msg = pr.error ? pr.error.message : "A password reset email was sent to " + em_ + "."; draw()})}
+  else if (b.dataset.bqopen){bqCur = b.dataset.bqopen; if (tab !== "boq"){tab = "boq"; navOpen = false} draw(); var bs_ = document.querySelector('[data-form="bqchange"],[data-bqf]'); if (bs_) bs_.scrollIntoView({block:"center"})}
+  else if (b.dataset.bqprev){bqPrev = b.dataset.bqprev === "off" ? "" : b.dataset.bqprev; run(Promise.resolve({}))}
+  else if (b.dataset.bqrm){run(sb.from("boq_changes").delete().eq("id", b.dataset.bqrm))}
+  else if (b.dataset.bqedit || b.dataset.bqchange){var pr_ = (b.dataset.bqedit || b.dataset.bqchange).split("|"); bqF.road = pr_[0]; bqF.item = pr_[1]; if (!bqDraft(bqCur)){var dd_ = bqSets.filter(function(x){return x.status === "draft"})[0]; if (dd_) bqCur = dd_.id; else {msg = "Start a draft first (Add or change bill items, below the contract sum), then press Change."; tab = "boq"; draw(); return}} tab = "boq"; draw(); var fm_ = document.querySelector('[data-form="bqchange"]'); if (fm_) fm_.scrollIntoView({block:"center"})}
+  else if (b.dataset.bqapply){if (confirm("Make this draft final? The changes will be applied to the bill of quantities and the revised programme, and recorded in the revision log.")){var id_ = b.dataset.bqapply; sb.rpc("boq_apply_set", {p_set:id_}).then(function(r){if (r.error){msg = r.error.message; draw(); return} msg = ""; bqPrev = ""; bqCur = ""; loadAll().then(draw)})}}
+  else if (b.dataset.bqdiscard){if (confirm("Discard this draft? Its changes are thrown away.")){var did = b.dataset.bqdiscard; sb.from("boq_change_sets").update({status:"discarded"}).eq("id", did).then(function(r){if (r.error){msg = r.error.message; draw(); return} if (bqPrev === did) bqPrev = ""; bqCur = ""; msg = ""; loadAll().then(draw)})}}
+  else if (b.dataset.bqlogprint){bqLogPrint()}
   else if (b.dataset.chshow){chShow[b.dataset.chshow] = !chShow[b.dataset.chshow]; try{localStorage.setItem("chshow", JSON.stringify(chShow))}catch(x){} draw()}
   else if (b.dataset.r3fly){if (r3.sc) r3fly(!r3.fly)}
   else if (b.dataset.r3view){if (r3.sc){r3fly(false); r3fit(); if (b.dataset.r3view === "top") r3.sc.o.ph = 0.12; r3.dirty = true}}
@@ -3201,8 +3338,10 @@ app.addEventListener("click", function(e){
   else if (b.dataset.openseries){boqSeries = b.dataset.openseries; draw(); window.scrollTo(0, 0)}
   else if (b.dataset.delbill){if (confirm("Delete this bill item?")) run(sb.from("bill_items").delete().eq("id", b.dataset.delbill))}
 });
+app.addEventListener("input", function(e){var f = e.target.form; if (f && f.dataset && f.dataset.form === "bqchange") bqLive(f)});
 app.addEventListener("change", function(e){
   var t = e.target;
+  if (t.dataset.bqf){bqF[t.dataset.bqf] = t.value.trim(); if (t.dataset.bqf === "road") bqF.item = ""; draw(); return}
   if (t.dataset.r3road){r3.road = t.value; r3.item = ""; r3.sel = null; r3.fly = null; draw(); return}
   if (t.dataset.r3item !== undefined){r3.item = t.value; draw(); return}
   if (t.dataset.mkind !== undefined){mKindF = t.value; draw(); return}
@@ -3420,6 +3559,22 @@ app.addEventListener("submit", async function(e){
       }
     }catch(x){msg = x.message; draw(); return}
     upd.logos = lg; await run(sb.from("project_info").update(upd).eq("id", 1));
+  } else if (k === "bqset"){
+    var rs_ = await sb.from("boq_change_sets").insert({title:v.title.trim()}).select("id").single();
+    if (rs_.error){msg = /does not exist|schema cache/.test(rs_.error.message) ? "Run update_30_boq_changes.sql in Supabase first." : rs_.error.message; draw(); return}
+    bqCur = rs_.data.id; msg = ""; await loadAll(); draw();
+  } else if (k === "bqchange"){
+    var road_ = bqF.road, key_ = nk(bqF.item), vv = bqVals(road_, key_), el = f.elements, nvv = {}, num_ = function(x){return x === "" ? "" : +x};
+    var fields = {section:el.section.value.trim(), description:el.description.value.trim(), unit:el.unit.value.trim(), qty:num_(el.qty.value), rate:num_(el.rate.value)};
+    Object.keys(fields).forEach(function(k2){var cur2 = vv.exists ? vv.base[k2] : ""; if (!vv.exists || String(fields[k2]) !== String(cur2 == null ? "" : cur2)) if (vv.exists || fields[k2] !== "") nvv[k2] = fields[k2]});
+    var pl = {}, pchg = false, mths = bqMonths(); mths.forEach(function(m){var e2 = el["pm_" + m]; if (!e2) return; var x = e2.value === "" ? 0 : +e2.value; var was = vv.exists && vv.base.plan[m] != null ? vv.base.plan[m] : 0; if (x !== was) pchg = true; pl[m] = x});
+    if (pchg || (!vv.exists && Object.keys(pl).some(function(m){return pl[m] > 0}))){nvv.plan = pl}
+    if (!Object.keys(nvv).length){msg = "Nothing has been changed."; draw(); return}
+    if (!vv.exists && !fields.description){msg = "A new item needs a description."; draw(); return}
+    var del_ = await sb.from("boq_changes").delete().eq("set_id", bqCur).eq("road", road_).eq("item_no", key_);
+    var ins_ = await sb.from("boq_changes").insert({set_id:bqCur, kind:vv.exists ? "edit" : "add", road:road_, item_no:key_, new:nvv});
+    if (ins_.error){msg = ins_.error.message; draw(); return}
+    bqF.item = ""; msg = ""; await loadAll(); draw();
   } else if (k === "bill"){
     if (await run(sb.from("bill_items").insert({item_no:v.item_no.trim(), description:v.description.trim(), unit:(v.unit || "").trim() || null}))) f.reset();
   } else if (k === "task"){
