@@ -264,6 +264,11 @@ th{font-weight:600;color:var(--mute);font-size:13px}
 .r3rl,.r3sl{display:flex;flex-direction:column;gap:6px;align-items:flex-start}.r3sl{flex-direction:row;flex-wrap:wrap}.r3rl button{text-align:left;height:auto;white-space:normal}
 .r3ed{margin-top:14px}.r3ed summary{cursor:pointer;font-weight:600;color:var(--steel)}
 @media (max-width:759px){.r3host{height:56vh;min-height:300px}}
+
+.chartkey{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:4px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;cursor:pointer}
+.chip.on{border-color:var(--steel);background:rgba(47,93,124,.1)}
+.chip:not(.on){opacity:.55;text-decoration:line-through}
 </style>
 </head>
 <body>
@@ -656,6 +661,13 @@ function rangeBar(){
   return '<section><h2 style="font-size:16px">Months shown on the charts and in the printouts</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px"><label>From<select data-chr="from"><option value="">First month</option>' + opt(chFrom) + '</select></label><label>To<select data-chr="to"><option value="">Last month</option>' + opt(chTo) + '</select></label></div>' +
     '<p class="mute" style="margin:8px 0 0">For example July 2026 to November 2026. The lines still include all the progress made before the first month shown. Choose the months, then use Print.</p></section>';
 }
+var chShow = {init:true, rev:true, act:true};
+try{var _cs = JSON.parse(localStorage.getItem("chshow") || "null"); if (_cs) chShow = Object.assign(chShow, _cs)}catch(x){}
+function chartKey(){
+  var sw = function(col, dash, w){return '<svg width="38" height="12" viewBox="0 0 38 12" aria-hidden="true"><line x1="1" y1="6" x2="37" y2="6" style="stroke:' + col + ';stroke-width:' + w + ';stroke-dasharray:' + dash + '"/></svg>'},
+    chip = function(k, label, svg){return '<button type="button" class="chip' + (chShow[k] ? ' on' : '') + '" data-chshow="' + k + '" aria-pressed="' + (chShow[k] ? "true" : "false") + '">' + svg + '<span>' + label + '</span></button>'};
+  return '<div class="chartkey"><b>Key</b> ' + chip("act", "Actual progress", sw("var(--green)", "none", 3)) + chip("init", "Initial plan (as submitted)", sw("var(--steel)", "6 4", 2.5)) + (plannedRev.length ? chip("rev", "Revised plan (updated programme)", sw("var(--rev)", "10 3 2 3", 2.5)) : '') + '<span class="mute">Tap a name to show or hide that line.</span></div>';
+}
 function legendHtml(){
   return '<span style="color:var(--green)">&#9632;</span> Actual &nbsp; <span style="color:var(--steel)">&#9632;</span> Initial plan' + (plannedRev.length ? ' &nbsp; <span style="color:var(--rev)">&#9632;</span> Revised plan' : '');
 }
@@ -705,7 +717,7 @@ function curveData(phys){
 }
 function sChart(c){
   c = curveView(c);
-  var W = 700, H = 320, L = 50, R = 14, Tp = 16, B = 46, n = c.months.length, iw = W - L - R, ih = H - Tp - B, li = lastDone(c.months), curK = mkey(iso(T));
+  var W = 700, H = 320, L = 62, R = 14, Tp = 16, B = 46, n = c.months.length, iw = W - L - R, ih = H - Tp - B, li = lastDone(c.months), curK = mkey(iso(T));
   var nmx = niceMax(Math.max(100, Math.max.apply(null, c.ca.concat(c.cp, c.cr || []))), 10), mx = nmx.max;
   function X(j){return L + j / n * iw} function Y(v){return Tp + ih - Math.min(v, mx) / mx * ih}
   var g = "", hit = "", v;
@@ -724,13 +736,14 @@ function sChart(c){
   if (li >= 0){
     var mxp = X(li + 0.5), right = mxp > W * 0.55, planUp = c.hasPlan && c.cp[li] >= c.ca[li];
     function lab(y, col, t){return '<text x="' + (mxp + (right ? -8 : 8)) + '" y="' + y + '" text-anchor="' + (right ? "end" : "start") + '" style="fill:' + col + ';font-size:11px;font-weight:bold;paint-order:stroke;stroke:var(--surface);stroke-width:4px">' + t + '</text>'}
-    mk += '<circle cx="' + mxp + '" cy="' + Y(c.ca[li]) + '" r="4.5" style="fill:var(--green);stroke:var(--surface);stroke-width:1.5"/>' + lab(Math.min(Y(c.ca[li]) + (planUp ? 15 : -8), Tp + ih - 6), "var(--green)", "Actual " + pctTxt(c.ca[li]));
-    if (c.hasPlan) mk += '<circle cx="' + mxp + '" cy="' + Y(c.cp[li]) + '" r="4.5" style="fill:var(--steel);stroke:var(--surface);stroke-width:1.5"/>' + lab(Math.min(Y(c.cp[li]) + (planUp ? -8 : 15), Tp + ih - 6), "var(--steel)", (plannedRev.length ? "Initial plan " : "Plan ") + pctTxt(c.cp[li]));
+    if (chShow.act) mk += '<circle cx="' + mxp + '" cy="' + Y(c.ca[li]) + '" r="4.5" style="fill:var(--green);stroke:var(--surface);stroke-width:1.5"/>' + lab(Math.min(Y(c.ca[li]) + (planUp ? 15 : -8), Tp + ih - 6), "var(--green)", "Actual " + pctTxt(c.ca[li]));
+    if (c.hasPlan && chShow.init) mk += '<circle cx="' + mxp + '" cy="' + Y(c.cp[li]) + '" r="4.5" style="fill:var(--steel);stroke:var(--surface);stroke-width:1.5"/>' + lab(Math.min(Y(c.cp[li]) + (planUp ? -8 : 15), Tp + ih - 6), "var(--steel)", (plannedRev.length ? "Initial plan " : "Plan ") + pctTxt(c.cp[li]));
   }
   var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" style="width:100%;height:auto;display:block" aria-label="Cumulative progress S-curve">' + g +
-    (c.hasPlan ? '<polyline fill="none" points="' + pts(c.cp, c.cp.length - 1, c.p0) + '" style="stroke:var(--steel);stroke-width:2.5;stroke-dasharray:6 4"/>' : '') +
-    (c.cr ? '<polyline fill="none" points="' + pts(c.cr, c.cr.length - 1, c.r0) + '" style="stroke:var(--rev);stroke-width:2.5;stroke-dasharray:10 3 2 3"/>' : '') +
-    '<polyline fill="none" points="' + pts(c.ca, c.ci, c.a0) + '" style="stroke:var(--green);stroke-width:3"/>' +
+    (c.hasPlan && chShow.init ? '<polyline fill="none" points="' + pts(c.cp, c.cp.length - 1, c.p0) + '" style="stroke:var(--steel);stroke-width:2.5;stroke-dasharray:6 4"/>' : '') +
+    (c.cr && chShow.rev ? '<polyline fill="none" points="' + pts(c.cr, c.cr.length - 1, c.r0) + '" style="stroke:var(--rev);stroke-width:2.5;stroke-dasharray:10 3 2 3"/>' : '') +
+    (chShow.act ? '<polyline fill="none" points="' + pts(c.ca, c.ci, c.a0) + '" style="stroke:var(--green);stroke-width:3"/>' : '') +
+    '<text transform="rotate(-90 11 ' + (Tp + ih / 2) + ')" x="11" y="' + (Tp + ih / 2) + '" text-anchor="middle" style="fill:var(--ink);font-size:11px;font-weight:bold">Cumulative progress (% of total)</text>' +
     (c.ci >= 0 && c.todayIn !== false ? '<line x1="' + tx + '" x2="' + tx + '" y1="' + Tp + '" y2="' + (Tp + ih) + '" style="stroke:var(--ink);stroke-width:1;stroke-dasharray:2 3"/><text x="' + tx + '" y="' + (Tp + 10) + '" text-anchor="' + (tx > W - 60 ? "end" : "start") + '" dx="' + (tx > W - 60 ? -4 : 4) + '" style="fill:var(--ink);font-size:11px">Today</text>' : '') + mk + hit + '</svg>';
   var sum = li >= 0 ? '<p style="margin:6px 0 0"><b>End of ' + mlabel(c.months[li]) + ':</b> actual ' + pctTxt(c.ca[li]) + ' (' + num(c.ca[li] / 100 * c.tot) + ')' + (c.hasPlan ? ', planned ' + pctTxt(c.cp[li]) + ' (' + num(c.cp[li] / 100 * c.tot) + '), ' + (c.ca[li] >= c.cp[li] ? 'ahead by ' : 'behind by ') + (Math.round(Math.abs(c.ca[li] - c.cp[li]) * 10) / 10) + ' points' : '') + '.</p>' : '';
   return '<div data-chart="Cumulative progress by month">' + sum + s + '<p class="mute" style="margin:4px 0 0"><span style="color:var(--green)">&#9632;</span> Actual (cumulative) ' + (c.hasPlan ? '&nbsp; <span style="color:var(--steel)">&#9632;</span> Initial plan (cumulative, dashed)' + (c.cr ? ' &nbsp; <span style="color:var(--rev)">&#9632;</span> Revised plan (follows the actual progress up to ' + mlabel(revStart) + ', then the new plan)' : '') : '&nbsp; Planned line appears once monthly plan quantities are loaded (BoQ tab).') + ' The dots mark the last completed month. Hover over or tap a month for its figures.</p>' + '<p style="margin:6px 0 0" class="nochart"><button class="ghost" data-chartprint="one">Print or save as PDF</button> <button class="ghost" data-chartpng="1">Save as image</button></p>' + '</div>';
@@ -741,7 +754,7 @@ function progCard(title, phys, note){
   h += '<div class="big">' + p.toFixed(1) + '%</div><span class="mute">' + note + '</span><div class="bar"><i style="width:' + Math.min(100, p) + '%"></i>' + (c.hasPlan ? '<u style="left:calc(' + Math.min(100, c.planToDate) + '% - 1px)"></u>' : '') + '</div>';
   var gap = p - c.planToDate;
   h += '<small class="mute">' + (c.hasPlan ? 'The dark marker is the planned progress for today (' + c.planToDate.toFixed(1) + '%). ' + (Math.abs(gap) < 0.5 ? "On plan." : gap > 0 ? "Ahead of plan by " + gap.toFixed(1) + " points." : "Behind plan by " + (-gap).toFixed(1) + " points.") : 'No monthly plan loaded yet, so there is no planned line.') + '</small>';
-  h += '<h2 style="margin-top:16px;font-size:18px">Cumulative progress by month</h2>' + sChart(c);
+  h += '<h2 style="margin-top:16px;font-size:18px">Cumulative progress by month</h2>' + chartKey() + sChart(c);
   if (c.undated) h += '<p class="mute">' + c.undated + ' approved RFI(s) have no date, so they are in the overall bar but not in the monthly curve.</p>';
   var cv = curveView(c);
   h += '<details style="margin-top:8px"><summary>Month by month table</summary><div class="scroll"><table style="min-width:520px"><thead><tr><th>Month</th><th>Planned this month</th><th>Actual this month</th><th>Planned cumulative</th>' + (cv.cr ? '<th>Revised plan cumulative</th>' : '') + '<th>Actual cumulative</th></tr></thead><tbody>' +
@@ -826,18 +839,18 @@ function lineSvg(months, cp, ca, cx, hasPlan, o){
   if (li >= 0){
     var mxp = X(li + 0.5), right = mxp > W * 0.55;
     function lab(v, y, col, t){return '<text x="' + (mxp + (right ? -7 : 7)) + '" y="' + y + '" text-anchor="' + (right ? "end" : "start") + '" style="fill:' + col + ';font-size:11px;font-weight:bold;paint-order:stroke;stroke:var(--surface);stroke-width:4px">' + t + '</text>'}
-    mk += '<circle cx="' + mxp + '" cy="' + Y(ca[li]) + '" r="' + (small ? 3 : 4.5) + '" style="fill:var(--green);stroke:var(--surface);stroke-width:1.5"/>';
-    if (hasPlan) mk += '<circle cx="' + mxp + '" cy="' + Y(cp[li]) + '" r="' + (small ? 3 : 4.5) + '" style="fill:var(--steel);stroke:var(--surface);stroke-width:1.5"/>';
+    if (chShow.act) mk += '<circle cx="' + mxp + '" cy="' + Y(ca[li]) + '" r="' + (small ? 3 : 4.5) + '" style="fill:var(--green);stroke:var(--surface);stroke-width:1.5"/>';
+    if (hasPlan && chShow.init) mk += '<circle cx="' + mxp + '" cy="' + Y(cp[li]) + '" r="' + (small ? 3 : 4.5) + '" style="fill:var(--steel);stroke:var(--surface);stroke-width:1.5"/>';
     if (!small){
       var pa = pc(ca[li]), pp = pc(cp[li]), planUp = hasPlan && cp[li] >= ca[li];
-      mk += lab(0, Math.min(Y(ca[li]) + (planUp ? 15 : -8), Tp + ih - 6), "var(--green)", "Actual " + q4(qty(ca[li])) + " " + (o.unit || "") + (pa != null ? " (" + pctTxt(pa) + ")" : ""));
-      if (hasPlan) mk += lab(0, Math.min(Y(cp[li]) + (planUp ? -8 : 15), Tp + ih - 6), "var(--steel)", (plannedRev.length ? "Initial plan " : "Plan ") + q4(qty(cp[li])) + " " + (o.unit || "") + (pp != null ? " (" + pctTxt(pp) + ")" : ""));
+      if (chShow.act) mk += lab(0, Math.min(Y(ca[li]) + (planUp ? 15 : -8), Tp + ih - 6), "var(--green)", "Actual " + q4(qty(ca[li])) + " " + (o.unit || "") + (pa != null ? " (" + pctTxt(pa) + ")" : ""));
+      if (hasPlan && chShow.init) mk += lab(0, Math.min(Y(cp[li]) + (planUp ? -8 : 15), Tp + ih - 6), "var(--steel)", (plannedRev.length ? "Initial plan " : "Plan ") + q4(qty(cp[li])) + " " + (o.unit || "") + (pp != null ? " (" + pctTxt(pp) + ")" : ""));
     }
   }
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" style="width:100%;height:auto;display:block" aria-label="' + esc(o.label || "Cumulative progress") + '">' + g +
-    (hasPlan ? '<polyline fill="none" points="' + pts(cp, cp.length - 1, p0) + '" style="stroke:var(--steel);stroke-width:2;stroke-dasharray:5 3"/>' : '') +
-    (cr ? '<polyline fill="none" points="' + pts(cr, cr.length - 1, r0) + '" style="stroke:var(--rev);stroke-width:2.2;stroke-dasharray:9 3 2 3"/>' : '') +
-    '<polyline fill="none" points="' + pts(ca, cx.ci, a0) + '" style="stroke:var(--green);stroke-width:2.5"/>' +
+    (hasPlan && chShow.init ? '<polyline fill="none" points="' + pts(cp, cp.length - 1, p0) + '" style="stroke:var(--steel);stroke-width:2;stroke-dasharray:5 3"/>' : '') +
+    (cr && chShow.rev ? '<polyline fill="none" points="' + pts(cr, cr.length - 1, r0) + '" style="stroke:var(--rev);stroke-width:2.2;stroke-dasharray:9 3 2 3"/>' : '') +
+    (chShow.act ? '<polyline fill="none" points="' + pts(ca, cx.ci, a0) + '" style="stroke:var(--green);stroke-width:2.5"/>' : '') +
     (cx.ci >= 0 && months.indexOf(curK) >= 0 ? '<line x1="' + tx + '" x2="' + tx + '" y1="' + Tp + '" y2="' + (Tp + ih) + '" style="stroke:var(--ink);stroke-dasharray:2 3"/>' : '') + mk + hit + '</svg>';
 }
 function barSvg(months, pm, am, unit, rm){
@@ -909,7 +922,7 @@ function itemsView(){
     '<p style="margin:12px 0 0">' + [["series", "Progress by series"], ["cum", "Cumulative, every item"], ["month", "One month, every item"], ["item", "One item in detail"], ["steps", "Steps and layers by chainage"]].map(function(m){return '<button class="' + (itMode === m[0] ? "" : "ghost") + '" data-itmode="' + m[0] + '">' + m[1] + '</button> '}).join("") + '</p>' +
     (itMode !== "steps" ? '<p style="margin:10px 0 0"><button class="ghost" data-chartprint="all">Print all charts (PDF)</button></p>' : '') +
     (hidden ? '<p class="mute">' + hidden + ' items have neither a plan nor approved work yet, so they are not shown.</p>' : '') + '</section>';
-  if (itMode !== "steps") h += rangeBar();
+  if (itMode !== "steps") h += rangeBar() + '<section style="position:sticky;top:60px;z-index:5">' + chartKey() + '</section>';
   if (itMode === "steps") return h + stepsMatrix();
   if (itMode === "series"){
     var ks = sel ? [sel] : ser;
@@ -3038,7 +3051,7 @@ function draw(){
   if (!me){app.innerHTML = authView(); return}
   if (!member()){app.innerHTML = head() + '<section><h2>Waiting for approval</h2><p>Your account is created. The project administrator must give you access. Sign in again after they have done so.</p></section>'; return}
   app.classList.toggle("nonav", navHide); app.classList.toggle("rail", navRail && !navHide);
-  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, time:timeView, road3d:road3dView, meet:meetView, boq:boqView, users:usersView}[tab] || dash)(); labelTables(); if (/^(rfi|meas|tests|comm|draw|meet)$/.test(tab)) splitView(); stripExplainers(); mobileTidy(); if (tab === "road3d") r3after();
+  app.innerHTML = head() + ({dash:dash, items:itemsView, rfi:rfiView, appr:apprView, meas:function(){return docsView("measurement")}, tests:function(){return docsView("tests")}, comm:commView, draw:drawView, rpt:rptView, task:taskView, time:timeView, road3d:road3dView, meet:meetView, boq:boqView, users:usersView}[tab] || dash)() + '<p class="mute keep" style="text-align:center;font-size:12px;margin:18px 0 70px">Version: 31 Dec 2026, contract sum</p>'; labelTables(); if (/^(rfi|meas|tests|comm|draw|meet)$/.test(tab)) splitView(); stripExplainers(); mobileTidy(); if (tab === "road3d") r3after();
   var rf = app.querySelector('form[data-form="rfi"]'); if (rf) formHints(rf);
   if (lastTabAnim !== tab){lastTabAnim = tab; app.classList.add("enter"); clearTimeout(enterT); enterT = setTimeout(function(){app.classList.remove("enter")}, 1100)}
 }
@@ -3092,6 +3105,7 @@ app.addEventListener("click", function(e){
   else if (b.dataset.madel){run(sb.from("meeting_actions").delete().eq("id", b.dataset.madel))}
   else if (b.dataset.mfdel){var mf_ = mFiles.filter(function(x){return x.id === b.dataset.mfdel})[0]; if (mf_ && confirm("Delete the file " + mf_.file_name + "?")){(async function(){var d1 = await sb.from("meeting_files").delete().eq("id", mf_.id); if (d1.error){msg = d1.error.message; draw(); return} await sb.storage.from("project-docs").remove([mf_.path]); try{await sb.from("file_deletions").insert({what:"Meeting file", ref:mf_.file_name})}catch(x){} await loadAll(); draw()})()}}
   else if (b.dataset.upwreset){var em_ = b.dataset.upwreset; sb.auth.resetPasswordForEmail(em_, {redirectTo:location.origin + location.pathname}).then(function(pr){msg = pr.error ? pr.error.message : "A password reset email was sent to " + em_ + "."; draw()})}
+  else if (b.dataset.chshow){chShow[b.dataset.chshow] = !chShow[b.dataset.chshow]; try{localStorage.setItem("chshow", JSON.stringify(chShow))}catch(x){} draw()}
   else if (b.dataset.r3fly){if (r3.sc) r3fly(!r3.fly)}
   else if (b.dataset.r3view){if (r3.sc){r3fly(false); r3fit(); if (b.dataset.r3view === "top") r3.sc.o.ph = 0.12; r3.dirty = true}}
   else if (b.dataset.r3rfi){tab = "rfi"; msSel.rfi = b.dataset.r3rfi; msPick.rfi = true; navOpen = false; draw()}
