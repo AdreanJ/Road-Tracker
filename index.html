@@ -211,7 +211,7 @@ th{font-weight:600;color:var(--mute);font-size:13px}
 #tip{position:fixed;z-index:60;background:var(--ink);color:var(--bg);padding:7px 10px;border-radius:4px;font-size:12px;pointer-events:none;max-width:270px;line-height:1.45;box-shadow:0 2px 8px rgba(0,0,0,.25)}
 .hit{fill:transparent;cursor:crosshair}.hit:hover{fill:rgba(47,93,124,.16)}
 .mute{color:var(--mute)}.err{background:var(--red);color:#fff;padding:10px 12px;border-radius:4px;margin-bottom:12px}
-.auth{max-width:380px;margin:40px auto}.auth form{display:grid;gap:12px}
+.auth{grid-column:1/-1;width:100%;max-width:400px;margin:8vh auto 40px;justify-self:center}.auth form{display:grid;gap:12px}.auth h1{text-align:center;margin:0 0 4px}.auth .ptitle{text-align:center;font-weight:600;color:var(--muted,#5b6775);margin:0 0 14px;font-size:15px;line-height:1.35}.auth .mute{text-align:center}
 .decide{display:grid;gap:8px;margin-top:6px;min-width:240px}.decide .row{display:flex;gap:6px;flex-wrap:wrap}
 .rfi-meta{font-size:13px;color:var(--mute)}
 .hist{font-size:13px;margin:0 0 6px;padding:0;list-style:none}.hist li{margin-bottom:3px}
@@ -283,6 +283,7 @@ var SUPABASE_KEY = "sb_publishable_WR8HfTgEtHSrLR4Zrp0Lrg_sQCF3rQw";
 
 // ---- Edit these lists to match your project ----
 var ROADS = ["Bwe-But-Nam", "Kik-Nam"];
+var PROJECT_TITLE = "Reconstruction of Bweyogerere Bbuto Namugongo Road (6.5km), Kikonko Namanve (1.3km) in Kira Municipality";
 var SIDES = ["LHS", "RHS", "F/W"];
 var PHASES = ["Earthworks", "Drainage works", "Pavement layers", "Ancillary works"];
 // -------------------------------------------------
@@ -569,7 +570,7 @@ async function run(p){
 
 function authView(){
   var up = mode === "up";
-  return '<div class="auth"><section><h1>Road project tracker</h1><p class="mute">' + (up ? "Create your account. The project administrator must approve it before you can see any data." : "Sign in to continue.") + '</p>' +
+  return '<div class="auth"><section><h1>Road project tracker</h1><p class="ptitle">' + esc(PROJECT_TITLE) + '</p><p class="mute">' + (up ? "Create your account. The project administrator must approve it before you can see any data." : "Sign in to continue.") + '</p>' +
     (msg ? '<div class="err" role="alert">' + esc(msg) + '</div>' : '') +
     '<form data-form="auth">' + (up ? '<label>Full name<input name="full_name" required></label>' : '') +
     '<label>Email<input name="email" type="email" required autocomplete="email"></label>' +
