@@ -570,7 +570,7 @@ async function run(p){
 
 function authView(){
   var up = mode === "up";
-  return '<div class="auth"><section><h1>Road project tracker</h1><p class="ptitle">' + esc(PROJECT_TITLE) + '</p><p class="mute">' + (up ? "Create your account. The project administrator must approve it before you can see any data." : "Sign in to continue.") + '</p>' +
+  return '<div class="auth"><section><h1>Road Project System</h1><p class="ptitle">' + esc(PROJECT_TITLE) + '</p><p class="mute">' + (up ? "Create your account. The project administrator must approve it before you can see any data." : "Sign in to continue.") + '</p>' +
     (msg ? '<div class="err" role="alert">' + esc(msg) + '</div>' : '') +
     '<form data-form="auth">' + (up ? '<label>Full name<input name="full_name" required></label>' : '') +
     '<label>Email<input name="email" type="email" required autocomplete="email"></label>' +
