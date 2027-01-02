@@ -3160,7 +3160,7 @@ function bqForm(cur){
   planned.forEach(function(x){if (x.road === bqF.road && x.item_no === key) init[mkey(x.month)] = Number(x.qty)});
   var secs = {}; bills.forEach(function(b){if (b.section) secs[b.section] = 1});
   var h = '<h3 style="margin:14px 0 6px">' + (key ? (ex ? "Change item " + esc(key) : (v.draftAdd ? "Edit new item " + esc(key) : "Add new item " + esc(key))) : "Add or change an item") + '</h3>' +
-    '<div class="grid"><label>Road<select data-bqf="road">' + ROADS.map(function(r){return '<option' + (r === bqF.road ? " selected" : "") + '>' + esc(r) + '</option>'}).join("") + '</select></label>' +
+    '<div class="grid"><label>Road<select data-bqf="road">' + ROADS.concat([BOTH]).map(function(r){return '<option' + (r === bqF.road ? " selected" : "") + '>' + esc(r) + '</option>'}).join("") + '</select></label>' +
     '<label>Item number<input data-bqf="item" value="' + esc(bqF.item) + '" placeholder="e.g. 22.03(a)(ii)" list="bqitems"><datalist id="bqitems">' + bqBills0.filter(function(b){return b.road === bqF.road}).map(function(b){return '<option value="' + esc(b.item_no) + '">' + esc(b.description.slice(0, 40))}).join("") + '</datalist></label></div>';
   if (!key) return h + '<p class="mute keep">Type an item number. If it exists you can change it; if not, it is added as a new item.</p>';
   h += '<form class="grid" data-form="bqchange">' + (ex ? '<p class="mute keep" style="grid-column:1/-1">Existing item. Only the fields you change are recorded.</p>' : '') +
